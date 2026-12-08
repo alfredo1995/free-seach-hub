@@ -1,0 +1,212 @@
+import { z } from 'zod';
+import type { AppConfig, ProviderConfig, ServerConfig, FallbackConfig, CircuitBreakerConfig, CacheConfig, DiscoveryConfig, MetricsConfig } from '@/types';
+
+const providerConfigSchema = z.object({
+  name: z.string(),
+  enabled: z.boolean().default(true),
+  apiKey: z.string().optional(),
+  baseUrl: z.string().url().optional(),
+  monthlyQuota: z.number().int().positive().optional(),
+  dailyQuota: z.number().int().positive().optional(),
+  priority: z.number().int().default(100),
+  timeoutMs: z.number().int().positive().default(10000),
+  maxRetries: z.number().int().nonnegative().default(2),
+  customHeaders: z.record(z.string()).optional(),
+});
+
+const serverConfigSchema = z.object({
+  host: z.string().default('0.0.0.0'),
+  port: z.number().int().positive().default(3000),
+  nodeEnv: z.enum(['development', 'production', 'test']).default('development'),
+  logLevel: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  apiKey: z.string().optional(),
+});
+
+const fallbackConfigSchema = z.object({
+  providers: z.array(z.string()).default([]),
+  maxFallbacks: z.number().int().positive().default(5),
+  cooldownMs: z.number().int().positive().default(30000),
+  respectRetryAfter: z.boolean().default(true),
+});
+
+const circuitBreakerConfigSchema = z.object({
+  threshold: z.number().int().positive().default(5),
+  timeoutMs: z.number().int().positive().default(60000),
+  resetTimeoutMs: z.number().int().positive().default(30000),
+});
+
+const cacheConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  ttlSeconds: z.number().int().positive().default(300),
+  redisUrl: z.string().url().optional(),
+});
+
+const discoveryConfigSchema = z.object({
+  userAgent: z.string().default('FreeSearchHub/1.0'),
+  respectRobotsTxt: z.boolean().default(true),
+  maxConcurrent: z.number().int().positive().default(5),
+  timeoutMs: z.number().int().positive().default(15000),
+  maxPagesPerDomain: z.number().int().positive().default(50),
+});
+
+const metricsConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  retentionDays: z.number().int().positive().default(30),
+});
+
+const appConfigSchema = z.object({
+  server: serverConfigSchema,
+  providers: z.record(providerConfigSchema),
+  fallback: fallbackConfigSchema,
+  circuitBreaker: circuitBreakerConfigSchema,
+  cache: cacheConfigSchema,
+  discovery: discoveryConfigSchema,
+  metrics: metricsConfigSchema,
+  databaseUrl: z.string().default('sqlite:./data/free-search-hub.db'),
+  quotaResetDay: z.number().int().min(1).max(28).default(1),
+});
+
+export class ConfigurationManager {
+  private config: AppConfig | null = null;
+  private readonly envPrefix = 'FREE_SEARCH_HUB_';
+
+  load(): AppConfig {
+    if (this.config) {
+      return this.config;
+    }
+
+    const rawConfig = this.parseEnvironment();
+    const result = appConfigSchema.safeParse(rawConfig);
+
+    if (!result.success) {
+      const errors = result.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join('\n');
+      throw new Error(`Configuration validation failed:\n${errors}`);
+    }
+
+    this.config = result.data;
+    return this.config;
+  }
+
+  getConfig(): AppConfig {
+    if (!this.config) {
+      return this.load();
+    }
+    return this.config;
+  }
+
+  getProviderConfig(name: string): ProviderConfig | undefined {
+    return this.getConfig().providers[name];
+  }
+
+  getEnabledProviders(): ProviderConfig[] {
+    return Object.values(this.getConfig().providers).filter(p => p.enabled);
+  }
+
+  getFallbackOrder(): string[] {
+    return this.getConfig().fallback.providers;
+  }
+
+  private parseEnvironment(): Record<string, unknown> {
+    const env = process.env;
+    const config: Record<string, unknown> = {};
+
+    // Server config
+    config['server'] = {
+      host: env.HOST || '0.0.0.0',
+      port: parseInt(env.PORT || '3000', 10),
+      nodeEnv: (env.NODE_ENV as 'development' | 'production' | 'test') || 'development',
+      logLevel: (env.LOG_LEVEL as 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace') || 'info',
+      apiKey: env.API_KEY,
+    };
+
+    // Provider configs
+    const providerNames = [
+      'brave',
+      'tavily',
+      'exa',
+      'jina',
+      'duckduckgo',
+      'rss',
+      'atom',
+      'sitemap',
+    ];
+
+    const providers: Record<string, unknown> = {};
+    for (const name of providerNames) {
+      const upperName = name.toUpperCase();
+      providers[name] = {
+        name,
+        enabled: this.parseBoolean(env[`${upperName}_ENABLED`], true),
+        apiKey: env[`${upperName}_API_KEY`],
+        baseUrl: env[`${upperName}_BASE_URL`],
+        monthlyQuota: this.parseNumber(env[`${upperName}_MONTHLY_QUOTA`]),
+        dailyQuota: this.parseNumber(env[`${upperName}_DAILY_QUOTA`]),
+        priority: this.parseNumber(env[`${upperName}_PRIORITY`], providerNames.indexOf(name) + 1),
+        timeoutMs: this.parseNumber(env.REQUEST_TIMEOUT_MS, 10000),
+        maxRetries: this.parseNumber(env.MAX_RETRIES, 2),
+      };
+    }
+    config['providers'] = providers;
+
+    // Fallback config
+    const fallbackOrder = env.FALLBACK_ORDER?.split(',').map(s => s.trim()) || [];
+    config['fallback'] = {
+      providers: fallbackOrder,
+      maxFallbacks: this.parseNumber(env.MAX_FALLBACKS, 5),
+      cooldownMs: this.parseNumber(env.PROVIDER_COOLDOWN_MS, 30000),
+      respectRetryAfter: this.parseBoolean(env.RESPECT_RETRY_AFTER, true),
+    };
+
+    // Circuit breaker config
+    config['circuitBreaker'] = {
+      threshold: this.parseNumber(env.CIRCUIT_BREAKER_THRESHOLD, 5),
+      timeoutMs: this.parseNumber(env.CIRCUIT_BREAKER_TIMEOUT, 60000),
+      resetTimeoutMs: this.parseNumber(env.CIRCUIT_BREAKER_RESET_TIMEOUT, 30000),
+    };
+
+    // Cache config
+    config['cache'] = {
+      enabled: this.parseBoolean(env.CACHE_ENABLED, true),
+      ttlSeconds: this.parseNumber(env.CACHE_TTL_SECONDS, 300),
+      redisUrl: env.REDIS_URL,
+    };
+
+    // Discovery config
+    config['discovery'] = {
+      userAgent: env.USER_AGENT || 'FreeSearchHub/1.0',
+      respectRobotsTxt: this.parseBoolean(env.RESPECT_ROBOTS_TXT, true),
+      maxConcurrent: this.parseNumber(env.DISCOVERY_MAX_CONCURRENT, 5),
+      timeoutMs: this.parseNumber(env.DISCOVERY_TIMEOUT_MS, 15000),
+      maxPagesPerDomain: this.parseNumber(env.MAX_PAGES_PER_DOMAIN, 50),
+    };
+
+    // Metrics config
+    config['metrics'] = {
+      enabled: this.parseBoolean(env.METRICS_ENABLED, true),
+      retentionDays: this.parseNumber(env.METRICS_RETENTION_DAYS, 30),
+    };
+
+    // Database
+    config['databaseUrl'] = env.DATABASE_URL || 'sqlite:./data/free-search-hub.db';
+    config['quotaResetDay'] = this.parseNumber(env.QUOTA_RESET_DAY, 1);
+
+    return config;
+  }
+
+  private parseBoolean(value: string | undefined, defaultValue: boolean): boolean {
+    if (value === undefined) return defaultValue;
+    return value.toLowerCase() === 'true' || value === '1';
+  }
+
+  private parseNumber(value: string | undefined, defaultValue?: number): number | undefined {
+    if (value === undefined || value === '') return defaultValue;
+    const parsed = parseInt(value, 10);
+    return isNaN(parsed) ? defaultValue : parsed;
+  }
+
+  reset(): void {
+    this.config = null;
+  }
+}
+
+export const configurationManager = new ConfigurationManager();
