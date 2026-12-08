@@ -2,10 +2,54 @@
   "name": "free-search-hub",
   "version": "1.0.0",
   "description": "Serviço independente de inteligência, gerenciamento e orquestração de Search APIs gratuitas",
+  "type": "module",
   "main": "dist/index.js",
+  "module": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./types": {
+      "import": "./dist/types/index.js",
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/types/index.js"
+    },
+    "./core": {
+      "import": "./dist/core/index.js",
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    },
+    "./providers": {
+      "import": "./dist/providers/index.js",
+      "types": "./dist/providers/index.d.ts",
+      "default": "./dist/providers/index.js"
+    },
+    "./adapters": {
+      "import": "./dist/adapters/index.js",
+      "types": "./dist/adapters/index.d.ts",
+      "default": "./dist/adapters/index.js"
+    },
+    "./storage": {
+      "import": "./dist/storage/index.js",
+      "types": "./dist/storage/index.d.ts",
+      "default": "./dist/storage/index.js"
+    },
+    "./config": {
+      "import": "./dist/config/index.js",
+      "types": "./dist/config/index.d.ts",
+      "default": "./dist/config/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && tsc-alias -p tsconfig.json --resolve-full-paths --resolve-full-extension .js",
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
     "test": "vitest run",
@@ -13,7 +57,9 @@
     "test:coverage": "vitest run --coverage",
     "lint": "eslint src --ext .ts",
     "typecheck": "tsc --noEmit",
-    "docs": "typedoc --out docs/api src"
+    "docs": "typedoc --out docs/api src",
+    "prepack": "npm run build",
+    "test:pack": "npm pack --dry-run"
   },
   "keywords": [
     "search",
@@ -31,40 +77,46 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "fastify": "^4.28.1",
-    "zod": "^3.23.8",
-    "pino": "^9.3.2",
-    "pino-pretty": "^11.2.2",
-    "axios": "^1.7.7",
-    "cheerio": "^1.0.0",
-    "rss-parser": "^3.13.0",
-    "xml2js": "^0.6.2",
-    "robots-parser": "^3.0.1",
-    "bottleneck": "^2.19.5",
-    "ioredis": "^5.4.1",
-    "better-sqlite3": "^9.6.0",
     "@fastify/cors": "^10.0.1",
     "@fastify/helmet": "^12.0.0",
     "@fastify/rate-limit": "^10.0.1",
-    "js-yaml": "^4.1.0"
+    "axios": "^1.7.7",
+    "better-sqlite3": "^9.6.0",
+    "bottleneck": "^2.19.5",
+    "cheerio": "^1.0.0",
+    "fastify": "^4.28.1",
+    "ioredis": "^5.4.1",
+    "js-yaml": "^4.1.0",
+    "pino": "^9.3.2",
+    "pino-pretty": "^11.2.2",
+    "robots-parser": "^3.0.1",
+    "rss-parser": "^3.13.0",
+    "xml2js": "^0.6.2",
+    "zod": "^3.23.8"
   },
   "devDependencies": {
-    "@types/node": "^22.5.4",
     "@types/better-sqlite3": "^7.6.11",
-    "@types/xml2js": "^0.4.14",
     "@types/js-yaml": "^4.0.9",
-    "typescript": "^5.5.4",
-    "tsx": "^4.19.0",
-    "vitest": "^2.0.5",
-    "@vitest/coverage-v8": "^2.0.5",
-    "eslint": "^9.9.1",
+    "@types/node": "^22.5.4",
+    "@types/xml2js": "^0.4.14",
     "@typescript-eslint/eslint-plugin": "^8.3.0",
     "@typescript-eslint/parser": "^8.3.0",
+    "@vitest/coverage-v8": "^2.0.5",
+    "eslint": "^9.9.1",
+    "msw": "^2.3.5",
+    "tsc-alias": "^1.9.12",
+    "tsx": "^4.19.0",
     "typedoc": "^0.26.7",
-    "msw": "^2.3.5"
+    "typescript": "^5.5.4",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^2.0.5"
   },
   "engines": {
     "node": ">=20.0.0"
   },
-  "packageManager": "npm@10.8.2"
+  "packageManager": "npm@10.8.2",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

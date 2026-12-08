@@ -1,46 +1,53 @@
-import { SearchEngine, getSearchEngine } from '@/core/search-engine';
-import { ProviderManager } from '@/core/provider-manager';
-import { ProviderFactory } from '@/providers/factory';
-import { configurationManager } from '@/config';
-import { getLogger } from '@/utils/logger';
+// Main entry point for free-search-hub package
+// Public API exports for consumers
 
-const logger = getLogger().child({ component: 'main' });
+// Core engine
+export {
+  SearchEngine,
+  getSearchEngine,
+  resetSearchEngine,
+  createSearchEngine,
+  ProviderManager,
+  CircuitBreaker,
+  CircuitState,
+  type CircuitBreakerStats,
+  QuotaManager,
+  ResultNormalizer,
+  DeduplicationEngine,
+} from '@/core';
 
-export async function createSearchEngine(): Promise<SearchEngine> {
-  const config = configurationManager.load();
-  const engine = new SearchEngine(config);
+// Providers
+export {
+  ProviderFactory,
+  type SearchProvider,
+  type ProviderAdapter,
+  type ProviderRegistry,
+} from '@/providers';
 
-  const providerManager = new ProviderManager(config.circuitBreaker);
+// Types
+export * from '@/types';
 
-  for (const providerName of ProviderFactory.getAvailableProviders()) {
-    const providerConfig = config.providers[providerName];
-    if (!providerConfig) continue;
+// Adapters
+export {
+  BaseProviderAdapter,
+  BraveSearchProvider,
+  TavilySearchProvider,
+  ExaSearchProvider,
+  JinaSearchProvider,
+  DuckDuckGoSearchProvider,
+  RSSSearchProvider,
+  AtomSearchProvider,
+  SitemapSearchProvider,
+} from '@/adapters';
 
-    try {
-      const provider = ProviderFactory.createProvider(providerName, providerConfig);
-      if (provider.validateConfig() || !provider.requiresApiKey) {
-        providerManager.register(provider);
-        logger.info({ provider: providerName }, 'Provider registered');
-      } else {
-        logger.warn({ provider: providerName }, 'Provider config invalid, skipping');
-      }
-    } catch (error) {
-      logger.error({ provider: providerName, error }, 'Failed to create provider');
-    }
-  }
+// Configuration
+export {
+  ConfigurationManager,
+  configurationManager,
+} from '@/config';
 
-  await engine.initialize();
-  return engine;
-}
-
-export { SearchEngine, getSearchEngine, configurationManager, ProviderFactory };
-export * from './types';
-export * from './core/search-engine';
-export * from './core/provider-manager';
-export * from './core/circuit-breaker';
-export * from './core/quota-manager';
-export * from './core/result-processor';
-export * from './providers/types';
-export * from './providers/factory';
-export * from './config';
-export * from './storage';
+// Storage
+export {
+  StorageManager,
+  type StorageOptions,
+} from '@/storage';

@@ -1,0 +1,64 @@
+# Source files
+src/
+*.ts
+!dist/
+
+# Tests
+tests/
+*.test.ts
+*.spec.ts
+vitest.config.ts
+
+# Configuration
+tsconfig.json
+eslint.config.js
+.env
+.env.example
+.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Build artifacts
+*.tsbuildinfo
+
+# Coverage
+coverage/
+
+# Documentation (source)
+docs/
+
+# Git
+.git/
+.gitignore
+
+# Package
+package-lock.json
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Temporary
+tmp/
+temp/
+*.tmp
+
+# Data (local development databases)
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Aider cache
+.aider.tags.cache.v4/

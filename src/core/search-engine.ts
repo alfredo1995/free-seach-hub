@@ -248,3 +248,9 @@ export function getSearchEngine(config?: Partial<AppConfig>): SearchEngine {
 export function resetSearchEngine(): void {
   searchEngineInstance = null;
 }
+
+export async function createSearchEngine(config?: Partial<AppConfig>): Promise<SearchEngine> {
+  const engine = new SearchEngine(config);
+  await engine.initialize();
+  return engine;
+}
