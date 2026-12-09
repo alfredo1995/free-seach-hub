@@ -10,15 +10,16 @@ import { configurationManager } from '@/config';
 import { ProviderManager } from './provider-manager';
 import { QuotaManager } from './quota-manager';
 import { ResultNormalizer, DeduplicationEngine } from './result-processor';
-import { StorageManager } from '@/storage';
+import { createStorage, StorageBackend } from '@/storage';
 import { getLogger, createLogger } from '@/utils/logger';
+import { ProviderFactory } from '@/providers/factory';
 
 export class SearchEngine {
   private readonly logger = getLogger().child({ component: 'search-engine' });
   private readonly config: AppConfig;
   private readonly providerManager: ProviderManager;
-  private readonly quotaManager: QuotaManager;
-  private readonly storage: StorageManager;
+  private quotaManager: QuotaManager | null = null;
+  private storage: StorageBackend | null = null;
   private readonly resultNormalizer: ResultNormalizer;
   private readonly deduplicationEngine: DeduplicationEngine;
   private initialized = false;
@@ -28,22 +29,58 @@ export class SearchEngine {
     this.config = fullConfig as AppConfig;
     createLogger(this.config.server);
 
-    this.storage = new StorageManager({ path: this.config.databaseUrl.replace('sqlite:', '') });
-    this.quotaManager = new QuotaManager(this.storage, this.config.quotaResetDay);
     this.providerManager = new ProviderManager(this.config.circuitBreaker);
     this.resultNormalizer = new ResultNormalizer();
     this.deduplicationEngine = new DeduplicationEngine();
-
-    this.providerManager.setDependencies(this.quotaManager, this.storage);
   }
 
   async initialize(): Promise<void> {
     if (this.initialized) return;
 
+    const dbPath = this.config.databaseUrl.replace('sqlite:', '');
+    this.storage = await createStorage({ path: dbPath });
     await this.storage.initialize();
+    
+    this.quotaManager = new QuotaManager(this.storage, this.config.quotaResetDay);
+    this.providerManager.setDependencies(this.quotaManager, this.storage);
+    
+    // Register providers from configuration
+    await this.registerProviders();
+    
     await this.providerManager.initializeAll();
+    
     this.initialized = true;
     this.logger.info('Search engine initialized');
+  }
+
+  private async registerProviders(): Promise<void> {
+    const providerConfigs = this.config.providers;
+    let registeredCount = 0;
+
+    for (const [name, config] of Object.entries(providerConfigs)) {
+      if (!config.enabled) {
+        this.logger.debug({ provider: name }, 'Provider disabled, skipping registration');
+        continue;
+      }
+
+      try {
+        const provider = ProviderFactory.createProvider(name, config);
+        
+        // Validate config (check API keys for providers that require them)
+        if (!provider.validateConfig()) {
+          this.logger.warn({ provider: name }, 'Provider configuration invalid (missing API key?), disabling');
+          continue;
+        }
+
+        this.providerManager.register(provider);
+        registeredCount++;
+        this.logger.info({ provider: name }, 'Provider registered');
+      } catch (error) {
+        this.logger.error({ provider: name, error }, 'Failed to register provider');
+      }
+    }
+
+    this.logger.info({ count: registeredCount }, 'Providers registration complete');
   }
 
   async search(query: SearchQuery): Promise<SearchResponse> {
@@ -189,6 +226,8 @@ export class SearchEngine {
       avgLatencyMs: number;
     }>;
   }> {
+    if (!this.storage) throw new Error('Storage not initialized');
+    
     const metrics = await this.storage.getMetrics();
     const totalSearches = metrics.length;
     const successfulSearches = metrics.filter(m => m.success).length;
@@ -226,7 +265,7 @@ export class SearchEngine {
 
   async shutdown(): Promise<void> {
     await this.providerManager.shutdown();
-    this.storage.close();
+    await this.storage?.close();
     this.initialized = false;
     this.logger.info('Search engine shut down');
   }

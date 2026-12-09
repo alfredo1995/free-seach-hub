@@ -49,9 +49,11 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc && tsc-alias -p tsconfig.json --resolve-full-paths --resolve-full-extension .js",
+    "build": "tsc && tsc-alias -p tsconfig.json --resolve-full-paths --resolve-full-extension .js && node -e \"const fs=require('fs'); fs.mkdirSync('dist/public',{recursive:true}); fs.readdirSync('public').forEach(f=>fs.copyFileSync('public/'+f,'dist/public/'+f)); console.log('Copied public files to dist')\"",
     "dev": "tsx watch src/index.ts",
     "start": "node dist/index.js",
+    "start:admin": "node dist/api/server.js",
+    "dev:admin": "tsx watch src/api/server.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -77,9 +79,10 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "@fastify/cors": "^10.0.1",
-    "@fastify/helmet": "^12.0.0",
-    "@fastify/rate-limit": "^10.0.1",
+    "@fastify/cors": "^9.0.1",
+    "@fastify/helmet": "^11.1.1",
+    "@fastify/rate-limit": "^9.1.0",
+    "@fastify/static": "^7.0.1",
     "axios": "^1.7.7",
     "better-sqlite3": "^9.6.0",
     "bottleneck": "^2.19.5",

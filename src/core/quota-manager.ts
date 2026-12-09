@@ -1,14 +1,14 @@
 import type { ProviderQuotaStatus, ProviderConfig } from '@/types';
 import { getLogger } from '@/utils/logger';
-import { StorageManager } from '@/storage';
+import { StorageBackend } from '@/storage';
 
 export class QuotaManager {
   private readonly logger = getLogger().child({ component: 'quota-manager' });
-  private readonly storage: StorageManager;
+  private readonly storage: StorageBackend;
   private readonly quotaResetDay: number;
   private readonly providerLimits: Map<string, { monthly?: number; daily?: number }> = new Map();
 
-  constructor(storage: StorageManager, quotaResetDay: number) {
+  constructor(storage: StorageBackend, quotaResetDay: number) {
     this.storage = storage;
     this.quotaResetDay = quotaResetDay;
   }

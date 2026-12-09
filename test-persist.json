@@ -1,0 +1,60 @@
+{
+  "quota_usage": {
+    "quota:brave:monthly:2026-01": {
+      "value": "105",
+      "expires_at": 1796808564482,
+      "created_at": 1796722164482,
+      "updated_at": 1796722164483
+    }
+  },
+  "search_cache": {
+    "search:test-query": {
+      "value": "{\"results\":[\"a\",\"b\"]}",
+      "expires_at": 1796722224489,
+      "created_at": 1796722164489
+    }
+  },
+  "metrics": [
+    {
+      "id": 1,
+      "provider": "brave",
+      "operation": "search",
+      "success": 1,
+      "latency_ms": 150,
+      "error": null,
+      "timestamp": 1796722164
+    },
+    {
+      "id": 2,
+      "provider": "tavily",
+      "operation": "search",
+      "success": 0,
+      "latency_ms": 200,
+      "error": "timeout",
+      "timestamp": 1796722164
+    }
+  ],
+  "discovered_urls": [
+    {
+      "id": 1,
+      "url": "https://example.com/page1",
+      "source": "sitemap",
+      "source_type": "sitemap",
+      "title": "Page 1",
+      "discovered_at": 1796722164,
+      "last_crawled_at": null,
+      "crawl_status": "pending"
+    }
+  ],
+  "provider_health": {
+    "brave": {
+      "healthy": 1,
+      "last_check": 1796722164,
+      "latency_ms": 150,
+      "error": null,
+      "consecutive_failures": 0,
+      "circuit_open": 0,
+      "circuit_open_until": null
+    }
+  }
+}

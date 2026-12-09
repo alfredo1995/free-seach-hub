@@ -2,6 +2,7 @@ import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, Provide
 import { BaseProviderAdapter } from './base-adapter';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
+import { validateUrl, getDefaultSSRFOptions } from '@/utils/ssrf-protection';
 
 export class AtomSearchProvider extends BaseProviderAdapter {
   readonly displayName = 'Atom Feeds';
@@ -18,14 +19,21 @@ export class AtomSearchProvider extends BaseProviderAdapter {
 
     const feedUrls = this.getFeedUrlsFromOptions(options);
     const allResults: SearchResult[] = [];
+    const ssrfOptions = getDefaultSSRFOptions();
 
     for (const feedUrl of feedUrls) {
+      const validation = await validateUrl(feedUrl, ssrfOptions);
+      if (!validation.allowed) {
+        this.logger.warn({ feedUrl, reason: validation.reason }, 'SSRF validation failed for Atom feed');
+        continue;
+      }
+
       try {
-        const response = await axios.get(feedUrl, {
+        const response = await axios.get(validation.finalUrl!, {
           timeout: 15000,
           headers: { 'User-Agent': 'FreeSearchHub/1.0' },
         });
-        const results = this.parseAtomFeed(response.data, feedUrl);
+        const results = this.parseAtomFeed(response.data, validation.finalUrl!);
         allResults.push(...results);
       } catch (error) {
         this.logger.warn({ feedUrl, error: (error as Error).message }, 'Failed to parse Atom feed');

@@ -85,8 +85,13 @@ Fontes alternativas quando APIs falham:
 - Sitemap XML (xml2js + parsing recursivo)
 - Respeita robots.txt
 
-### 8. StorageManager (SQLite)
-Persistência local para:
+### 8. Storage Layer
+Persistência local com fallback automático:
+- **SQLiteStorageManager**: Primary backend (better-sqlite3)
+- **JsonStorageManager**: Fallback when native bindings unavailable (Node.js 26+)
+- Both implement `StorageBackend` interface
+
+Dados persistidos:
 - Contadores de quota (com TTL)
 - Cache de pesquisas (com TTL)
 - Métricas de desempenho

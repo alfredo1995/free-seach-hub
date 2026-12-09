@@ -48,6 +48,12 @@ export {
 
 // Storage
 export {
-  StorageManager,
+  createStorage,
+  getStorage,
+  getStorageType,
+  resetStorage,
   type StorageOptions,
+  type StorageBackend,
+  JsonStorageManager,
+  SQLiteStorageManager,
 } from '@/storage';

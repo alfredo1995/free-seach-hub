@@ -16,6 +16,19 @@ O **FREE SEARCH HUB** é uma infraestrutura reutilizável que permite a diferent
 - **API HTTP**: Interface REST para consumo por aplicações externas
 - **Pacote TypeScript**: Uso direto via import ou consumo remoto via HTTP
 - **Custo Zero**: Apenas provedores com modalidade gratuita comprovada
+- **Multi-runtime**: Funciona em Node.js 20, 22, 24, 26+ (fallback automático para JSON storage)
+- **Persistência Resiliente**: SQLite com fallback automático para JSON file storage
+
+## Requisitos de Runtime
+
+| Node.js Version | Status | Storage Backend |
+|----------------|--------|-----------------|
+| 20 LTS | ✅ Suportado | SQLite (better-sqlite3) |
+| 22 LTS | ✅ Suportado | SQLite (better-sqlite3) |
+| 24 LTS | ✅ Suportado | SQLite (better-sqlite3) |
+| 26+ | ✅ Suportado | JSON File Storage (fallback) |
+
+> **Nota**: Node.js 26+ não possui binários pré-compilados para `better-sqlite3`. O FREE SEARCH HUB detecta automaticamente e usa o armazenamento em arquivo JSON como fallback, mantendo toda a funcionalidade de persistência (quotas, cache, métricas, health checks).
 
 ## Instalação
 
@@ -58,7 +71,7 @@ JINA_API_KEY=your-jina-key
 BRAVE_ENABLED=true
 TAVILY_ENABLED=true
 EXA_ENABLED=true
-JINA_API_KEY=true
+JINA_ENABLED=true
 DUCKDUCKGO_ENABLED=true
 RSS_ENABLED=true
 ATOM_ENABLED=true
@@ -134,18 +147,24 @@ console.log(response.results);
 
 ## Provedores Suportados
 
-| Provedor | API Key | Limite Gratuito | Tipo |
-|----------|---------|-----------------|------|
-| Brave Search | Sim | 2.000/mês | API Oficial |
-| Tavily | Sim | 1.000/mês | API Oficial |
-| Exa | Sim | 1.000/mês | API Oficial |
-| Jina AI | Sim | 10.000/mês | API Oficial |
-| DuckDuckGo | Não | Ilimitado* | HTML Scraping |
-| RSS | Não | Ilimitado | Feed Parsing |
-| Atom | Não | Ilimitado | Feed Parsing |
-| Sitemap XML | Não | Ilimitado | XML Parsing |
+| Provedor | API Key | Limite Gratuito | Tipo | Status Free Tier |
+|----------|---------|-----------------|------|------------------|
+| Brave Search | Sim | 2.000/mês | API Oficial | ✅ Verificado |
+| Tavily | Sim | 1.000/mês | API Oficial | ✅ Verificado |
+| Exa | Sim | 1.000/mês | API Oficial | ✅ Verificado |
+| Jina AI | Sim | 10.000/mês | API Oficial | ✅ Verificado |
+| DuckDuckGo | Não | Ilimitado* | HTML Scraping | ⚠️ Não oficial |
+| RSS | Não | Ilimitado | Feed Parsing | ✅ Verificado |
+| Atom | Não | Ilimitado | Feed Parsing | ✅ Verificado |
+| Sitemap XML | Não | Ilimitado | XML Parsing | ✅ Verificado |
 
-*Sujeito a rate limiting do site.
+*Sujeito a rate limiting do site. Não é API oficial.
+
+### Classificação dos Provedores
+
+- **IMPLEMENTED + FREE_TIER_VERIFIED + AUTH_REQUIRED**: Brave, Tavily, Exa, Jina
+- **IMPLEMENTED + FREE_TIER_VERIFIED**: RSS, Atom, Sitemap
+- **IMPLEMENTED + FREE_TIER_UNVERIFIED**: DuckDuckGo (scraping)
 
 ## Arquitetura
 
@@ -158,11 +177,11 @@ free-search-hub/
 │   ├── discovery/      # Engine de descoberta (RSS, Atom, Sitemap)
 │   ├── api/            # Servidor HTTP (Fastify)
 │   ├── config/         # Gerenciamento de configuração
-│   ├── storage/        # Persistência (SQLite/PostgreSQL)
+│   ├── storage/        # Persistência (SQLite + JSON fallback)
 │   ├── types/          # Definições de tipos TypeScript
 │   └── utils/          # Utilitários (logger, etc.)
 ├── tests/              # Testes automatizados
-└── data/               # Banco de dados SQLite
+└── data/               # Banco de dados SQLite / arquivos JSON
 ```
 
 ## Desenvolvimento
@@ -182,15 +201,27 @@ npm run lint
 
 # Build
 npm run build
+
+# Verificar pacote npm
+npm run test:pack
 ```
 
 ## Segurança
 
 - Credenciais nunca são expostas nos logs ou endpoints
 - Autenticação via API Key entre aplicações
-- Rate limiting na API HTTP
-- Validação de variáveis de ambiente
-- Redação de dados sensíveis nos logs
+- Rate limiting na API HTTP (100 req/min)
+- Validação de variáveis de ambiente com Zod
+- Redação de dados sensíveis nos logs (Pino redaction)
+- **⚠️ Conhecido**: SSRF protection necessário para RSS/Atom/Sitemap adapters (fetch de URLs user-supplied)
+
+## Limitações Conhecidas
+
+1. **DuckDuckGo**: HTML scraping não oficial, sujeito a quebra sem aviso
+2. **Discovery providers**: RSS/Atom/Sitemap requerem `includeDomains` option
+3. **SSRF**: Adapters de descoberta não validam IPs privados/loopback em URLs user-supplied
+4. **Admin endpoints**: Sem RBAC - qualquer API key válida pode habilitar/desabilitar provedores
+5. **CORS**: Configurado como permissivo (`origin: true`) para desenvolvimento
 
 ## Licença
 

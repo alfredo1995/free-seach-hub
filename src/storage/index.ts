@@ -1,14 +1,79 @@
-import Database from 'better-sqlite3';
 import { getLogger } from '@/utils/logger';
-import type { Database as SqliteDatabase } from 'better-sqlite3';
+import { JsonStorageManager } from './json-storage';
 
 export interface StorageOptions {
   path: string;
 }
 
-export class StorageManager {
-  private db: SqliteDatabase | null = null;
-  private readonly logger = getLogger().child({ component: 'storage' });
+export interface StorageBackend {
+  initialize(): Promise<void>;
+  get<T>(key: string): Promise<T | null>;
+  set(key: string, value: unknown, ttlSeconds: number): Promise<void>;
+  increment(key: string, amount: number): Promise<number>;
+  exists(key: string): Promise<boolean>;
+  delete(key: string): Promise<void>;
+  cleanupExpired(): Promise<number>;
+  getCache<T>(key: string): Promise<T | null>;
+  setCache(key: string, value: unknown, ttlSeconds: number): Promise<void>;
+  deleteCache(key: string): Promise<void>;
+  clearCache(): Promise<number>;
+  recordMetric(provider: string, operation: string, success: boolean, latencyMs: number, error?: string): Promise<void>;
+  getMetrics(provider?: string, since?: Date, limit?: number): Promise<Array<{
+    provider: string;
+    operation: string;
+    success: boolean;
+    latencyMs: number;
+    error: string | null;
+    timestamp: Date;
+  }>>;
+  cleanupMetrics(retentionDays: number): Promise<number>;
+  addDiscoveredUrl(url: string, source: string, sourceType: string, title?: string): Promise<void>;
+  getDiscoveredUrls(sourceType?: string, status?: string, limit?: number): Promise<Array<{
+    id: number;
+    url: string;
+    source: string;
+    sourceType: string;
+    title: string | null;
+    discoveredAt: Date;
+    lastCrawledAt: Date | null;
+    crawlStatus: string;
+  }>>;
+  updateCrawlStatus(id: number, status: string): Promise<void>;
+  saveProviderHealth(
+    provider: string,
+    healthy: boolean,
+    latencyMs: number | undefined,
+    error: string | undefined,
+    consecutiveFailures: number,
+    circuitOpen: boolean,
+    circuitOpenUntil: Date | undefined
+  ): Promise<void>;
+  getProviderHealth(provider: string): Promise<{
+    healthy: boolean;
+    lastCheck: Date;
+    latencyMs: number | null;
+    error: string | null;
+    consecutiveFailures: number;
+    circuitOpen: boolean;
+    circuitOpenUntil: Date | null;
+  } | null>;
+  getAllProviderHealth(): Promise<Map<string, {
+    healthy: boolean;
+    lastCheck: Date;
+    latencyMs: number | null;
+    error: string | null;
+    consecutiveFailures: number;
+    circuitOpen: boolean;
+    circuitOpenUntil: Date | null;
+  }>>;
+  close(): Promise<void>;
+}
+
+export { JsonStorageManager };
+
+export class SQLiteStorageManager implements StorageBackend {
+  private db: any = null;
+  private readonly logger = getLogger().child({ component: 'sqlite-storage' });
   private readonly path: string;
 
   constructor(options: StorageOptions) {
@@ -18,12 +83,13 @@ export class StorageManager {
   async initialize(): Promise<void> {
     if (this.db) return;
 
+    const Database = (await import('better-sqlite3')).default;
     this.db = new Database(this.path);
     this.db.pragma('journal_mode = WAL');
     this.db.pragma('foreign_keys = ON');
 
     await this.runMigrations();
-    this.logger.info({ path: this.path }, 'Storage initialized');
+    this.logger.info({ path: this.path }, 'SQLite storage initialized');
   }
 
   private async runMigrations(): Promise<void> {
@@ -157,7 +223,6 @@ export class StorageManager {
     return result.changes;
   }
 
-  // Cache methods
   async getCache<T>(key: string): Promise<T | null> {
     if (!this.db) throw new Error('Database not initialized');
 
@@ -201,7 +266,6 @@ export class StorageManager {
     return result.changes;
   }
 
-  // Metrics methods
   async recordMetric(
     provider: string,
     operation: string,
@@ -270,7 +334,6 @@ export class StorageManager {
     return result.changes;
   }
 
-  // Discovered URLs
   async addDiscoveredUrl(
     url: string,
     source: string,
@@ -350,7 +413,6 @@ export class StorageManager {
     `).run(status, id);
   }
 
-  // Provider health
   async saveProviderHealth(
     provider: string,
     healthy: boolean,
@@ -419,7 +481,15 @@ export class StorageManager {
     };
   }
 
-  async getAllProviderHealth(): Promise<Map<string, Awaited<ReturnType<typeof this.getProviderHealth>>>> {
+  async getAllProviderHealth(): Promise<Map<string, {
+    healthy: boolean;
+    lastCheck: Date;
+    latencyMs: number | null;
+    error: string | null;
+    consecutiveFailures: number;
+    circuitOpen: boolean;
+    circuitOpenUntil: Date | null;
+  }>> {
     if (!this.db) throw new Error('Database not initialized');
 
     const rows = this.db.prepare('SELECT * FROM provider_health').all() as Array<{
@@ -448,11 +518,52 @@ export class StorageManager {
     return result;
   }
 
-  close(): void {
+  async close(): Promise<void> {
     if (this.db) {
       this.db.close();
       this.db = null;
-      this.logger.info('Storage closed');
+      this.logger.info('SQLite storage closed');
     }
+  }
+}
+
+let storageInstance: StorageBackend | null = null;
+let storageType: 'sqlite' | 'json' | null = null;
+
+export async function createStorage(options: StorageOptions): Promise<StorageBackend> {
+  if (storageInstance) return storageInstance;
+
+  try {
+    const sqliteStorage = new SQLiteStorageManager(options);
+    await sqliteStorage.initialize();
+    storageInstance = sqliteStorage;
+    storageType = 'sqlite';
+    getLogger().info({ type: 'sqlite' }, 'Storage backend selected');
+    return storageInstance;
+  } catch (error) {
+    getLogger().warn({ error: (error as Error).message }, 'SQLite storage unavailable, falling back to JSON storage');
+    
+    const jsonStorage = new JsonStorageManager(options);
+    await jsonStorage.initialize();
+    storageInstance = jsonStorage;
+    storageType = 'json';
+    getLogger().info({ type: 'json' }, 'Storage backend selected');
+    return storageInstance;
+  }
+}
+
+export function getStorage(): StorageBackend | null {
+  return storageInstance;
+}
+
+export function getStorageType(): 'sqlite' | 'json' | null {
+  return storageType;
+}
+
+export async function resetStorage(): Promise<void> {
+  if (storageInstance) {
+    await storageInstance.close();
+    storageInstance = null;
+    storageType = null;
   }
 }

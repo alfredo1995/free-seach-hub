@@ -5,7 +5,7 @@ let logger: pino.Logger | null = null;
 
 export function createLogger(config: ServerConfig): pino.Logger {
   const isDevelopment = config.nodeEnv === 'development';
-  const logLevel = config.logLevel;
+  const logLevel = config.logLevel || 'info';
 
   const transport = isDevelopment
     ? {

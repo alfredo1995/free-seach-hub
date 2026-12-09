@@ -3,21 +3,21 @@ import type { ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { getLogger } from '@/utils/logger';
 import { CircuitBreaker, CircuitState } from './circuit-breaker';
 import { QuotaManager } from './quota-manager';
-import { StorageManager } from '@/storage';
+import { StorageBackend } from '@/storage';
 
 export class ProviderManager implements ProviderRegistry {
   private readonly providers = new Map<string, SearchProvider>();
   private readonly circuitBreakers = new Map<string, CircuitBreaker>();
   private readonly logger = getLogger().child({ component: 'provider-manager' });
   private quotaManager: QuotaManager | null = null;
-  private storage: StorageManager | null = null;
+  private storage: StorageBackend | null = null;
   private circuitBreakerConfig: { threshold: number; timeoutMs: number; resetTimeoutMs: number };
 
   constructor(circuitBreakerConfig: { threshold: number; timeoutMs: number; resetTimeoutMs: number }) {
     this.circuitBreakerConfig = circuitBreakerConfig;
   }
 
-  setDependencies(quotaManager: QuotaManager, storage: StorageManager): void {
+  setDependencies(quotaManager: QuotaManager, storage: StorageBackend): void {
     this.quotaManager = quotaManager;
     this.storage = storage;
   }

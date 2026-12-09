@@ -20,6 +20,8 @@ const serverConfigSchema = z.object({
   nodeEnv: z.enum(['development', 'production', 'test']).default('development'),
   logLevel: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   apiKey: z.string().optional(),
+  adminApiKey: z.string().optional(),
+  allowedOrigins: z.array(z.string().url()).optional(),
 });
 
 const fallbackConfigSchema = z.object({
@@ -117,6 +119,8 @@ export class ConfigurationManager {
       nodeEnv: (env.NODE_ENV as 'development' | 'production' | 'test') || 'development',
       logLevel: (env.LOG_LEVEL as 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace') || 'info',
       apiKey: env.API_KEY,
+      adminApiKey: env.ADMIN_API_KEY,
+      allowedOrigins: env.ALLOWED_ORIGINS?.split(',').map(s => s.trim()).filter(Boolean),
     };
 
     // Provider configs

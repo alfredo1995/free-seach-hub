@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FREE SEARCH HUB - Painel Administrativo</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="logo">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span>FREE SEARCH HUB</span>
+        </div>
+        <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="#dashboard" class="nav-item active" data-view="dashboard">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7"></rect>
+            <rect x="14" y="3" width="7" height="7"></rect>
+            <rect x="3" y="14" width="7" height="7"></rect>
+            <rect x="14" y="14" width="7" height="7"></rect>
+          </svg>
+          <span>Dashboard</span>
+        </a>
+        <a href="#providers" class="nav-item" data-view="providers">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="2" width="20" height="20" rx="2"></rect>
+            <path d="M7 12h10"></path>
+            <path d="M12 7v10"></path>
+          </svg>
+          <span>Provedores</span>
+        </a>
+        <a href="#quotas" class="nav-item" data-view="quotas">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="20" x2="18" y2="10"></line>
+            <line x1="12" y1="20" x2="12" y2="4"></line>
+            <line x1="6" y1="20" x2="6" y2="14"></line>
+          </svg>
+          <span>Cotas</span>
+        </a>
+        <a href="#search-tester" class="nav-item" data-view="search-tester">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span>Testador de Pesquisa</span>
+        </a>
+        <a href="#fallback" class="nav-item" data-view="fallback">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="13 17 18 12 13 7"></polyline>
+            <polyline points="6 17 11 12 6 7"></polyline>
+          </svg>
+          <span>Fallback</span>
+        </a>
+        <a href="#history" class="nav-item" data-view="history">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <polyline points="12 6 12 12 16 14"></polyline>
+          </svg>
+          <span>Histórico</span>
+        </a>
+        <a href="#logs" class="nav-item" data-view="logs">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+            <polyline points="10 9 9 9 8 9"></polyline>
+          </svg>
+          <span>Logs</span>
+        </a>
+        <a href="#settings" class="nav-item" data-view="settings">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>Configurações</span>
+        </a>
+      </nav>
+      <div class="sidebar-footer">
+        <div class="user-info">
+          <span class="user-role">Administrador</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="top-bar-left">
+          <h1 class="page-title" id="pageTitle">Dashboard</h1>
+        </div>
+        <div class="top-bar-right">
+          <div class="connection-status" id="connectionStatus">
+            <span class="status-indicator" id="statusIndicator"></span>
+            <span class="status-text" id="statusText">Conectado</span>
+          </div>
+          <div class="api-key-display" id="apiKeyDisplay">
+            <span class="key-label">API Key:</span>
+            <code class="key-value" id="keyValue">Não configurada</code>
+            <button class="btn btn-secondary btn-sm" id="copyKeyBtn" title="Copiar API Key">Copiar</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- View: Dashboard -->
+      <section class="view active" id="view-dashboard" data-view="dashboard">
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-icon">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </div>
+            <div class="metric-info">
+              <span class="metric-value" id="metricTotalSearches">0</span>
+              <span class="metric-label">Pesquisas Realizadas</span>
+            </div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-icon success">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+            </div>
+            <div class="metric-info">
+              <span class="metric-value" id="metricSuccessRate">0%</span>
+              <span class="metric-label">Taxa de Sucesso</span>
+            </div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-icon warning">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+              </svg>
+            </div>
+            <div class="metric-info">
+              <span class="metric-value" id="metricAvgLatency">0ms</span>
+              <span class="metric-label">Tempo Médio de Resposta</span>
+            </div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-icon info">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="13 17 18 12 13 7"></polyline>
+                <polyline points="6 17 11 12 6 7"></polyline>
+              </svg>
+            </div>
+            <div class="metric-info">
+              <span class="metric-value" id="metricFallbacks">0</span>
+              <span class="metric-label">Fallbacks Executados</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2>Provedores Disponíveis</h2>
+              <span class="badge" id="availableProvidersCount">0</span>
+            </div>
+            <div class="providers-list" id="availableProvidersList">
+              <div class="loading">Carregando...</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h2>Provedores Indisponíveis</h2>
+              <span class="badge danger" id="unavailableProvidersCount">0</span>
+            </div>
+            <div class="providers-list" id="unavailableProvidersList">
+              <div class="loading">Carregando...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dashboard-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2>Cotas Consumidas</h2>
+            </div>
+            <div class="quotas-summary" id="quotasSummary">
+              <div class="loading">Carregando...</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h2>Erros Recentes</h2>
+            </div>
+            <div class="errors-list" id="recentErrorsList">
+              <div class="loading">Carregando...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Providers -->
+      <section class="view" id="view-providers" data-view="providers">
+        <div class="card">
+          <div class="card-header">
+            <h2>Gerenciamento de Provedores</h2>
+            <p class="card-subtitle">Habilite, desabilite e monitore o status dos provedores de busca</p>
+          </div>
+          <div class="table-container">
+            <table class="data-table" id="providersTable">
+              <thead>
+                <tr>
+                  <th>Provedor</th>
+                  <th>Status</th>
+                  <th>Saúde</th>
+                  <th>Prioridade</th>
+                  <th>Cota Usada / Limite</th>
+                  <th>Circuit Breaker</th>
+                  <th>Ações</th>
+                </tr>
+              </thead>
+              <tbody id="providersTableBody">
+                <tr><td colspan="7" class="loading">Carregando...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Quotas -->
+      <section class="view" id="view-quotas" data-view="quotas">
+        <div class="card">
+          <div class="card-header">
+            <h2>Monitoramento de Cotas</h2>
+            <p class="card-subtitle">Acompanhe o consumo de cotas mensais e diárias por provedor</p>
+          </div>
+          <div class="quotas-grid" id="quotasGrid">
+            <div class="loading">Carregando...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Search Tester -->
+      <section class="view" id="view-search-tester" data-view="search-tester">
+        <div class="card">
+          <div class="card-header">
+            <h2>Testador de Pesquisa</h2>
+            <p class="card-subtitle">Execute pesquisas de teste e visualize resultados, fallback e performance</p>
+          </div>
+          <div class="search-form">
+            <div class="form-group">
+              <label for="searchQuery">Consulta de Pesquisa</label>
+              <input type="text" id="searchQuery" placeholder="Digite sua consulta..." value="teste de busca">
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="searchProvider">Provedor</label>
+                <select id="searchProvider">
+                  <option value="auto">Automático (com fallback)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="searchMaxResults">Máx. Resultados</label>
+                <input type="number" id="searchMaxResults" value="10" min="1" max="50">
+              </div>
+              <div class="form-group">
+                <label for="searchLanguage">Idioma</label>
+                <input type="text" id="searchLanguage" placeholder="pt" value="pt">
+              </div>
+              <div class="form-group">
+                <label for="searchRegion">Região</label>
+                <input type="text" id="searchRegion" placeholder="BR" value="BR">
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="searchSafeSearch">Safe Search</label>
+                <select id="searchSafeSearch">
+                  <option value="true">Ativado</option>
+                  <option value="false">Desativado</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="searchTimeRange">Período</label>
+                <select id="searchTimeRange">
+                  <option value="all">Todos</option>
+                  <option value="day">Último dia</option>
+                  <option value="week">Última semana</option>
+                  <option value="month">Último mês</option>
+                  <option value="year">Último ano</option>
+                </select>
+              </div>
+            </div>
+            <button class="btn btn-primary" id="searchBtn">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              Executar Pesquisa
+            </button>
+          </div>
+          <div class="search-results" id="searchResults" style="display: none;">
+            <div class="results-header">
+              <h3>Resultados da Pesquisa</h3>
+              <div class="results-meta">
+                <span class="meta-item"><strong>Provedor:</strong> <span id="resultProvider">-</span></span>
+                <span class="meta-item"><strong>Tempo:</strong> <span id="resultTookMs">-</span>ms</span>
+                <span class="meta-item"><strong>Total:</strong> <span id="resultTotal">-</span></span>
+                <span class="meta-item"><strong>Fallbacks:</strong> <span id="resultFallbacks">0</span></span>
+              </div>
+            </div>
+            <div class="fallback-sequence" id="fallbackSequence" style="display: none;">
+              <h4>Sequência de Fallback</h4>
+              <div class="fallback-steps" id="fallbackSteps"></div>
+            </div>
+            <div class="results-list" id="resultsList"></div>
+          </div>
+          <div class="search-error" id="searchError" style="display: none;"></div>
+        </div>
+      </section>
+
+      <!-- View: Fallback -->
+      <section class="view" id="view-fallback" data-view="fallback">
+        <div class="card">
+          <div class="card-header">
+            <h2>Visualização do Fallback</h2>
+            <p class="card-subtitle">Configure e visualize a ordem de fallback dos provedores</p>
+          </div>
+          <div class="fallback-config">
+            <h3>Ordem de Fallback Atual</h3>
+            <div class="fallback-order" id="fallbackOrderList">
+              <div class="loading">Carregando...</div>
+            </div>
+            <div class="fallback-actions">
+              <button class="btn btn-secondary" id="resetFallbackBtn">Resetar para Padrão</button>
+            </div>
+          </div>
+          <div class="fallback-test">
+            <h3>Testar Fallback</h3>
+            <div class="form-group">
+              <input type="text" id="fallbackTestQuery" placeholder="Consulta para testar fallback..." value="teste fallback">
+            </div>
+            <button class="btn btn-primary" id="testFallbackBtn">Executar Teste de Fallback</button>
+            <div class="fallback-test-results" id="fallbackTestResults" style="display: none;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: History -->
+      <section class="view" id="view-history" data-view="history">
+        <div class="card">
+          <div class="card-header">
+            <h2>Histórico de Pesquisas</h2>
+            <p class="card-subtitle">Visualize as pesquisas realizadas recentemente</p>
+          </div>
+          <div class="table-container">
+            <table class="data-table" id="historyTable">
+              <thead>
+                <tr>
+                  <th>Data/Hora</th>
+                  <th>Consulta</th>
+                  <th>Provedor</th>
+                  <th>Resultados</th>
+                  <th>Tempo (ms)</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody">
+                <tr><td colspan="6" class="loading">Carregando...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Logs -->
+      <section class="view" id="view-logs" data-view="logs">
+        <div class="card">
+          <div class="card-header">
+            <h2>Logs e Monitoramento</h2>
+            <p class="card-subtitle">Logs do sistema e métricas em tempo real</p>
+          </div>
+          <div class="logs-controls">
+            <select id="logLevelFilter">
+              <option value="all">Todos os níveis</option>
+              <option value="error">Error</option>
+              <option value="warn">Warning</option>
+              <option value="info">Info</option>
+              <option value="debug">Debug</option>
+            </select>
+            <button class="btn btn-secondary" id="refreshLogsBtn">Atualizar</button>
+            <button class="btn btn-secondary" id="clearLogsBtn">Limpar</button>
+          </div>
+          <div class="logs-container" id="logsContainer">
+            <div class="loading">Carregando logs...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- View: Settings -->
+      <section class="view" id="view-settings" data-view="settings">
+        <div class="card">
+          <div class="card-header">
+            <h2>Configurações Administrativas</h2>
+            <p class="card-subtitle">Gerencie configurações do servidor e chaves de API</p>
+          </div>
+          <div class="settings-sections">
+            <div class="settings-section">
+              <h3>Chaves de API</h3>
+              <div class="form-group">
+                <label for="adminApiKey">Admin API Key</label>
+                <div class="input-with-toggle">
+                  <input type="password" id="adminApiKey" placeholder="Não configurada">
+                  <button class="btn btn-secondary btn-sm" type="button" id="toggleAdminKey">Mostrar</button>
+                </div>
+                <p class="help-text">Chave necessária para operações administrativas (enable/disable providers)</p>
+              </div>
+              <div class="form-group">
+                <label for="apiKey">API Key (Consumidor)</label>
+                <div class="input-with-toggle">
+                  <input type="password" id="apiKey" placeholder="Não configurada">
+                  <button class="btn btn-secondary btn-sm" type="button" id="toggleApiKey">Mostrar</button>
+                </div>
+                <p class="help-text">Chave para consumidores da API de busca</p>
+              </div>
+              <button class="btn btn-primary" id="saveApiKeysBtn">Salvar Chaves</button>
+            </div>
+            <div class="settings-section">
+              <h3>CORS - Origens Permitidas</h3>
+              <div class="form-group">
+                <textarea id="allowedOrigins" placeholder="https://example.com, https://app.example.com" rows="3"></textarea>
+                <p class="help-text">Lista de origens permitidas para CORS (separadas por vírgula). Em desenvolvimento, todas as origens são permitidas.</p>
+              </div>
+              <button class="btn btn-primary" id="saveOriginsBtn">Salvar Origens</button>
+            </div>
+            <div class="settings-section">
+              <h3>Informações do Sistema</h3>
+              <div class="system-info" id="systemInfo">
+                <div class="loading">Carregando...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Modal for confirming actions -->
+  <div class="modal-overlay" id="modalOverlay" style="display: none;">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">Confirmar Ação</h3>
+        <button class="modal-close" id="modalClose">&times;</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="modalCancel">Cancelar</button>
+        <button class="btn btn-danger" id="modalConfirm">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -2,12 +2,28 @@ import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyReply }
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { SearchEngine, getSearchEngine } from '@/core/search-engine';
 import { configurationManager } from '@/config';
 import { getLogger, createLogger } from '@/utils/logger';
 import type { SearchQuery, SearchOptions, AppConfig } from '@/types';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const publicDir = join(__dirname, '..', '..', 'public');
+
 const logger = getLogger().child({ component: 'api' });
+
+function isAdminRequest(request: FastifyRequest): boolean {
+  return request.url.startsWith('/api/providers/') && 
+    (request.url.includes('/enable') || request.url.includes('/disable'));
+}
+
+function isApiRequest(request: FastifyRequest): boolean {
+  return request.url.startsWith('/api/');
+}
 
 export async function createServer(config?: Partial<AppConfig>): Promise<FastifyInstance> {
   const appConfig = (config || configurationManager.load()) as AppConfig;
@@ -24,8 +40,12 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
     contentSecurityPolicy: false,
   });
 
+  const allowedOrigins = appConfig.server.allowedOrigins && appConfig.server.allowedOrigins.length > 0
+    ? appConfig.server.allowedOrigins
+    : (appConfig.server.nodeEnv === 'development' ? true : false);
+
   await server.register(cors, {
-    origin: true,
+    origin: allowedOrigins,
     credentials: true,
   });
 
@@ -35,20 +55,60 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
     keyGenerator: (req) => req.ip,
   });
 
+  // Serve static files for admin panel
+  await server.register(fastifyStatic, {
+    root: publicDir,
+    prefix: '/',
+    decorateReply: true,
+  });
+
   const searchEngine = getSearchEngine(appConfig);
 
+  // Initialize the search engine (registers providers, connects storage)
+  await searchEngine.initialize();
+
   server.addHook('onRequest', async (request, reply) => {
+    // Skip auth for static files and admin panel
+    if (!isApiRequest(request)) {
+      return;
+    }
+
     const apiKey = appConfig.server.apiKey;
-    if (apiKey) {
-      const authHeader = request.headers.authorization;
-      if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    const adminApiKey = appConfig.server.adminApiKey;
+    const authHeader = request.headers.authorization;
+
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      if (apiKey) {
         return reply.code(401).send({ error: 'Unauthorized', message: 'Missing or invalid API key' });
       }
-      const providedKey = authHeader.substring(7);
-      if (providedKey !== apiKey) {
-        return reply.code(401).send({ error: 'Unauthorized', message: 'Invalid API key' });
-      }
+      return;
     }
+
+    const providedKey = authHeader.substring(7);
+
+    if (isAdminRequest(request)) {
+      if (!adminApiKey) {
+        return reply.code(403).send({ error: 'Forbidden', message: 'Admin API key not configured' });
+      }
+      if (providedKey !== adminApiKey) {
+        return reply.code(403).send({ error: 'Forbidden', message: 'Invalid admin API key' });
+      }
+    } else if (apiKey && providedKey !== apiKey) {
+      return reply.code(401).send({ error: 'Unauthorized', message: 'Invalid API key' });
+    }
+  });
+
+  // Admin panel routes - serve index.html for SPA routing
+  server.get('/', async (request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
+  server.get('/admin', async (request, reply) => {
+    return reply.sendFile('index.html');
+  });
+
+  server.get('/admin/*', async (request, reply) => {
+    return reply.sendFile('index.html');
   });
 
   server.get('/api/health', async (request: FastifyRequest, reply: FastifyReply) => {
@@ -164,7 +224,8 @@ export async function startServer(config?: Partial<AppConfig>): Promise<FastifyI
 }
 
 // Entry point for direct execution
-if (require.main === module) {
+const isMainModule = import.meta.url === `file://${process.argv[1]}`;
+if (isMainModule) {
   startServer().catch(error => {
     logger.fatal({ error }, 'Failed to start server');
     process.exit(1);

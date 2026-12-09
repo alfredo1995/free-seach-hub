@@ -115,6 +115,8 @@ export interface ServerConfig {
   nodeEnv: string;
   logLevel: string;
   apiKey?: string;
+  adminApiKey?: string;
+  allowedOrigins?: string[];
 }
 
 export interface AppConfig {

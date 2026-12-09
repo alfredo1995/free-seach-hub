@@ -2,6 +2,7 @@ import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, Provide
 import { BaseProviderAdapter } from './base-adapter';
 import axios from 'axios';
 import { parseStringPromise } from 'xml2js';
+import { validateUrl, getDefaultSSRFOptions } from '@/utils/ssrf-protection';
 
 interface SitemapUrl {
   loc: string;
@@ -25,11 +26,18 @@ export class SitemapSearchProvider extends BaseProviderAdapter {
 
     const sitemapUrls = this.getSitemapUrlsFromOptions(options);
     const allResults: SearchResult[] = [];
+    const ssrfOptions = getDefaultSSRFOptions();
 
     for (const sitemapUrl of sitemapUrls) {
+      const validation = await validateUrl(sitemapUrl, ssrfOptions);
+      if (!validation.allowed) {
+        this.logger.warn({ sitemapUrl, reason: validation.reason }, 'SSRF validation failed for sitemap');
+        continue;
+      }
+
       try {
-        const urls = await this.parseSitemap(sitemapUrl);
-        const results = this.normalizeSitemapResults(urls, sitemapUrl);
+        const urls = await this.parseSitemap(validation.finalUrl!);
+        const results = this.normalizeSitemapResults(urls, validation.finalUrl!);
         allResults.push(...results);
       } catch (error) {
         this.logger.warn({ sitemapUrl, error: (error as Error).message }, 'Failed to parse sitemap');
@@ -69,6 +77,7 @@ export class SitemapSearchProvider extends BaseProviderAdapter {
     const parsed = await parseStringPromise(xml, { explicitArray: false });
 
     const urls: SitemapUrl[] = [];
+    const ssrfOptions = getDefaultSSRFOptions();
 
     if (parsed.urlset?.url) {
       const urlEntries = Array.isArray(parsed.urlset.url) ? parsed.urlset.url : [parsed.urlset.url];
@@ -84,8 +93,13 @@ export class SitemapSearchProvider extends BaseProviderAdapter {
       const sitemaps = Array.isArray(parsed.sitemapindex.sitemap) ? parsed.sitemapindex.sitemap : [parsed.sitemapindex.sitemap];
       for (const sitemap of sitemaps) {
         if (sitemap.loc) {
+          const validation = await validateUrl(sitemap.loc, ssrfOptions);
+          if (!validation.allowed) {
+            this.logger.warn({ sitemap: sitemap.loc, reason: validation.reason }, 'SSRF validation failed for nested sitemap');
+            continue;
+          }
           try {
-            const nestedUrls = await this.parseSitemap(sitemap.loc);
+            const nestedUrls = await this.parseSitemap(validation.finalUrl!);
             urls.push(...nestedUrls);
           } catch (error) {
             this.logger.warn({ sitemap: sitemap.loc, error: (error as Error).message }, 'Failed to parse nested sitemap');

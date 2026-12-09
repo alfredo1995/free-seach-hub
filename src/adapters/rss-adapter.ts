@@ -1,6 +1,7 @@
 import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { BaseProviderAdapter } from './base-adapter';
 import Parser from 'rss-parser';
+import { validateUrl, getDefaultSSRFOptions } from '@/utils/ssrf-protection';
 
 interface RSSItem {
   title: string | undefined;
@@ -33,11 +34,18 @@ export class RSSSearchProvider extends BaseProviderAdapter {
 
     const feedUrls = this.getFeedUrlsFromOptions(options);
     const allResults: SearchResult[] = [];
+    const ssrfOptions = getDefaultSSRFOptions();
 
     for (const feedUrl of feedUrls) {
+      const validation = await validateUrl(feedUrl, ssrfOptions);
+      if (!validation.allowed) {
+        this.logger.warn({ feedUrl, reason: validation.reason }, 'SSRF validation failed for RSS feed');
+        continue;
+      }
+
       try {
-        const feed = await this.parser.parseURL(feedUrl);
-        const results = this.normalizeFeedResults(feed.items as RSSItem[], feedUrl, feed.title);
+        const feed = await this.parser.parseURL(validation.finalUrl!);
+        const results = this.normalizeFeedResults(feed.items as RSSItem[], validation.finalUrl!, feed.title);
         allResults.push(...results);
       } catch (error) {
         this.logger.warn({ feedUrl, error: (error as Error).message }, 'Failed to parse RSS feed');
