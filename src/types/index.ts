@@ -37,6 +37,8 @@ export interface ProviderConfig {
   name: string;
   enabled: boolean;
   apiKey?: string;
+  actorId?: string;
+  actorInput?: Record<string, unknown>;
   baseUrl?: string;
   monthlyQuota?: number;
   dailyQuota?: number;

@@ -14,17 +14,32 @@ function makeConfig(name: string, overrides: Partial<ProviderConfig> = {}): Prov
 }
 
 describe('ProviderFactory', () => {
-  it('lists all 8 available providers', () => {
+  it('lists all 21 available providers', () => {
     const available = ProviderFactory.getAvailableProviders();
-    expect(available).toHaveLength(8);
-    expect(available).toContain('brave');
-    expect(available).toContain('tavily');
-    expect(available).toContain('exa');
-    expect(available).toContain('jina');
-    expect(available).toContain('duckduckgo');
-    expect(available).toContain('rss');
-    expect(available).toContain('atom');
-    expect(available).toContain('sitemap');
+    expect(available).toHaveLength(21);
+    expect(available).toEqual(expect.arrayContaining([
+      'brave',
+      'tavily',
+      'exa',
+      'jina',
+      'scraperapi',
+      'scrapingbee',
+      'zenrows',
+      'apify',
+      'zyte',
+      'firecrawl',
+      'contextdev',
+      'linkup',
+      'searchapi',
+      'serper',
+      'youcom',
+      'parallel',
+      'crawl4ai',
+      'duckduckgo',
+      'rss',
+      'atom',
+      'sitemap',
+    ]));
   });
 
   it('creates a DuckDuckGo provider that does not require API key', () => {
@@ -54,11 +69,28 @@ describe('ProviderFactory', () => {
     expect(p.validateConfig()).toBe(false);
   });
 
-  it('creates free providers that pass validateConfig without API key', () => {
-    for (const name of ['duckduckgo', 'rss', 'atom', 'sitemap']) {
+  it('creates providers that do not require API keys', () => {
+    for (const name of ['jina', 'contextdev', 'duckduckgo', 'rss', 'atom', 'sitemap']) {
       const p = ProviderFactory.createProvider(name, makeConfig(name));
+      expect(p.requiresApiKey).toBe(false);
       expect(p.validateConfig()).toBe(true);
     }
+  });
+
+  it('creates API providers that fail validateConfig without API key', () => {
+    for (const name of ['scraperapi', 'scrapingbee', 'zenrows', 'zyte', 'firecrawl', 'linkup', 'searchapi', 'serper', 'youcom', 'parallel', 'crawl4ai']) {
+      const p = ProviderFactory.createProvider(name, makeConfig(name));
+      expect(p.requiresApiKey).toBe(true);
+      expect(p.validateConfig()).toBe(false);
+    }
+  });
+
+  it('requires actorId for Apify even with API key', () => {
+    const withoutActor = ProviderFactory.createProvider('apify', makeConfig('apify', { apiKey: 'token' }));
+    expect(withoutActor.validateConfig()).toBe(false);
+
+    const withActor = ProviderFactory.createProvider('apify', makeConfig('apify', { apiKey: 'token', actorId: 'actor' }));
+    expect(withActor.validateConfig()).toBe(true);
   });
 
   it('throws for unknown provider', () => {

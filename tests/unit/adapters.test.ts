@@ -3,6 +3,8 @@ import { BraveSearchProvider } from '@/adapters/brave-adapter';
 import { TavilySearchProvider } from '@/adapters/tavily-adapter';
 import { ExaSearchProvider } from '@/adapters/exa-adapter';
 import { JinaSearchProvider } from '@/adapters/jina-adapter';
+import { ContextDevSearchProvider } from '@/adapters/contextdev-adapter';
+import { Crawl4AiSearchProvider } from '@/adapters/crawl4ai-adapter';
 import { DuckDuckGoSearchProvider } from '@/adapters/duckduckgo-adapter';
 import { RSSSearchProvider } from '@/adapters/rss-adapter';
 import { AtomSearchProvider } from '@/adapters/atom-adapter';
@@ -227,6 +229,34 @@ describe('SitemapSearchProvider', () => {
     const valid = { id: '1', title: '', url: 'https://x.com', snippet: '', source: 'sitemap', provider: 'sitemap' };
     expect(provider.validateResult(valid)).toBe(true);
     expect(provider.validateResult({ ...valid, url: '' })).toBe(false);
+  });
+});
+
+describe('ContextDevSearchProvider', () => {
+  it('can work without API key', () => {
+    const provider = new ContextDevSearchProvider();
+    expect(provider.requiresApiKey).toBe(false);
+  });
+
+  it('normalizes results', () => {
+    const provider = new ContextDevSearchProvider();
+    const results = provider.normalizeResults([{ title: 'Context', url: 'https://context.dev', description: 'desc', position: 1 }]);
+    expect(results[0].snippet).toBe('desc');
+    expect(results[0].score).toBe(1);
+  });
+});
+
+describe('Crawl4AiSearchProvider', () => {
+  it('requires API key', () => {
+    const provider = new Crawl4AiSearchProvider();
+    expect(provider.requiresApiKey).toBe(true);
+  });
+
+  it('normalizes rows and legacy results', () => {
+    const provider = new Crawl4AiSearchProvider();
+    const rows = provider.normalizeResults([{ title: 'Crawl', url: 'https://crawl4ai.com', snippet: 'snip', source: 'gg' }]);
+    expect(rows[0].snippet).toBe('snip');
+    expect(rows[0].metadata?.['crawl4aiSource']).toBe('gg');
   });
 });
 

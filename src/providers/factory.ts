@@ -4,6 +4,19 @@ import { BraveSearchProvider } from '@/adapters/brave-adapter';
 import { TavilySearchProvider } from '@/adapters/tavily-adapter';
 import { ExaSearchProvider } from '@/adapters/exa-adapter';
 import { JinaSearchProvider } from '@/adapters/jina-adapter';
+import { ScraperApiSearchProvider } from '@/adapters/scraperapi-adapter';
+import { ScrapingBeeSearchProvider } from '@/adapters/scrapingbee-adapter';
+import { ZenrowsSearchProvider } from '@/adapters/zenrows-adapter';
+import { ApifySearchProvider } from '@/adapters/apify-adapter';
+import { ZyteSearchProvider } from '@/adapters/zyte-adapter';
+import { FirecrawlSearchProvider } from '@/adapters/firecrawl-adapter';
+import { ContextDevSearchProvider } from '@/adapters/contextdev-adapter';
+import { LinkupSearchProvider } from '@/adapters/linkup-adapter';
+import { SearchApiSearchProvider } from '@/adapters/searchapi-adapter';
+import { SerperSearchProvider } from '@/adapters/serper-adapter';
+import { YouComSearchProvider } from '@/adapters/youcom-adapter';
+import { ParallelSearchProvider } from '@/adapters/parallel-adapter';
+import { Crawl4AiSearchProvider } from '@/adapters/crawl4ai-adapter';
 import { DuckDuckGoSearchProvider } from '@/adapters/duckduckgo-adapter';
 import { RSSSearchProvider } from '@/adapters/rss-adapter';
 import { AtomSearchProvider } from '@/adapters/atom-adapter';
@@ -17,6 +30,19 @@ export class ProviderFactory {
     this.adapters.set('tavily', new TavilySearchProvider());
     this.adapters.set('exa', new ExaSearchProvider());
     this.adapters.set('jina', new JinaSearchProvider());
+    this.adapters.set('scraperapi', new ScraperApiSearchProvider());
+    this.adapters.set('scrapingbee', new ScrapingBeeSearchProvider());
+    this.adapters.set('zenrows', new ZenrowsSearchProvider());
+    this.adapters.set('apify', new ApifySearchProvider());
+    this.adapters.set('zyte', new ZyteSearchProvider());
+    this.adapters.set('firecrawl', new FirecrawlSearchProvider());
+    this.adapters.set('contextdev', new ContextDevSearchProvider());
+    this.adapters.set('linkup', new LinkupSearchProvider());
+    this.adapters.set('searchapi', new SearchApiSearchProvider());
+    this.adapters.set('serper', new SerperSearchProvider());
+    this.adapters.set('youcom', new YouComSearchProvider());
+    this.adapters.set('parallel', new ParallelSearchProvider());
+    this.adapters.set('crawl4ai', new Crawl4AiSearchProvider());
     this.adapters.set('duckduckgo', new DuckDuckGoSearchProvider());
     this.adapters.set('rss', new RSSSearchProvider());
     this.adapters.set('atom', new AtomSearchProvider());
@@ -57,9 +83,26 @@ class SearchProviderImpl implements SearchProvider {
     this.adapter = adapter;
     this.config = config;
     this.displayName = adapter.providerName;
-    // Jina AI works without an API key (reduced rate limit), so it is not
-    // treated as requiring one — see README provider table.
-    this.requiresApiKey = adapter.providerName === 'brave' || adapter.providerName === 'tavily' || adapter.providerName === 'exa';
+    // Jina AI and Context.dev can work without an API key (reduced rate limit),
+    // so they are not treated as requiring one — see README provider table.
+    const keyRequired = new Set([
+      'brave',
+      'tavily',
+      'exa',
+      'scraperapi',
+      'scrapingbee',
+      'zenrows',
+      'apify',
+      'zyte',
+      'firecrawl',
+      'linkup',
+      'searchapi',
+      'serper',
+      'youcom',
+      'parallel',
+      'crawl4ai',
+    ]);
+    this.requiresApiKey = keyRequired.has(this.name);
     this.freeTierLimits = this.getFreeTierLimits(name);
   }
 
@@ -101,6 +144,9 @@ class SearchProviderImpl implements SearchProvider {
 
   validateConfig(): boolean {
     if (this.requiresApiKey && !this.config.apiKey) {
+      return false;
+    }
+    if (this.name === 'apify' && !this.config.actorId) {
       return false;
     }
     return true;

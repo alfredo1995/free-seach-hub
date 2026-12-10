@@ -7,6 +7,26 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- **13 novos provedores de busca** (total: 21): ScraperAPI, ScrapingBee e Zenrows (Google SERP via scraping/proxy), Zyte Search, Firecrawl, Context.dev, Linkup, SearchAPI.io, Serper, You.com, Parallel e Crawl4AI (Search APIs), e Apify (actor platform configurável via `APIFY_ACTOR_ID`/`APIFY_ACTOR_INPUT`). Base comum `SearchApiAdapter` para as APIs REST; SCRAPERAPI/ScrapingBee/Zenrows seguem o padrão dos adapters existentes.
+- Chaves exclusivamente via variáveis de ambiente (`.env`, gitignored) — nenhuma credencial no código. `ConfigurationManager` carrega `.env` local e expõe `actorId`/`actorInput` no `ProviderConfig`.
+- `ProviderFactory` registra os 21 provedores; `validateConfig` exige chave nos provedores pagos (Jina e Context.dev seguem opcionais) e `actorId` no Apify.
+
+### Fixed
+
+- ScrapingBee: removido `extra_params=num=...` (parâmetro não suportado causava HTTP 400).
+- Zyte: URLs relativas `/goto?...` agora são absolutizadas para `https://www.google.com/...`.
+
+### Validation
+
+- Unitários: 221 testes; typecheck/build/lint OK.
+- Smoke real com chaves em `.env`: Tavily, Exa, Jina, ScraperAPI, ScrapingBee, Zenrows, Zyte, Firecrawl, Context.dev, SearchAPI.io, Serper, You.com, Parallel, Crawl4AI e DuckDuckGo retornando resultados. Brave (402 — saldo pré-pago insuficiente), Linkup (401 — chave não autorizada) e Apify (404 — requer actor ID de busca) dependem de conta/crédito do usuário.
+
+---
+
 ## [1.0.1] — 2026-12-10
 
 ### Fixed (P1 — DuckDuckGo returning a single result per query)

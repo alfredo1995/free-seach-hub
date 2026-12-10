@@ -1,10 +1,20 @@
 import { z } from 'zod';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import process from 'node:process';
 import type { AppConfig, ProviderConfig } from '@/types';
+
+const dotenvPath = resolve(process.cwd(), '.env');
+if (existsSync(dotenvPath) && typeof process.loadEnvFile === 'function') {
+  process.loadEnvFile(dotenvPath);
+}
 
 const providerConfigSchema = z.object({
   name: z.string(),
   enabled: z.boolean().default(true),
   apiKey: z.string().optional(),
+  actorId: z.string().optional(),
+  actorInput: z.record(z.unknown()).optional(),
   baseUrl: z.string().url().optional(),
   monthlyQuota: z.number().int().positive().optional(),
   dailyQuota: z.number().int().positive().optional(),
@@ -185,6 +195,19 @@ export class ConfigurationManager {
       'tavily',
       'exa',
       'jina',
+      'scraperapi',
+      'scrapingbee',
+      'zenrows',
+      'apify',
+      'zyte',
+      'firecrawl',
+      'contextdev',
+      'linkup',
+      'searchapi',
+      'serper',
+      'youcom',
+      'parallel',
+      'crawl4ai',
       'duckduckgo',
       'rss',
       'atom',
@@ -197,7 +220,11 @@ export class ConfigurationManager {
       providers[name] = {
         name,
         enabled: this.parseBoolean(env[`${upperName}_ENABLED`], true),
-        apiKey: env[`${upperName}_API_KEY`],
+        apiKey: env[`${upperName}_API_KEY`]
+          || (name === 'apify' ? env.APIFY_API_TOKEN : undefined)
+          || (name === 'contextdev' ? env.CONTEXT_DEV_API_KEY : undefined),
+        actorId: name === 'apify' ? env.APIFY_ACTOR_ID : undefined,
+        actorInput: name === 'apify' ? this.parseActorInput(env.APIFY_ACTOR_INPUT) : undefined,
         baseUrl: env[`${upperName}_BASE_URL`],
         monthlyQuota: this.parseNumber(env[`${upperName}_MONTHLY_QUOTA`]),
         dailyQuota: this.parseNumber(env[`${upperName}_DAILY_QUOTA`]),
@@ -251,6 +278,19 @@ export class ConfigurationManager {
     config['quotaResetDay'] = this.parseNumber(env.QUOTA_RESET_DAY, 1);
 
     return config;
+  }
+
+  private parseActorInput(value: string | undefined): Record<string, unknown> | undefined {
+    if (!value) return undefined;
+    try {
+      const parsed = JSON.parse(value);
+      if (!isPlainObject(parsed)) {
+        throw new Error('APIFY_ACTOR_INPUT must be a JSON object');
+      }
+      return parsed;
+    } catch (error) {
+      throw new Error(`Invalid APIFY_ACTOR_INPUT: ${(error as Error).message}`);
+    }
   }
 
   private parseBoolean(value: string | undefined, defaultValue: boolean): boolean {

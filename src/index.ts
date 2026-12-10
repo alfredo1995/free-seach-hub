@@ -28,17 +28,7 @@ export {
 export * from '@/types';
 
 // Adapters
-export {
-  BaseProviderAdapter,
-  BraveSearchProvider,
-  TavilySearchProvider,
-  ExaSearchProvider,
-  JinaSearchProvider,
-  DuckDuckGoSearchProvider,
-  RSSSearchProvider,
-  AtomSearchProvider,
-  SitemapSearchProvider,
-} from '@/adapters';
+export * from '@/adapters';
 
 // Configuration
 export {

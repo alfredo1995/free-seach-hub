@@ -1,88 +1,230 @@
-# FREE SEARCH HUB
+# Free Search Hub
 
-<img width="1430" height="766" alt="image" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
+> Motor de busca unificado — orquestra múltiplos provedores com fallback automático, circuit breaker e controle de cotas.
 
+<img width="1430" height="766" alt="Free Search Hub dashboard" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
 
-## Como rodar o projeto localmente
+---
 
-1. **Abrir o PowerShell e acessar a pasta do projeto:**
-   ```powershell
-   cd "$env:USERPROFILE\Documents\free-seach-hub"
-   ```
+## Sumário
 
-2. **Instalar as dependências** *(apenas na primeira execução)*:
-   ```powershell
-   npm.cmd install
-   ```
+- [O que é](#o-que-é)
+- [Provedores](#provedores)
+- [Arquitetura](#arquitetura)
+- [Instalação](#instalação)
+- [Configuração](#configuração)
+- [Uso como serviço HTTP](#uso-como-serviço-http)
+- [Uso como biblioteca](#uso-como-biblioteca)
+- [Cache](#cache)
+- [Testes](#testes)
+- [Segurança](#segurança)
+- [Limitações](#limitações)
 
-3. **Iniciar o servidor de desenvolvimento:**
-   ```powershell
-   npm.cmd run dev
-   ```
-
-4. **Acessar no navegador:**
-   Abra o endereço [http://localhost:3000](http://localhost:3000)
-
+---
 
 ## O que é
 
-O **FREE SEARCH HUB** é uma biblioteca TypeScript e serviço HTTP que permite a aplicações externas pesquisar na web através de múltiplos provedores simultaneamente. É desacoplado de qualquer consumidor específico e pode ser usado como:
+**Free Search Hub** é uma biblioteca TypeScript e serviço HTTP que permite a aplicações externas pesquisar na web por meio de múltiplos provedores simultaneamente. É desacoplado de qualquer consumidor específico e pode ser usado como:
 
-- **Pacote npm** importado diretamente em projetos Node.js/TypeScript
-- **Serviço HTTP** com API REST (Fastify)
-- **Modo standalone** via CLI
+| Modo | Como usar |
+|------|-----------|
+| **Pacote npm** | `import { createSearchEngine } from 'free-search-hub'` |
+| **Serviço HTTP** | API REST via Fastify (`npm run dev` / `npm start`) |
+| **CLI standalone** | `node dist/cli.js` |
 
-Consumidores conhecidos: `SENHA FREEROLL POKER`, `JOB AGENT AI`.
+Consumidores ativos: `SENHA FREEROLL POKER`, `JOB AGENT AI`.
 
-## Funcionalidades
-
-- **8 provedores de busca** com adaptadores isolados
-- **Fallback automático** entre provedores em caso de falha
-- **Circuit breaker** com estados CLOSED → OPEN → HALF_OPEN
-- **Controle de cotas** por provedor (mensal e diário)
-- **Normalização de resultados** com scoring e ordenação
-- **Deduplicação** por URL normalizada
-- **Descoberta de fontes** via RSS, Atom e Sitemaps XML
-- **Proteção SSRF** nos adapters de feeds e sitemaps
-- **Persistência** com SQLite (produção) + JSON file storage (fallback automático)
-- **API HTTP** com rate limiting, CORS, helmet e autenticação por API key
-- **Logs estruturados** via Pino com redação de credenciais
+---
 
 ## Provedores
 
-| Provedor | API Key | Limite Gratuito | Implementação |
-|----------|---------|-----------------|---------------|
-| **Brave Search** | Obrigatória | 2.000 req/mês | API oficial REST |
-| **Tavily** | Obrigatória | 1.000 req/mês | API oficial REST |
-| **Exa** | Obrigatória | 1.000 req/mês | API oficial REST |
-| **Jina AI** | Opcional | 10.000 req/mês sem key | API oficial REST |
-| **DuckDuckGo** | Não requer | Ilimitado* | HTML scraping |
-| **RSS** | Não requer | Ilimitado | Feed parsing |
-| **Atom** | Não requer | Ilimitado | Feed parsing |
-| **Sitemap XML** | Não requer | Ilimitado | XML parsing |
+O Hub registra **21 provedores**: 17 APIs de busca que usam chave (algumas opcionais), o DuckDuckGo (scraping, sem chave) e 3 provedores de descoberta por feed/XML (RSS, Atom, Sitemap, sem chave). Todos implementam a mesma interface `SearchProvider` e participam do fallback, circuit breaker, cotas e cache — basta habilitar os que você tem chave e ajustar `FALLBACK_ORDER`.
 
-> **Brave, Tavily, Exa**: Exigem cadastro e obtenção de chave de API gratuita nos sites dos provedores.  
-> **Jina AI**: Funciona sem API key com rate limit reduzido; API key expande o limite.  
-> **DuckDuckGo**: Não é API oficial. Faz scraping do HTML. Sujeito a quebrar sem aviso em caso de mudança no layout.  
-> **RSS/Atom/Sitemap**: Requerem `includeDomains` na query para especificar as fontes a consultar.
+| Provedor | Requer chave | Limite gratuito | Implementação | Variável da chave |
+|----------|:------------:|-----------------|---------------|-------------------|
+| Brave Search | ✅ | 2.000 req/mês | API REST oficial | `BRAVE_API_KEY` |
+| Tavily | ✅ | 1.000 req/mês | API REST oficial | `TAVILY_API_KEY` |
+| Exa AI | ✅ | 1.000 req/mês | API REST oficial | `EXA_API_KEY` |
+| Jina AI | Opcional | ~10.000 req/mês sem chave | API REST oficial | `JINA_API_KEY` |
+| ScraperAPI | ✅ | Trial/créditos | Google SERP estruturado | `SCRAPERAPI_API_KEY` |
+| ScrapingBee | ✅ | Trial/créditos | Google SERP | `SCRAPINGBEE_API_KEY` |
+| Zenrows | ✅ | Trial/créditos | Fetch + extract | `ZENROWS_API_KEY` |
+| Apify | ✅ + `actorId` | Créditos Apify | Actor platform | `APIFY_API_TOKEN` (+ `APIFY_ACTOR_ID`) |
+| Zyte Search | ✅ | Trial/créditos | SERP estruturado | `ZYTE_API_KEY` |
+| Firecrawl | ✅ | Trial/créditos | Search + scrape | `FIRECRAWL_API_KEY` |
+| Context.dev | Opcional | Keyless básico | Search API | `CONTEXTDEV_API_KEY` |
+| Linkup | ✅ | Trial/créditos | Search API | `LINKUP_API_KEY` |
+| SearchAPI.io | ✅ | Trial/créditos | Google SERP | `SEARCHAPI_API_KEY` |
+| Serper | ✅ | Trial/créditos | Google SERP | `SERPER_API_KEY` |
+| You.com | ✅ | Trial/créditos | Search API | `YOUCOM_API_KEY` |
+| Parallel | ✅ | Trial/créditos | Search API | `PARALLEL_API_KEY` |
+| Crawl4AI | ✅ | Créditos/trial | Search toolkit | `CRAWL4AI_API_KEY` |
+| DuckDuckGo | ❌ | Ilimitado* | HTML scraping | — |
+| RSS | ❌ | Ilimitado | Feed parsing | — |
+| Atom | ❌ | Ilimitado | Feed parsing | — |
+| Sitemap XML | ❌ | Ilimitado | XML parsing | — |
 
-### Onde obter API keys gratuitas
+> `*` DuckDuckGo não possui API oficial. O scraping pode quebrar sem aviso em mudanças de layout.
+> RSS, Atom e Sitemap requerem `includeDomains` na query para especificar as fontes a consultar.
+> Para provedores baseados em créditos, confirme os limites atuais nos sites oficiais.
+> **Apify:** `APIFY_ACTOR_ID` deve ser o slug/ID de um *actor* de busca (ex.: `username/actor-name`), não o ID da sua conta Apify. O provedor executa esse actor via `run-sync-get-dataset-items` e normaliza os itens retornados; ajuste o input com `APIFY_ACTOR_INPUT`.
 
-- Brave Search: https://brave.com/search/api/ (2.000 req/mês grátis)
-- Tavily: https://tavily.com/ (1.000 pesquisas/mês grátis)
-- Exa: https://exa.ai/ (1.000 req/mês grátis)
-- Jina AI: https://jina.ai/ (usar sem key reduz o limite)
+**Onde obter chaves gratuitas:** ver [`PROVIDERS.md`](./PROVIDERS.md) para links e detalhes por provedor.
 
-## Requisitos
+### Detalhes dos provedores com chave
+
+| Provedor | Base URL | Autenticação |
+|----------|----------|--------------|
+| Brave Search | `https://api.search.brave.com/res/v1` | Header `X-Subscription-Token` |
+| Tavily | `https://api.tavily.com` | `Authorization: Bearer` |
+| Exa AI | `https://api.exa.ai` | Header `x-api-key` |
+| Jina AI | `https://s.jina.ai` | `Authorization: Bearer` (opcional) |
+| ScraperAPI | `https://api.scraperapi.com` | Query `api_key` (Google SERP estruturado) |
+| ScrapingBee | `https://app.scrapingbee.com/api/v1` | `Authorization: Bearer` (Google SERP) |
+| Zenrows | `https://api.zenrows.com/v1` | Query `apikey` (fetch + extract do Google) |
+| Apify | `https://api.apify.com` | `Authorization: Bearer` + actor (ver abaixo) |
+| Zyte Search | `https://api.zyte.com` | HTTP Basic (`<apiKey>:`) |
+| Firecrawl | `https://api.firecrawl.dev` | `Authorization: Bearer` |
+| Context.dev | `https://api.context.dev` | `Authorization: Bearer` (opcional) |
+| Linkup | `https://api.linkup.so` | `Authorization: Bearer` |
+| SearchAPI.io | `https://www.searchapi.io` | Query `api_key` |
+| Serper | `https://google.serper.dev` | Header `X-API-KEY` |
+| You.com | `https://ydc-index.io` | Header `X-API-Key` |
+| Parallel | `https://api.parallel.ai` | Header `x-api-key` |
+| Crawl4AI | `https://api.crawl4ai.com` | `Authorization: Bearer` |
+
+Sem chave: **DuckDuckGo** (`https://html.duckduckgo.com`, scraping HTML) e **RSS/Atom/Sitemap** (respeitam a proteção SSRF e só funcionam com `options.includeDomains`).
+
+#### Apify (configuração específica)
+
+O Apify não tem um endpoint de busca próprio: o adapter executa um *actor* de busca já publicado e normaliza os itens do dataset retornado. Configure o actor desejado:
+
+```env
+APIFY_API_TOKEN=<seu-token>
+APIFY_ACTOR_ID=<username>/<actor-de-busca>   # ex.: o slug de um actor de Google/web search da Apify Store
+# Opcional: objeto JSON mesclado ao input do actor (query, maxResults etc. são preenchidos automaticamente)
+APIFY_ACTOR_INPUT={"countryCode":"us"}
+```
+
+> O `APIFY_ACTOR_ID` é o slug/ID do **actor**, não o ID da sua conta Apify. Sem actor configurado, `validateConfig()` reprova o provedor e ele é ignorado no fallback.
+
+### Validação real dos provedores (smoke com chaves em `.env`)
+
+Smoke executado contra as APIs reais (2026-12-10, query `typescript tutorials`, `maxResults=3`):
+
+| Provedor | Resultado |
+|----------|-----------|
+| Tavily, Exa, Jina, Firecrawl, Context.dev, SearchAPI.io, Serper, You.com, Parallel, Crawl4AI, DuckDuckGo | ✅ resultados retornados |
+| ScraperAPI, ScrapingBee, Zenrows, Zyte Search | ✅ resultados retornados (SERP do Google via proxy/scraping; alguns retornam URLs de redirect `google.com/goto?url=...` como no SERP) |
+| Brave Search | ⚠️ HTTP 402 — saldo pré-pago insuficiente na conta (chave válida) |
+| Linkup | ⚠️ HTTP 401 `UNAUTHORIZED` — chave não autorizada na conta atual |
+| Apify | ⚠️ HTTP 404 — requer `APIFY_ACTOR_ID` de um actor de busca (o ID de usuário não é um actor) |
+
+As chaves ficam **somente no `.env` local (gitignored)** — nunca no código-fonte. Copie `.env.example` para `.env` e preencha as suas.
+
+---
+
+## Arquitetura
+
+### Stack
+
+| Camada | Tecnologia |
+|--------|------------|
+| Runtime | Node.js ≥ 20, TypeScript 5, ES2022 |
+| Servidor HTTP | Fastify 4 + `@fastify/cors`, `@fastify/helmet`, `@fastify/rate-limit` |
+| Validação de config | Zod |
+| HTTP client | Axios |
+| Feed parsing | `rss-parser`, `xml2js`, `cheerio` |
+| Throttling | Bottleneck |
+| Persistência | `better-sqlite3` (padrão) + JSON file storage (fallback automático) |
+| Logs | Pino com redação de credenciais |
+| Testes | Vitest + MSW |
+
+### Estrutura de pastas
 
 ```
-Node.js >= 20.0.0
-npm >= 10.0.0
+src/
+├── core/
+│   ├── search-engine.ts      # Orquestrador principal — entrypoint público
+│   ├── provider-manager.ts   # Registro, fallback e circuit breaker
+│   ├── circuit-breaker.ts    # Máquina de estados CLOSED → OPEN → HALF_OPEN
+│   ├── quota-manager.ts      # Controle de cotas mensal e diário por provedor
+│   └── result-processor.ts  # Normalização com scoring e deduplicação por URL
+├── providers/
+│   ├── factory.ts            # Fábrica de provedores
+│   └── types.ts              # Interfaces SearchProvider e ProviderAdapter
+├── adapters/
+│   ├── base-adapter.ts          # Classe base com retry, timeout e error handling
+│   ├── search-api-adapter.ts    # Base comum para APIs REST de busca
+│   ├── brave-adapter.ts
+│   ├── tavily-adapter.ts
+│   ├── exa-adapter.ts
+│   ├── jina-adapter.ts
+│   ├── scraperapi-adapter.ts
+│   ├── scrapingbee-adapter.ts
+│   ├── zenrows-adapter.ts
+│   ├── apify-adapter.ts
+│   ├── zyte-adapter.ts
+│   ├── firecrawl-adapter.ts
+│   ├── contextdev-adapter.ts
+│   ├── linkup-adapter.ts
+│   ├── searchapi-adapter.ts
+│   ├── serper-adapter.ts
+│   ├── youcom-adapter.ts
+│   ├── parallel-adapter.ts
+│   ├── crawl4ai-adapter.ts
+│   ├── duckduckgo-adapter.ts
+│   ├── rss-adapter.ts
+│   ├── atom-adapter.ts
+│   └── sitemap-adapter.ts
+├── api/
+│   └── server.ts             # Servidor Fastify com todos os endpoints
+├── config/
+│   └── index.ts              # ConfigurationManager com validação Zod
+├── storage/
+│   ├── index.ts              # SQLiteStorageManager + factory com fallback
+│   └── json-storage.ts       # JsonStorageManager
+├── types/
+│   └── index.ts              # Todos os tipos públicos
+└── utils/
+    ├── logger.ts             # Pino com redação de credenciais
+    └── ssrf-protection.ts    # Validação de URLs — bloqueia IPs privados e cloud metadata
 ```
 
-> **Node.js 26+**: `better-sqlite3` não possui binários pré-compilados e requer compilador C++. O FREE SEARCH HUB detecta isso automaticamente e usa JSON file storage como fallback, mantendo toda a funcionalidade.
+### Fluxo de uma busca
+
+```
+engine.search(query)
+  │
+  ├── Verifica cache (SHA-256 dos campos semânticos da query)
+  │   └── Hit → retorna imediatamente com fromCache: true
+  │
+  ├── Seleciona provedores pelo FALLBACK_ORDER ou prioridade configurada
+  │
+  └── Para cada provedor na ordem:
+       ├── Pula se circuit breaker OPEN
+       ├── Pula se cota esgotada
+       ├── Executa provider.search() via circuit breaker
+       │   ├── Sucesso → normalize → deduplicate → incrementa cota
+       │   └── Falha → tenta próximo provedor (se retryable)
+       └── Retorna SearchResponse consolidado
+```
+
+### Circuit breaker
+
+```
+CLOSED ──(N falhas)──► OPEN ──(resetTimeout)──► HALF_OPEN
+  ▲                                                  │
+  └────────────────(sucesso)─────────────────────────┘
+```
+
+Configurável via `CIRCUIT_BREAKER_THRESHOLD` e `CIRCUIT_BREAKER_RESET_TIMEOUT`.
+
+---
 
 ## Instalação
+
+**Requisitos:** Node.js ≥ 20, npm ≥ 10
 
 ```bash
 git clone https://github.com/alfredo1995/free-seach-hub
@@ -92,11 +234,13 @@ cp .env.example .env
 # Edite .env com suas API keys
 ```
 
+> **Node.js 26+:** `better-sqlite3` requer compilação nativa. O sistema detecta isso e usa JSON file storage automaticamente, sem perda de funcionalidade.
+
+---
+
 ## Configuração
 
-Todas as variáveis de ambiente estão documentadas em `.env.example`.
-
-### Variáveis essenciais
+Todas as variáveis estão documentadas em `.env.example`. As essenciais:
 
 ```env
 # Servidor
@@ -105,50 +249,82 @@ PORT=3000
 NODE_ENV=development
 LOG_LEVEL=info
 
-# API Keys dos provedores (obtenha nos sites acima)
+# API Keys dos provedores
 BRAVE_API_KEY=
 TAVILY_API_KEY=
 EXA_API_KEY=
 JINA_API_KEY=
+SCRAPERAPI_API_KEY=
+SCRAPINGBEE_API_KEY=
+ZENROWS_API_KEY=
+APIFY_ACTOR_ID=
+APIFY_API_TOKEN=
+ZYTE_API_KEY=
+FIRECRAWL_API_KEY=
+CONTEXTDEV_API_KEY=
+LINKUP_API_KEY=
+SEARCHAPI_API_KEY=
+SERPER_API_KEY=
+YOUCOM_API_KEY=
+PARALLEL_API_KEY=
+CRAWL4AI_API_KEY=
 
-# Habilitar/desabilitar provedores
+# Habilitar/desabilitar provedores individualmente
 BRAVE_ENABLED=true
 TAVILY_ENABLED=true
 EXA_ENABLED=true
 JINA_ENABLED=true
+SCRAPERAPI_ENABLED=true
+SCRAPINGBEE_ENABLED=true
+ZENROWS_ENABLED=true
+APIFY_ENABLED=true
+ZYTE_ENABLED=true
+FIRECRAWL_ENABLED=true
+CONTEXTDEV_ENABLED=true
+LINKUP_ENABLED=true
+SEARCHAPI_ENABLED=true
+SERPER_ENABLED=true
+YOUCOM_ENABLED=true
+PARALLEL_ENABLED=true
+CRAWL4AI_ENABLED=true
 DUCKDUCKGO_ENABLED=true
 RSS_ENABLED=true
 ATOM_ENABLED=true
 SITEMAP_ENABLED=true
 
-# Ordem de fallback (primeiro = prioridade maior)
-FALLBACK_ORDER=brave,tavily,exa,jina,duckduckgo
+# Ordem de fallback (esquerda = maior prioridade)
+FALLBACK_ORDER=brave,tavily,exa,jina,scraperapi,scrapingbee,zenrows,apify,zyte,firecrawl,contextdev,linkup,searchapi,serper,youcom,parallel,crawl4ai,duckduckgo,rss,atom,sitemap
 
 # Circuit breaker
 CIRCUIT_BREAKER_THRESHOLD=5
 CIRCUIT_BREAKER_RESET_TIMEOUT=30000
 
+# Cache
+CACHE_ENABLED=true
+CACHE_TTL_SECONDS=300
+
 # Banco de dados
 DATABASE_URL=sqlite:./data/free-search-hub.db
+
+# Autenticação (opcional)
+API_KEY=
 ```
+
+---
 
 ## Uso como serviço HTTP
 
 ```bash
-# Desenvolvimento
-npm run dev
-
-# Produção
-npm run build
-npm start
+npm run dev      # desenvolvimento (tsx watch)
+npm run build && npm start  # produção
 ```
 
 ### Endpoints
 
-| Método | Endpoint | Descrição |
-|--------|----------|-----------|
+| Método | Rota | Descrição |
+|--------|------|-----------|
 | `GET` | `/api/health` | Status geral do serviço |
-| `POST` | `/api/search` | Realizar busca |
+| `POST` | `/api/search` | Executar busca |
 | `GET` | `/api/providers` | Status de todos os provedores |
 | `GET` | `/api/providers/status` | Status detalhado |
 | `GET` | `/api/providers/quotas` | Uso de cotas |
@@ -173,20 +349,27 @@ curl -X POST http://localhost:3000/api/search \
 
 ### Autenticação
 
-Configure `API_KEY` no `.env` para exigir autenticação:
+Configure `API_KEY` no `.env` para exigir um Bearer token:
 
 ```bash
-curl -H "Authorization: Bearer YOUR_API_KEY" ...
+curl -H "Authorization: Bearer YOUR_API_KEY" \
+     -X POST http://localhost:3000/api/search ...
 ```
+
+Rate limit padrão: 100 req/min por IP. CORS configurável via `ALLOWED_ORIGINS`.
+
+---
 
 ## Uso como biblioteca
 
-```bash
-# Instalar como pacote local
-npm install /path/to/free-seach-hub
+### Instalação
 
-# Ou instalar do npm (quando publicado)
-# npm install free-search-hub
+```bash
+# Pacote local
+npm install /caminho/para/free-seach-hub
+
+# Quando publicado no npm
+npm install free-search-hub
 ```
 
 ### API básica
@@ -196,15 +379,12 @@ import { createSearchEngine } from 'free-search-hub';
 
 const engine = await createSearchEngine();
 
-const response = await engine.search({
+const { results, provider, tookMs, fromCache } = await engine.search({
   query: 'vagas de emprego nodejs',
-  options: {
-    maxResults: 20,
-    recencyDays: 7,
-  },
+  options: { maxResults: 20, recencyDays: 7 },
 });
 
-for (const result of response.results) {
+for (const result of results) {
   console.log(result.title, result.url);
 }
 
@@ -214,8 +394,6 @@ await engine.shutdown();
 ### Configuração explícita
 
 ```typescript
-import { createSearchEngine } from 'free-search-hub';
-
 const engine = await createSearchEngine({
   providers: {
     brave: {
@@ -246,23 +424,19 @@ const engine = await createSearchEngine({
 
 ### Configuração parcial
 
-`createSearchEngine(config)` e `new SearchEngine(config)` aceitam `Partial<AppConfig>`:
-
-- Seções como `server`, `fallback`, `circuitBreaker`, `cache`, `discovery`, `metrics`, `databaseUrl` e `quotaResetDay` são **mescladas** sobre os defaults carregados das variáveis de ambiente.
-- `providers`, quando informado, **substitui** todo o mapa de provedores. Cada entrada é validada via schema e recebe defaults (`enabled`, `priority`, `timeoutMs`, `maxRetries`).
-- Configurações inválidas lançam `Error` com os detalhes da validação.
+`createSearchEngine(config)` aceita `Partial<AppConfig>`. Seções como `server`, `fallback`, `circuitBreaker`, `cache` e `metrics` são **mescladas** sobre os defaults das variáveis de ambiente. O campo `providers`, quando informado, **substitui** todo o mapa de provedores.
 
 ```typescript
 const engine = await createSearchEngine({
-  server: { logLevel: 'warn' },           // demais campos do server usam defaults
-  cache: { ttlSeconds: 600 },             // enabled continua true (default)
+  server: { logLevel: 'warn' },
+  cache: { ttlSeconds: 600 },
   providers: {
     duckduckgo: { name: 'duckduckgo', enabled: true, priority: 1 },
   },
 });
 ```
 
-### Usando componentes individualmente
+### Componentes individuais
 
 ```typescript
 import {
@@ -280,12 +454,9 @@ const cb = new CircuitBreaker('my-service', {
   resetTimeoutMs: 30000,
 });
 
-const result = await cb.execute(async () => {
-  // chamada que pode falhar
-  return await fetchSomeData();
-});
+const result = await cb.execute(() => fetchSomeData());
 
-// Normalização e deduplicação standalone
+// Normalização e deduplicação
 const normalizer = new ResultNormalizer();
 const deduplicator = new DeduplicationEngine();
 
@@ -293,10 +464,9 @@ const normalized = normalizer.normalize(rawResults, 'my-provider', {
   recencyDays: 7,
   includeDomains: ['trusted.com'],
 });
-
 const final = deduplicator.deduplicate(normalized);
 
-// Criar um provider específico
+// Provider específico
 const provider = ProviderFactory.createProvider('duckduckgo', {
   name: 'duckduckgo',
   enabled: true,
@@ -305,200 +475,22 @@ const provider = ProviderFactory.createProvider('duckduckgo', {
   maxRetries: 2,
 });
 
-const searchResponse = await provider.search({ query: 'node.js tutorials' });
+const response = await provider.search({ query: 'node.js tutorials' });
 ```
 
 ### Sub-path exports
 
 ```typescript
 import type { SearchResult, SearchQuery, AppConfig } from 'free-search-hub/types';
-import { SearchEngine, CircuitBreaker } from 'free-search-hub/core';
-import { ProviderFactory } from 'free-search-hub/providers';
-import { BraveSearchProvider } from 'free-search-hub/adapters';
-import { JsonStorageManager } from 'free-search-hub/storage';
-import { ConfigurationManager, resolveAppConfig } from 'free-search-hub/config';
-import { createServer, startServer } from 'free-search-hub/api';
+import { SearchEngine, CircuitBreaker }              from 'free-search-hub/core';
+import { ProviderFactory }                           from 'free-search-hub/providers';
+import { BraveSearchProvider }                       from 'free-search-hub/adapters';
+import { JsonStorageManager }                        from 'free-search-hub/storage';
+import { ConfigurationManager, resolveAppConfig }   from 'free-search-hub/config';
+import { createServer, startServer }                 from 'free-search-hub/api';
 ```
 
-## Arquitetura
-
-```
-src/
-├── core/
-│   ├── search-engine.ts     # Orquestrador principal
-│   ├── provider-manager.ts  # Registro, fallback, circuit breaker
-│   ├── circuit-breaker.ts   # Implementação do circuit breaker
-│   ├── quota-manager.ts     # Controle de cotas por período
-│   └── result-processor.ts  # Normalização e deduplicação
-├── providers/
-│   ├── factory.ts           # Fábrica de provedores
-│   └── types.ts             # Interfaces SearchProvider, ProviderAdapter
-├── adapters/
-│   ├── base-adapter.ts      # Classe base com retry, timeout, error handling
-│   ├── brave-adapter.ts     # Brave Search API
-│   ├── tavily-adapter.ts    # Tavily API
-│   ├── exa-adapter.ts       # Exa AI API
-│   ├── jina-adapter.ts      # Jina AI Search API
-│   ├── duckduckgo-adapter.ts # DuckDuckGo HTML scraping
-│   ├── rss-adapter.ts       # RSS feed parsing
-│   ├── atom-adapter.ts      # Atom feed parsing
-│   └── sitemap-adapter.ts   # Sitemap XML parsing
-├── api/
-│   └── server.ts            # Servidor Fastify com todos os endpoints
-├── config/
-│   └── index.ts             # ConfigurationManager com validação Zod
-├── storage/
-│   ├── index.ts             # SQLiteStorageManager + factory
-│   └── json-storage.ts      # JsonStorageManager (fallback)
-├── types/
-│   └── index.ts             # Todos os tipos públicos
-└── utils/
-    ├── logger.ts            # Logger Pino com redação de credenciais
-    └── ssrf-protection.ts   # Validação de URLs e proteção SSRF
-```
-
-### Fluxo de uma busca
-
-```
-engine.search(query)
-  │
-  ├── Seleciona provedores pelo FALLBACK_ORDER ou prioridade
-  │
-  └── Para cada provedor na ordem:
-       ├── Verifica circuit breaker (pula se OPEN)
-       ├── Verifica quota disponível (pula se esgotada)
-       ├── Executa provider.search() via circuit breaker
-       │   ├── Sucesso → processa resultados
-       │   │   ├── ResultNormalizer.normalize()
-       │   │   ├── DeduplicationEngine.deduplicate()
-       │   │   └── Incrementa quota
-       │   └── Falha → tenta próximo provedor (se retryable)
-       └── Retorna SearchResponse com resultados consolidados
-```
-
-## Cache de resultados
-
-O mecanismo de cache reduz chamadas externas sem comprometer a relevância dos resultados.
-
-### Como funciona
-
-- **Cache key**: SHA-256 dos campos semânticos da query (`query`, `language`, `region`, `safeSearch`, `timeRange`, `includeDomains`, `excludeDomains`, `recencyDays`). O `maxResults` é intencionalmente excluído — queries com mesma intenção compartilham a mesma entrada.
-- **TTL**: configurável via `CACHE_TTL_SECONDS` (padrão: 300 segundos).
-- **Habilitar/desabilitar**: `CACHE_ENABLED=true/false`.
-- **Normalização**: query é convertida para minúsculas e trimmed antes de gerar a chave.
-
-### API de cache
-
-```typescript
-// Invalidar uma query específica
-await engine.invalidateCacheKey({ query: 'my query', options: { ... } });
-
-// Limpar todo o cache
-const count = await engine.clearCache();
-console.log(`Removed ${count} cache entries`);
-```
-
-### Comportamento
-
-| Situação | `fromCache` | Provedor chamado |
-|----------|-------------|-----------------|
-| Primeira busca | `false` | Sim |
-| Segunda busca (mesma query) | `true` | Não |
-| Após invalidação | `false` | Sim |
-| Cache desabilitado | `false` | Sempre |
-| Falha de escrita no cache | `false` | Sim (não-fatal) |
-
-
-
-1. Crie `src/adapters/meu-provedor-adapter.ts` estendendo `BaseProviderAdapter`:
-
-```typescript
-import { BaseProviderAdapter } from './base-adapter';
-import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
-
-export class MeuProvedorSearchProvider extends BaseProviderAdapter {
-  readonly displayName = 'Meu Provedor';
-  readonly requiresApiKey = true; // ou false
-  readonly freeTierLimits = { monthly: 500, daily: 20 };
-
-  constructor() {
-    super('meuprovedor', 'https://api.meuprovedor.com');
-  }
-
-  override async search(query: SearchQuery): Promise<SearchResponse> {
-    // implementação
-  }
-
-  override normalizeResults(rawResults: unknown[]): SearchResult[] {
-    // mapeamento dos campos da API para SearchResult
-  }
-
-  override validateResult(result: SearchResult): boolean {
-    return !!result.url && !!result.title;
-  }
-
-  override async healthCheck(_config: ProviderConfig): Promise<ProviderHealthStatus> {
-    // teste de conectividade
-  }
-
-  override async getQuotaStatus(_config: ProviderConfig): Promise<ProviderQuotaStatus> {
-    // status de quota
-  }
-}
-```
-
-2. Registre no `src/providers/factory.ts`:
-
-```typescript
-import { MeuProvedorSearchProvider } from '@/adapters/meuprovedor-adapter';
-
-static {
-  // adicionar junto aos outros:
-  this.adapters.set('meuprovedor', new MeuProvedorSearchProvider());
-}
-```
-
-3. Adicione ao `src/adapters/index.ts` e `src/config/index.ts`.
-
-4. Documente credenciais necessárias no `.env.example`.
-
-## Como integrar em projetos externos
-
-### Como pacote local
-
-```bash
-# No projeto consumidor
-npm install /caminho/para/free-seach-hub
-```
-
-```typescript
-// No projeto consumidor
-import { createSearchEngine } from 'free-search-hub';
-
-const engine = await createSearchEngine({
-  providers: {
-    duckduckgo: { name: 'duckduckgo', enabled: true, priority: 1, timeoutMs: 10000, maxRetries: 2 },
-  },
-});
-
-const { results } = await engine.search({ query: 'poker freeroll senha' });
-```
-
-### Via HTTP
-
-```typescript
-// Em qualquer linguagem que suporte HTTP
-const response = await fetch('http://free-search-hub:3000/api/search', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer API_KEY' },
-  body: JSON.stringify({ query: 'poker freeroll senha', options: { maxResults: 20 } }),
-});
-const { results } = await response.json();
-```
-
-### Servidor HTTP programático
-
-O serviço Fastify também pode ser embutido em uma aplicação Node.js/TypeScript:
+### Servidor HTTP embutido
 
 ```typescript
 import { createServer } from 'free-search-hub/api';
@@ -511,8 +503,35 @@ const server = await createServer({
 });
 
 await server.listen({ port: 3100, host: '127.0.0.1' });
-// POST /api/search, GET /api/health, GET /api/providers, GET /api/metrics, ...
 ```
+
+---
+
+## Cache
+
+O cache reduz chamadas externas sem comprometer a relevância dos resultados.
+
+- **Chave:** SHA-256 dos campos semânticos da query (`query`, `language`, `region`, `safeSearch`, `timeRange`, `includeDomains`, `excludeDomains`, `recencyDays`). O `maxResults` é excluído intencionalmente — queries com mesma intenção compartilham a mesma entrada.
+- **TTL:** configurável via `CACHE_TTL_SECONDS` (padrão: 300 s).
+- **Habilitar/desabilitar:** `CACHE_ENABLED=true/false`.
+
+```typescript
+// Invalidar uma query específica
+await engine.invalidateCacheKey({ query: 'my query', options: { ... } });
+
+// Limpar todo o cache
+const count = await engine.clearCache();
+```
+
+| Situação | `fromCache` | Provedor chamado |
+|----------|:-----------:|:----------------:|
+| Primeira busca | `false` | Sim |
+| Mesma query (dentro do TTL) | `true` | Não |
+| Após invalidação | `false` | Sim |
+| Cache desabilitado | `false` | Sempre |
+| Falha de escrita no cache | `false` | Sim (não-fatal) |
+
+---
 
 ## Exemplos de integração
 
@@ -521,25 +540,21 @@ await server.listen({ port: 3100, host: '127.0.0.1' });
 ```typescript
 import { createSearchEngine } from 'free-search-hub';
 
-// Uma instância por processo — reutilize o engine
 const engine = await createSearchEngine({
   providers: {
     duckduckgo: { name: 'duckduckgo', enabled: true, priority: 1, timeoutMs: 10000, maxRetries: 2 },
-    jina:      { name: 'jina',      enabled: true, priority: 2, timeoutMs: 10000, maxRetries: 1 },
+    jina:       { name: 'jina',       enabled: true, priority: 2, timeoutMs: 10000, maxRetries: 1 },
   },
   cache: { enabled: true, ttlSeconds: 600 },
 });
 
 export async function buscarFreerollSenha(termo: string) {
-  const { results, fromCache, tookMs } = await engine.search({
+  const { results } = await engine.search({
     query: termo,
     options: { maxResults: 10, recencyDays: 30, language: 'pt-BR' },
   });
   return results.map(r => ({ titulo: r.title, url: r.url, fonte: r.provider }));
 }
-
-// No shutdown da aplicação:
-// await engine.shutdown();
 ```
 
 ### JOB AGENT AI
@@ -555,7 +570,6 @@ const engine = await createSearchEngine({
   fallback: { providers: ['tavily', 'duckduckgo'], maxFallbacks: 2, cooldownMs: 5000, respectRetryAfter: true },
 });
 
-// Busca com filtros de domínio para fontes de vagas
 const { results, provider } = await engine.search({
   query: 'software engineer remote',
   options: {
@@ -564,134 +578,118 @@ const { results, provider } = await engine.search({
     includeDomains: ['linkedin.com', 'indeed.com', 'wellfound.com'],
   },
 });
-
-// Observabilidade sob demanda:
-const metrics = await engine.getMetrics();
-const health  = await engine.healthCheck();
 ```
 
-### Aplicação Node.js/TypeScript independente
+---
 
-O hub não possui estado global além dos singletons `getSearchEngine`/`getStorage` (ambos resetáveis via `resetSearchEngine()`/`resetStorage()`). Cada consumidor deve criar seu próprio engine com `createSearchEngine()` e chamar `shutdown()` ao encerrar — isso persiste o storage (JSON/SQLite) e libera o backend.
+## Adicionando um provedor
+
+1. Crie `src/adapters/meuprovedor-adapter.ts` estendendo `BaseProviderAdapter`:
 
 ```typescript
-import { createSearchEngine, type SearchResult } from 'free-search-hub';
+import { BaseProviderAdapter } from './base-adapter';
+import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 
-const engine = await createSearchEngine(); // 100% via variáveis de ambiente
-try {
-  const res = await engine.search({ query: 'minha busca' });
-  const titles: string[] = res.results.map((r: SearchResult) => r.title);
-} finally {
-  await engine.shutdown();
+export class MeuProvedorAdapter extends BaseProviderAdapter {
+  readonly displayName = 'Meu Provedor';
+  readonly requiresApiKey = true;
+  readonly freeTierLimits = { monthly: 500, daily: 20 };
+
+  constructor() {
+    super('meuprovedor', 'https://api.meuprovedor.com');
+  }
+
+  override async search(query: SearchQuery): Promise<SearchResponse> { /* ... */ }
+  override normalizeResults(rawResults: unknown[]): SearchResult[] { /* ... */ }
+  override validateResult(result: SearchResult): boolean { return !!result.url && !!result.title; }
+  override async healthCheck(_config: ProviderConfig): Promise<ProviderHealthStatus> { /* ... */ }
+  override async getQuotaStatus(_config: ProviderConfig): Promise<ProviderQuotaStatus> { /* ... */ }
 }
 ```
 
-### Serviço HTTP
+2. Registre no `src/providers/factory.ts`:
 
-Duas opções:
+```typescript
+static {
+  this.adapters.set('meuprovedor', new MeuProvedorAdapter());
+}
+```
 
-1. **Standalone**: `npm start` (produção) ou `npm run dev` — sobe o servidor com o painel admin em `/`.
-2. **Embutido**: `import { createServer } from 'free-search-hub/api'` (exemplo acima).
+3. Exporte em `src/adapters/index.ts` e adicione as variáveis de ambiente no `.env.example`.
 
-Autenticação via `API_KEY`/`ADMIN_API_KEY` (Bearer token), rate limit de 100 req/min por IP e CORS configurável via `ALLOWED_ORIGINS`.
+---
 
 ## Testes
 
 ```bash
-# Testes unitários (todos os mocks, sem rede)
-npm test
-
-# Com coverage
-npm run test:coverage
-
-# Testes de integração (chamadas reais de rede)
-npm run test:integration
-
-# Testes de integração com credenciais
-BRAVE_API_KEY=xxx TAVILY_API_KEY=yyy npm run test:integration
-
-# Watch mode
-npm run test:watch
+npm test                   # unitários (sem rede)
+npm run test:coverage      # com cobertura
+npm run test:integration   # integração (chamadas reais)
+npm run test:watch         # watch mode
 ```
 
-**215 testes unitários** em 14 arquivos cobrindo:
-- Circuit breaker (todos os estados e transições)
-- Result normalizer (scoring, boosts, edge cases, URLs malformadas)
+Suítes unitárias cobrindo:
+
+- Circuit breaker — todos os estados e transições
+- Result normalizer — scoring, boosts, edge cases, URLs malformadas
 - Deduplication engine
-- SSRF protection (todos os ranges de IP privado e metadata cloud)
-- Provider manager (fallback, circuit breaker, quota, enable/disable)
-- Storage JSON — get/set/increment/cache/metrics/health/URLs/persistência
-- Storage concorrência — writes simultâneos, durabilidade, recuperação, write atômico
-- Quota manager (mensal, diário, reset)
-- Provider factory (8 provedores, validateConfig, freeTierLimits)
-- Search engine (inicialização, busca, fallback, health, enable/disable)
-- **Cache** — hit, miss, normalização, TTL, invalidação, write failure tolerance
-- **E2E scenarios** — 13 cenários completos com múltiplos provedores
-- **DuckDuckGo regression (v1.0.1)** — parser sem triplicação, decodificação `uddg`, deduplicação por destino real, variações de HTML, fallback
+- SSRF protection — todos os ranges de IP privado e metadata cloud
+- Provider manager — fallback, circuit breaker, quota, enable/disable
+- Storage JSON — get/set/cache/metrics/health/persistência/concorrência
+- Quota manager — mensal, diário, reset
+- Provider factory — 21 provedores, `validateConfig`, `freeTierLimits`
+- Search engine — inicialização, busca, fallback, health
+- Cache — hit, miss, normalização, TTL, invalidação, write failure
+- E2E — cenários com múltiplos provedores
+- Regressão DuckDuckGo — parser sem triplicação, deduplicação por destino real
 
-**6 testes de integração real** (sem credenciais, executados automaticamente):
-- Jina AI (acesso público — falha esperada em alguns ambientes com 401)
-- DuckDuckGo scraping
-- RSS (testa path SSRF + feed parsing)
-- Atom (testa path SSRF + feed parsing)
-- Sitemap XML
+**Testes de integração sem credenciais** (executados automaticamente): Jina AI, DuckDuckGo, RSS, Atom, Sitemap.
 
-**7 testes de integração real** (requerem API keys — pulados automaticamente sem elas):
-- Brave Search (BRAVE_API_KEY)
-- Tavily (TAVILY_API_KEY)
-- Exa (EXA_API_KEY)
-- Jina com key (JINA_API_KEY)
+**Testes de integração com credenciais** (pulados automaticamente sem elas): Brave, Tavily, Exa, Jina com key. Os demais provedores foram validados por smoke real com chaves em `.env` (ver [Validação real dos provedores](#provedores) acima); chaves nunca devem ser commitadas.
 
-> Todos os testes unitários usam mocks. Nenhum faz chamadas de rede. Os testes de integração são claramente separados e marcados.
+```bash
+# Com credenciais reais
+BRAVE_API_KEY=xxx TAVILY_API_KEY=yyy npm run test:integration
+```
 
-- Circuit breaker (todos os estados e transições)
-- Result normalizer (scoring, boosts, edge cases)
-- Deduplication engine
-- SSRF protection (todos os ranges de IP privado)
-- Provider manager (fallback, circuit breaker, quota)
-- Storage (JSON) — get/set/increment/cache/metrics/health/discovered URLs/persistência
-- Quota manager
-- Provider factory (todos os 8 provedores)
-- Search engine (inicialização, busca, fallback, health)
-- Configuration manager
-
-> Os testes de providers usam mocks. Nenhum teste faz chamadas reais de rede. Valide provedores com API key real manualmente.
+---
 
 ## Segurança
 
-- **Credenciais**: Apenas via variáveis de ambiente. Nunca no código.
-- **Logs**: Pino com redação automática de `apiKey`, `authorization`, `token`, `password`, `secret`, `cookie`.
-- **API**: Rate limiting (100 req/min por IP), Helmet (headers de segurança), autenticação por Bearer token.
-- **SSRF**: Validação de URLs nos adapters RSS/Atom/Sitemap — bloqueia IPs privados (10.x, 172.16.x, 192.168.x, 127.x, 169.254.x), endpoints de metadata cloud (169.254.169.254, metadata.google.internal) e redirecionamentos para redes privadas.
-- **Input validation**: Queries limitadas a 500 caracteres, maxResults entre 1 e 50.
+| Área | Medida |
+|------|--------|
+| Credenciais | Apenas via variáveis de ambiente, nunca no código |
+| Logs | Pino redige `apiKey`, `authorization`, `token`, `password`, `secret`, `cookie` |
+| API | Rate limit 100 req/min por IP, Helmet (security headers), Bearer token opcional |
+| SSRF | Bloqueia IPs privados (10.x, 172.16.x, 192.168.x, 127.x, 169.254.x) e endpoints de metadata cloud em adapters RSS/Atom/Sitemap |
+| Input | Query limitada a 500 caracteres, `maxResults` entre 1 e 50 |
+
+---
 
 ## Build e distribuição
 
 ```bash
-npm run build        # Compila TypeScript + resolve path aliases
-npm run typecheck    # Verifica tipos sem compilar
+npm run build        # compila TypeScript + resolve path aliases
+npm run typecheck    # verifica tipos sem compilar
 npm run lint         # ESLint
-npm run test:pack    # Verifica conteúdo do pacote npm (dry-run)
+npm run test:pack    # verifica conteúdo do pacote (dry-run)
+npm publish          # requer autenticação npm
 ```
 
-O pacote está configurado para publicação no npm:
-```bash
-npm publish  # Requer autenticação no npm (não publicado automaticamente)
-```
+---
 
-## Limitações conhecidas
+## Limitações
 
-1. **DuckDuckGo**: Scraping HTML não oficial. Pode quebrar se o layout mudar. Pode ser bloqueado por rate limiting ou bot detection.
-2. **RSS/Atom/Sitemap**: Requerem `options.includeDomains` para funcionar — sem esse parâmetro retornam zero resultados. O domínio é usado para construir a URL do feed (`https://{domain}/feed.xml`, `/atom.xml`, `/sitemap.xml`).
-3. **better-sqlite3 no Node 26+**: Requer compilação nativa. O sistema usa JSON storage automaticamente como fallback, sem perda de funcionalidade mas com performance ligeiramente inferior.
-4. **JSON storage em múltiplas instâncias**: Não é thread-safe para múltiplos processos escrevendo no mesmo arquivo. Use SQLite ou Redis em ambientes com múltiplas instâncias.
-5. **Cache por instância**: Sem Redis compartilhado, múltiplas instâncias têm caches independentes.
-6. **Jina AI Search**: Requer API key em alguns ambientes/regiões (pode retornar 401 sem key).
-7. **Cotas de API**: Os limites documentados são os publicados pelos provedores. Consulte os sites para confirmar os limites atuais.
+1. **DuckDuckGo** — scraping HTML não oficial; pode quebrar com mudanças de layout ou ser bloqueado por bot detection.
+2. **RSS / Atom / Sitemap** — requerem `options.includeDomains`; sem esse parâmetro retornam zero resultados.
+3. **better-sqlite3 no Node 26+** — requer compilação nativa. JSON storage é usado automaticamente como fallback.
+4. **JSON storage em múltiplas instâncias** — não é thread-safe para múltiplos processos no mesmo arquivo. Use SQLite ou Redis em ambientes multi-instância.
+5. **Cache por instância** — sem Redis compartilhado, múltiplas instâncias têm caches independentes.
+6. **Jina AI** — pode retornar 401 sem API key em alguns ambientes/regiões.
+7. **Cotas** — os limites documentados são os publicados pelos provedores; confirme nos sites para valores atuais.
+8. **Provedores baseados em créditos** — ScraperAPI, ScrapingBee, Zenrows, Apify, Zyte, Firecrawl, Linkup, SearchAPI, Serper, You.com, Parallel e Crawl4AI consomem créditos/trial conforme o plano; health checks e fallbacks podem gerar custo se executados em massa.
 
-## Variáveis de ambiente completas
-
-Ver `.env.example` para a referência completa com todos os valores defaults e descrições.
+---
 
 ## Licença
 
