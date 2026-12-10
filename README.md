@@ -4,24 +4,6 @@
 
 <img width="1430" height="566" alt="Free Search Hub dashboard" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
 
----
-
-## Sumário
-
-- [O que é](#o-que-é)
-- [Provedores](#provedores)
-- [Arquitetura](#arquitetura)
-- [Instalação](#instalação)
-- [Configuração](#configuração)
-- [Uso como serviço HTTP](#uso-como-serviço-http)
-- [Uso como biblioteca](#uso-como-biblioteca)
-- [Cache](#cache)
-- [Testes](#testes)
-- [Segurança](#segurança)
-- [Limitações](#limitações)
-
----
-
 ## O que é
 
 **Free Search Hub** é uma biblioteca TypeScript e serviço HTTP que permite a aplicações externas pesquisar na web por meio de múltiplos provedores simultaneamente. É desacoplado de qualquer consumidor específico e pode ser usado como:
