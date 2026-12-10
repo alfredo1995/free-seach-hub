@@ -284,10 +284,3 @@ npm publish  # Requer autenticação no npm (não publicado automaticamente)
 6. **Jina AI Search**: Requer API key em alguns ambientes/regiões (pode retornar 401 sem key).
 7. **Cotas de API**: Os limites documentados são os publicados pelos provedores. Consulte os sites para confirmar os limites atuais.
 
-## Variáveis de ambiente completas
-
-Ver `.env.example` para a referência completa com todos os valores defaults e descrições.
-
-## Licença
-
-MIT
