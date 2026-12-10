@@ -187,28 +187,6 @@ engine.search(query)
        └── Retorna SearchResponse com resultados consolidados
 ```
 
-## Cache de resultados
-
-O mecanismo de cache reduz chamadas externas sem comprometer a relevância dos resultados.
-
-### Como funciona
-
-- **Cache key**: SHA-256 dos campos semânticos da query (`query`, `language`, `region`, `safeSearch`, `timeRange`, `includeDomains`, `excludeDomains`, `recencyDays`). O `maxResults` é intencionalmente excluído — queries com mesma intenção compartilham a mesma entrada.
-- **TTL**: configurável via `CACHE_TTL_SECONDS` (padrão: 300 segundos).
-- **Habilitar/desabilitar**: `CACHE_ENABLED=true/false`.
-- **Normalização**: query é convertida para minúsculas e trimmed antes de gerar a chave.
-
-### API de cache
-
-```typescript
-// Invalidar uma query específica
-await engine.invalidateCacheKey({ query: 'my query', options: { ... } });
-
-// Limpar todo o cache
-const count = await engine.clearCache();
-console.log(`Removed ${count} cache entries`);
-```
-
 ### Comportamento
 
 | Situação | `fromCache` | Provedor chamado |
