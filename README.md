@@ -7,6 +7,7 @@
 ## Executar localmente
 
 ```powershell
+C:\Users\7\Documents\GitHub\free-seach-hub
 npm.cmd ci
 npm.cmd run build
 npm.cmd start
