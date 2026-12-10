@@ -70,25 +70,13 @@ npm install
 cp .env.example .env
 # Edite .env com suas API keys
 
-1. **PowerShell e acessar a pasta do projeto:**
-   ```powershell
-   cd "$env:USERPROFILE\Documents\free-seach-hub"
-   ```
+# PowerShell e acessar a pasta do projeto:
 
-2. **Instalar as dependências**:
-   ```powershell
-   npm.cmd install
-   ```
+cd "$env:USERPROFILE\Documents\free-seach-hub"
+npm.cmd install
+npm.cmd run dev
+http://localhost:3000
 
-3. **Iniciar o servidor de desenvolvimento:**
-   ```powershell
-   npm.cmd run dev
-   ```
-
-4. **Acessar no navegador:**
-   Abra o endereço [http://localhost:3000](http://localhost:3000)
-
-```
 
 ## Configuração
 
