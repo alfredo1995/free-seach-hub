@@ -8,7 +8,7 @@
    cd "$env:USERPROFILE\Documents\free-seach-hub"
    ```
 
-2. **Instalar as dependências** *(apenas na primeira execução)*:
+2. **Instalar as dependências**:
    ```powershell
    npm.cmd install
    ```
