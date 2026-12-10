@@ -3,25 +3,6 @@
 <img width="1430" height="566" alt="image" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
 
 
-1. **PowerShell e acessar a pasta do projeto:**
-   ```powershell
-   cd "$env:USERPROFILE\Documents\free-seach-hub"
-   ```
-
-2. **Instalar as dependências**:
-   ```powershell
-   npm.cmd install
-   ```
-
-3. **Iniciar o servidor de desenvolvimento:**
-   ```powershell
-   npm.cmd run dev
-   ```
-
-4. **Acessar no navegador:**
-   Abra o endereço [http://localhost:3000](http://localhost:3000)
-
-
 ## O que é
 
 O **FREE SEARCH HUB** é uma biblioteca TypeScript e serviço HTTP que permite a aplicações externas pesquisar na web através de múltiplos provedores simultaneamente. É desacoplado de qualquer consumidor específico e pode ser usado como:
@@ -88,6 +69,25 @@ cd free-seach-hub
 npm install
 cp .env.example .env
 # Edite .env com suas API keys
+
+1. **PowerShell e acessar a pasta do projeto:**
+   ```powershell
+   cd "$env:USERPROFILE\Documents\free-seach-hub"
+   ```
+
+2. **Instalar as dependências**:
+   ```powershell
+   npm.cmd install
+   ```
+
+3. **Iniciar o servidor de desenvolvimento:**
+   ```powershell
+   npm.cmd run dev
+   ```
+
+4. **Acessar no navegador:**
+   Abra o endereço [http://localhost:3000](http://localhost:3000)
+
 ```
 
 ## Configuração
