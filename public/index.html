@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FREE SEARCH HUB - Painel Administrativo</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -89,6 +90,9 @@
           </svg>
           <span>Configurações</span>
         </a>
+        <a href="#discovery" class="nav-item" data-view="discovery">Discovery Engine</a>
+        <a href="#sources" class="nav-item" data-view="sources">Fontes descobertas</a>
+        <a href="#runs" class="nav-item" data-view="runs">Execuções</a>
       </nav>
       <div class="sidebar-footer">
         <div class="user-info">
@@ -107,15 +111,16 @@
         <div class="top-bar-right">
           <div class="connection-status" id="connectionStatus">
             <span class="status-indicator" id="statusIndicator"></span>
-            <span class="status-text" id="statusText">Conectado</span>
+            <span class="status-text" id="statusText">Consultando</span>
           </div>
           <div class="api-key-display" id="apiKeyDisplay">
-            <span class="key-label">API Key:</span>
+            <span class="key-label">Chave de consumo</span>
             <code class="key-value" id="keyValue">Não configurada</code>
             <button class="btn btn-secondary btn-sm" id="copyKeyBtn" title="Copiar API Key">Copiar</button>
           </div>
         </div>
       </header>
+      <div id="pageError" class="search-error" role="alert" hidden></div>
 
       <!-- View: Dashboard -->
       <section class="view active" id="view-dashboard" data-view="dashboard">
@@ -171,6 +176,7 @@
           </div>
         </div>
 
+        <p class="help-text" id="dashboardTotals"></p>
         <div class="dashboard-grid">
           <div class="card">
             <div class="card-header">
@@ -183,7 +189,7 @@
           </div>
           <div class="card">
             <div class="card-header">
-              <h2>Provedores Indisponíveis</h2>
+              <h2>Demais estados</h2>
               <span class="badge danger" id="unavailableProvidersCount">0</span>
             </div>
             <div class="providers-list" id="unavailableProvidersList">
@@ -225,10 +231,10 @@
                 <tr>
                   <th>Provedor</th>
                   <th>Status</th>
-                  <th>Saúde</th>
+                  <th>Categoria e credencial</th>
                   <th>Prioridade</th>
                   <th>Cota Usada / Limite</th>
-                  <th>Circuit Breaker</th>
+                  <th>Última execução</th>
                   <th>Ações</th>
                 </tr>
               </thead>
@@ -260,7 +266,7 @@
             <h2>Testador de Pesquisa</h2>
             <p class="card-subtitle">Execute pesquisas de teste e visualize resultados, fallback e performance</p>
           </div>
-          <div class="search-form">
+          <form class="search-form" id="searchForm">
             <div class="form-group">
               <label for="searchQuery">Consulta de Pesquisa</label>
               <input type="text" id="searchQuery" placeholder="Digite sua consulta..." value="teste de busca">
@@ -304,6 +310,10 @@
                 </select>
               </div>
             </div>
+            <div class="form-group" id="sourceField" hidden>
+              <label for="searchSource">URL do feed ou sitemap</label>
+              <input id="searchSource" type="url" placeholder="https://site.exemplo/feed.xml">
+            </div>
             <button class="btn btn-primary" id="searchBtn">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <circle cx="11" cy="11" r="8"></circle>
@@ -311,7 +321,7 @@
               </svg>
               Executar Pesquisa
             </button>
-          </div>
+          </form>
           <div class="search-results" id="searchResults" style="display: none;">
             <div class="results-header">
               <h3>Resultados da Pesquisa</h3>
@@ -366,16 +376,19 @@
             <h2>Histórico de Pesquisas</h2>
             <p class="card-subtitle">Visualize as pesquisas realizadas recentemente</p>
           </div>
+          <div id="historyFilters"></div>
           <div class="table-container">
             <table class="data-table" id="historyTable">
               <thead>
                 <tr>
                   <th>Data/Hora</th>
                   <th>Consulta</th>
-                  <th>Provedor</th>
+                  <th>Solicitado → utilizado</th>
                   <th>Resultados</th>
                   <th>Tempo (ms)</th>
                   <th>Status</th>
+                  <th>Cache e fallback</th>
+                  <th>Execução</th>
                 </tr>
               </thead>
               <tbody id="historyTableBody">
@@ -383,6 +396,7 @@
               </tbody>
             </table>
           </div>
+          <div id="historyPages"></div>
         </div>
       </section>
 
@@ -393,20 +407,11 @@
             <h2>Logs e Monitoramento</h2>
             <p class="card-subtitle">Logs do sistema e métricas em tempo real</p>
           </div>
-          <div class="logs-controls">
-            <select id="logLevelFilter">
-              <option value="all">Todos os níveis</option>
-              <option value="error">Error</option>
-              <option value="warn">Warning</option>
-              <option value="info">Info</option>
-              <option value="debug">Debug</option>
-            </select>
-            <button class="btn btn-secondary" id="refreshLogsBtn">Atualizar</button>
-            <button class="btn btn-secondary" id="clearLogsBtn">Limpar</button>
-          </div>
+          <div id="logsFilters"></div>
           <div class="logs-container" id="logsContainer">
             <div class="loading">Carregando logs...</div>
           </div>
+          <div id="logsPages"></div>
         </div>
       </section>
 
@@ -442,7 +447,7 @@
               <h3>CORS - Origens Permitidas</h3>
               <div class="form-group">
                 <textarea id="allowedOrigins" placeholder="https://example.com, https://app.example.com" rows="3"></textarea>
-                <p class="help-text">Lista de origens permitidas para CORS (separadas por vírgula). Em desenvolvimento, todas as origens são permitidas.</p>
+                <p class="help-text">Separe as origens CORS com vírgulas. O painel da mesma origem funciona com a lista vazia.</p>
               </div>
               <button class="btn btn-primary" id="saveOriginsBtn">Salvar Origens</button>
             </div>
@@ -453,6 +458,44 @@
               </div>
             </div>
           </div>
+        </div>
+      </section>
+      <section class="view" id="view-discovery" data-view="discovery">
+        <div class="card">
+          <div class="card-header"><h2>Projetos de descoberta</h2></div>
+          <div class="hub-content">
+            <div id="discoveryProjects"></div>
+            <form id="discoveryForm" class="hub-form">
+              <div class="form-row">
+                <div class="form-group"><label for="projectId">Identificador</label><input id="projectId" pattern="[a-z0-9][a-z0-9\-]{0,63}" required></div>
+                <div class="form-group"><label for="projectTopic">Tema</label><input id="projectTopic" maxlength="500" required></div>
+                <div class="form-group"><label for="projectInterval">Intervalo em minutos</label><input id="projectInterval" type="number" min="5" max="43200" placeholder="Manual"></div>
+                <div class="form-group"><label for="projectMax">Máximo de fontes por execução</label><input id="projectMax" type="number" min="1" max="50" value="10" required></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="projectQueries">Consultas web, uma por linha</label><textarea id="projectQueries" rows="3"></textarea></div>
+                <div class="form-group"><label for="projectSeeds">Fontes, uma por linha</label><textarea id="projectSeeds" rows="3" placeholder="rss https://site.exemplo/feed.xml"></textarea><small>Tipos disponíveis: rss, atom, sitemap e html.</small></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="projectKeywords">Palavras-chave separadas por vírgulas</label><input id="projectKeywords"></div>
+                <div class="form-group"><label for="projectDomains">Domínios permitidos separados por vírgulas</label><input id="projectDomains"></div>
+                <div class="form-group"><label for="projectRelevance">Relevância mínima (0 a 1)</label><input id="projectRelevance" type="number" min="0" max="1" step="0.01" value="0"></div>
+                <div class="form-group"><label for="projectLanguage">Idioma</label><input id="projectLanguage" placeholder="pt-BR"></div>
+              </div>
+              <button class="btn btn-primary" id="saveProject">Salvar projeto</button>
+              <button class="btn btn-secondary" type="reset">Novo</button>
+            </form>
+          </div>
+        </div>
+      </section>
+      <section class="view" id="view-sources" data-view="sources">
+        <div class="card"><div class="card-header"><h2>Fontes descobertas</h2></div>
+          <div id="sourcesFilters"></div><div id="sourcesList" class="hub-content"></div><div id="sourcesPages"></div>
+        </div>
+      </section>
+      <section class="view" id="view-runs" data-view="runs">
+        <div class="card"><div class="card-header"><h2>Execuções de descoberta</h2></div>
+          <div id="runsFilters"></div><div id="runsList" class="hub-content"></div><div id="runsPages"></div>
         </div>
       </section>
     </main>

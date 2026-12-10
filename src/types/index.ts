@@ -4,6 +4,9 @@ export interface SearchQuery {
 }
 
 export interface SearchOptions {
+  provider?: string;
+  bypassCache?: boolean;
+  sourceUrls?: string[];
   maxResults?: number;
   language?: string;
   region?: string;
@@ -42,6 +45,10 @@ export interface ProviderConfig {
   baseUrl?: string;
   monthlyQuota?: number;
   dailyQuota?: number;
+  freeOnly?: boolean;
+  verifyFreeAccount?: boolean;
+  userAgent?: string;
+  respectRobotsTxt?: boolean;
   priority: number;
   timeoutMs: number;
   maxRetries: number;
@@ -55,6 +62,15 @@ export interface ProviderQuotaStatus {
   remaining: number;
   resetAt: Date;
   isExhausted: boolean;
+  daily?: QuotaPeriod;
+  monthly?: QuotaPeriod;
+}
+
+export interface QuotaPeriod {
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+  resetAt: Date;
 }
 
 export interface ProviderHealthStatus {
@@ -77,6 +93,7 @@ export interface SearchResponse {
   page: number;
   perPage: number;
   fromCache: boolean;
+  execution?: import('@/core/operations').SearchExecution;
 }
 
 export interface FallbackConfig {
@@ -119,6 +136,7 @@ export interface ServerConfig {
   apiKey?: string;
   adminApiKey?: string;
   allowedOrigins?: string[];
+  zeroCostOnly?: boolean;
 }
 
 export interface AppConfig {

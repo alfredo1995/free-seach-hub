@@ -1,0 +1,70 @@
+HEAD e branch
+e073f5f Merge branch 'main' of https://github.com/alfredo1995/free-seach-hub
+## main...origin/main
+ M .env.example
+ M ARCHITECTURE.md
+ M PROJECT_STATUS.md
+ M PROVIDERS.md
+ M README.md
+ M public/app.js
+ M public/index.html
+ M public/styles.css
+ M src/adapters/apify-adapter.ts
+ M src/adapters/atom-adapter.ts
+ M src/adapters/base-adapter.ts
+ M src/adapters/contextdev-adapter.ts
+ M src/adapters/duckduckgo-adapter.ts
+ M src/adapters/firecrawl-adapter.ts
+ M src/adapters/rss-adapter.ts
+ M src/adapters/sitemap-adapter.ts
+ M src/api/server.ts
+ M src/config/index.ts
+ M src/core/circuit-breaker.ts
+ M src/core/provider-manager.ts
+ M src/core/quota-manager.ts
+ M src/core/search-engine.ts
+ M src/index.ts
+ M src/providers/factory.ts
+ M src/storage/index.ts
+ M src/storage/json-storage.ts
+ M src/types/index.ts
+ M src/utils/ssrf-protection.ts
+ M tests/integration/providers.test.ts
+ M tests/unit/audit-providers.test.ts
+ M tests/unit/cache.test.ts
+ M tests/unit/config.test.ts
+ M tests/unit/provider-factory.test.ts
+ M tests/unit/storage-concurrency.test.ts
+?? OPERACAO.md
+?? audit/evidence/01-dashboard.png
+?? audit/evidence/02-provedores.png
+?? audit/evidence/03-testador.png
+?? audit/evidence/04-cotas.png
+?? audit/evidence/05-fallback.png
+?? audit/evidence/06-historico.png
+?? audit/evidence/07-logs.png
+?? audit/evidence/08-configuracoes.png
+?? audit/evidence/09-discovery.png
+?? audit/evidence/10-execucoes.png
+?? audit/evidence/11-fontes.png
+?? audit/evidence/estado.json
+?? audit/evidence/fallback-real.json
+?? audit/evidence/git.txt
+?? audit/evidence/provedores.json
+?? "free-seach-hub - Atalho.lnk"
+?? src/core/operations.ts
+?? src/discovery/engine.ts
+?? src/providers/account-usage.ts
+?? src/providers/catalog.ts
+?? src/utils/public-fetch.ts
+?? tests/e2e/admin.mjs
+?? tests/e2e/consumer.mjs
+?? tests/e2e/providers-real.mjs
+?? tests/unit/managed-hub.test.ts
+
+Comparação com origin/main (local / remoto)
+0	0
+
+Configuração e dados ignorados
+.env
+data/free-search-hub.json

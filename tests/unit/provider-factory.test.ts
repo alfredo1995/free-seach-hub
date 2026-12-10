@@ -78,11 +78,17 @@ describe('ProviderFactory', () => {
   });
 
   it('creates API providers that fail validateConfig without API key', () => {
-    for (const name of ['scraperapi', 'scrapingbee', 'zenrows', 'zyte', 'firecrawl', 'linkup', 'searchapi', 'serper', 'youcom', 'parallel', 'crawl4ai']) {
+    for (const name of ['scraperapi', 'scrapingbee', 'zenrows', 'zyte', 'linkup', 'searchapi', 'serper', 'youcom', 'parallel', 'crawl4ai']) {
       const p = ProviderFactory.createProvider(name, makeConfig(name));
       expect(p.requiresApiKey).toBe(true);
       expect(p.validateConfig()).toBe(false);
     }
+  });
+
+  it('registra Firecrawl como disponível para acesso público sem chave', () => {
+    const provider = ProviderFactory.createProvider('firecrawl', makeConfig('firecrawl'));
+    expect(provider.requiresApiKey).toBe(false);
+    expect(provider.validateConfig()).toBe(true);
   });
 
   it('requires actorId for Apify even with API key', () => {

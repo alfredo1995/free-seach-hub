@@ -1,13 +1,24 @@
 import { z } from 'zod';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import process from 'node:process';
 import type { AppConfig, ProviderConfig } from '@/types';
 
 const dotenvPath = resolve(process.cwd(), '.env');
-if (existsSync(dotenvPath) && typeof process.loadEnvFile === 'function') {
-  process.loadEnvFile(dotenvPath);
+if (existsSync(dotenvPath)) {
+  if (typeof process.loadEnvFile === 'function') {
+    process.loadEnvFile(dotenvPath);
+  } else {
+    for (const line of readFileSync(dotenvPath, 'utf8').split(/\r?\n/)) {
+      const match = /^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$/.exec(line);
+      if (!match) continue;
+      const [, key, raw = ''] = match;
+      const quoted = /^(['"])(.*?)\1\s*(?:#.*)?$/.exec(raw);
+      process.env[key!] ??= quoted ? quoted[2]! : raw.split('#', 1)[0]!.trim();
+    }
+  }
 }
+import { providerCatalog } from '@/providers/catalog';
 
 const providerConfigSchema = z.object({
   name: z.string(),
@@ -18,6 +29,7 @@ const providerConfigSchema = z.object({
   baseUrl: z.string().url().optional(),
   monthlyQuota: z.number().int().positive().optional(),
   dailyQuota: z.number().int().positive().optional(),
+  freeOnly: z.boolean().optional(),
   priority: z.number().int().default(100),
   timeoutMs: z.number().int().positive().default(10000),
   maxRetries: z.number().int().nonnegative().default(2),
@@ -25,13 +37,14 @@ const providerConfigSchema = z.object({
 });
 
 const serverConfigSchema = z.object({
-  host: z.string().default('0.0.0.0'),
+  host: z.string().default('127.0.0.1'),
   port: z.number().int().positive().default(3000),
   nodeEnv: z.enum(['development', 'production', 'test']).default('development'),
   logLevel: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   apiKey: z.string().optional(),
   adminApiKey: z.string().optional(),
   allowedOrigins: z.array(z.string().url()).optional(),
+  zeroCostOnly: z.boolean().optional(),
 });
 
 const fallbackConfigSchema = z.object({
@@ -180,39 +193,18 @@ export class ConfigurationManager {
 
     // Server config
     config['server'] = {
-      host: env.HOST || '0.0.0.0',
+      host: env.HOST || '127.0.0.1',
       port: parseInt(env.PORT || '3000', 10),
       nodeEnv: (env.NODE_ENV as 'development' | 'production' | 'test') || 'development',
       logLevel: (env.LOG_LEVEL as 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace') || 'info',
-      apiKey: env.API_KEY,
-      adminApiKey: env.ADMIN_API_KEY,
+      apiKey: env.FREE_SEARCH_HUB_API_KEY || env.API_KEY || undefined,
+      adminApiKey: env.FREE_SEARCH_HUB_ADMIN_API_KEY || env.ADMIN_API_KEY || undefined,
+      zeroCostOnly: this.parseBoolean(env.FREE_SEARCH_HUB_ZERO_COST_ONLY, false),
       allowedOrigins: env.ALLOWED_ORIGINS?.split(',').map(s => s.trim()).filter(Boolean),
     };
 
     // Provider configs
-    const providerNames = [
-      'brave',
-      'tavily',
-      'exa',
-      'jina',
-      'scraperapi',
-      'scrapingbee',
-      'zenrows',
-      'apify',
-      'zyte',
-      'firecrawl',
-      'contextdev',
-      'linkup',
-      'searchapi',
-      'serper',
-      'youcom',
-      'parallel',
-      'crawl4ai',
-      'duckduckgo',
-      'rss',
-      'atom',
-      'sitemap',
-    ];
+    const providerNames = Object.keys(providerCatalog);
 
     const providers: Record<string, unknown> = {};
     for (const name of providerNames) {
@@ -225,7 +217,8 @@ export class ConfigurationManager {
           || (name === 'contextdev' ? env.CONTEXT_DEV_API_KEY : undefined),
         actorId: name === 'apify' ? env.APIFY_ACTOR_ID : undefined,
         actorInput: name === 'apify' ? this.parseActorInput(env.APIFY_ACTOR_INPUT) : undefined,
-        baseUrl: env[`${upperName}_BASE_URL`],
+        baseUrl: env[`${upperName}_BASE_URL`] || undefined,
+        freeOnly: this.parseBoolean(env[`${upperName}_FREE_ONLY`], false),
         monthlyQuota: this.parseNumber(env[`${upperName}_MONTHLY_QUOTA`]),
         dailyQuota: this.parseNumber(env[`${upperName}_DAILY_QUOTA`]),
         priority: this.parseNumber(env[`${upperName}_PRIORITY`], providerNames.indexOf(name) + 1),

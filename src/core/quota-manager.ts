@@ -6,7 +6,7 @@ export class QuotaManager {
   private readonly logger = getLogger().child({ component: 'quota-manager' });
   private readonly storage: StorageBackend;
   private readonly quotaResetDay: number;
-  private readonly providerLimits: Map<string, { monthly?: number; daily?: number }> = new Map();
+  private readonly reservations = new Map<string, Promise<unknown>>();
 
   constructor(storage: StorageBackend, quotaResetDay: number) {
     this.storage = storage;
@@ -14,13 +14,6 @@ export class QuotaManager {
   }
 
   async initializeProvider(config: ProviderConfig): Promise<void> {
-    if (config.monthlyQuota) {
-      this.providerLimits.set(config.name, {
-        monthly: config.monthlyQuota,
-        daily: config.dailyQuota,
-      });
-    }
-
     await this.ensureQuotaRecord(config.name);
   }
 
@@ -66,9 +59,8 @@ export class QuotaManager {
     const currentMonth = this.getMonthKey(now);
     const currentDay = this.getDayKey(now);
 
-    const limits = this.providerLimits.get(providerName);
-    const monthlyLimit = config.monthlyQuota || limits?.monthly;
-    const dailyLimit = config.dailyQuota || limits?.daily;
+    const monthlyLimit = config.monthlyQuota || undefined;
+    const dailyLimit = config.dailyQuota || undefined;
 
     const monthlyKey = `quota:${providerName}:monthly:${currentMonth}`;
     const dailyKey = `quota:${providerName}:daily:${currentDay}`;
@@ -78,23 +70,40 @@ export class QuotaManager {
       this.storage.get<number>(dailyKey).then(v => v || 0),
     ]);
 
-    const effectiveMonthlyLimit = monthlyLimit || Infinity;
-    const effectiveDailyLimit = dailyLimit || Infinity;
-    const used = Math.max(monthlyUsed, dailyUsed);
-    const limit = Math.min(effectiveMonthlyLimit, effectiveDailyLimit);
-    const remaining = Math.max(0, limit - used);
-    const isExhausted = used >= limit;
-
-    const resetAt = this.getNextResetDate(now);
-
+    const period = (used: number, limit: number | undefined, resetAt: Date) => ({
+      used, limit: limit ?? null, remaining: limit === undefined ? null : Math.max(0, limit - used), resetAt,
+    });
+    const daily = period(dailyUsed, dailyLimit, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+    const monthly = period(monthlyUsed, monthlyLimit, this.getNextResetDate(now));
+    const limiting = (daily.remaining ?? Infinity) < (monthly.remaining ?? Infinity) ? daily : monthly;
     return {
       provider: providerName,
-      used,
-      limit,
-      remaining,
-      resetAt,
-      isExhausted,
+      used: limiting.used,
+      limit: limiting.limit ?? Infinity,
+      remaining: limiting.remaining ?? Infinity,
+      resetAt: limiting.resetAt,
+      isExhausted: daily.remaining === 0 || monthly.remaining === 0,
+      daily,
+      monthly,
     };
+  }
+
+  async reserve(config: ProviderConfig, durable: boolean): Promise<boolean> {
+    const name = config.name;
+    const previous = this.reservations.get(name) ?? Promise.resolve();
+    const next = previous.catch(() => undefined).then(async () => {
+      if (!(await this.isQuotaAvailable(name, config))) return false;
+      await this.ensureQuotaRecord(name);
+      await this.incrementUsage(name);
+      if (durable) await this.storage.flush?.();
+      return true;
+    });
+    this.reservations.set(name, next);
+    try {
+      return await next;
+    } finally {
+      if (this.reservations.get(name) === next) this.reservations.delete(name);
+    }
   }
 
   async isQuotaAvailable(providerName: string, config: ProviderConfig): Promise<boolean> {
@@ -124,7 +133,8 @@ export class QuotaManager {
   }
 
   private getMonthKey(date: Date): string {
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+    const start = new Date(date.getFullYear(), date.getMonth() - Number(date.getDate() < this.quotaResetDay), this.quotaResetDay);
+    return `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`;
   }
 
   private getDayKey(date: Date): string {
@@ -132,7 +142,7 @@ export class QuotaManager {
   }
 
   private getMonthTTL(date: Date): number {
-    const nextMonth = new Date(date.getFullYear(), date.getMonth() + 1, 1);
+    const nextMonth = this.getNextResetDate(date);
     return Math.ceil((nextMonth.getTime() - date.getTime()) / 1000);
   }
 

@@ -1,5 +1,6 @@
 import type { SearchQuery, SearchResult, ProviderConfig } from '@/types';
 import { SearchApiAdapter, type SearchApiPayload } from './search-api-adapter';
+import { readAccountUsage } from '@/providers/account-usage';
 
 interface FirecrawlWebResult {
   title?: string;
@@ -41,15 +42,24 @@ export class FirecrawlSearchProvider extends SearchApiAdapter {
 
     if (options?.includeDomains?.length) payload['includeDomains'] = options.includeDomains;
     if (options?.excludeDomains?.length) payload['excludeDomains'] = options.excludeDomains;
-    if (options?.region) payload['country'] = options.region.toUpperCase();
+    if (options?.region) payload['country'] = options.region.split('-')[0]!.toUpperCase();
     if (options?.safeSearch !== undefined) payload['safe'] = options.safeSearch;
     if (options?.recencyDays) {
       payload['tbs'] = options.recencyDays <= 1 ? 'qdr:d' : options.recencyDays <= 7 ? 'qdr:w' : options.recencyDays <= 30 ? 'qdr:m' : 'qdr:y';
     }
 
+    let credential = config.apiKey;
+    if (config.verifyFreeAccount && credential) {
+      const usage = await readAccountUsage('firecrawl', credential, config.timeoutMs).catch(() => undefined);
+      const required = 2 * Math.ceil(Number(payload['limit']) / 10);
+      if (!usage?.freePlan || usage.remaining < required) credential = undefined;
+    }
     const data = await this.makeRequest<FirecrawlSearchResponse>('post', '/v2/search', payload, undefined, {
-      'Authorization': `Bearer ${config.apiKey || ''}`,
+      ...(credential ? { Authorization: `Bearer ${credential}` } : {}),
     });
+    if (data.success === false || !Array.isArray(data.data?.web)) {
+      throw new Error('Firecrawl retornou uma resposta de busca inválida');
+    }
 
     return {
       rawResults: data.data?.web || [],

@@ -19,6 +19,7 @@ export interface CircuitBreakerStats {
 export class CircuitBreaker {
   private state: CircuitState = CircuitState.CLOSED;
   private failures = 0;
+  private probeInProgress = false;
   private successes = 0;
   private lastFailure?: Date;
   private lastSuccess?: Date;
@@ -32,7 +33,7 @@ export class CircuitBreaker {
     this.config = config;
   }
 
-  async execute<T>(operation: () => Promise<T>): Promise<T> {
+  async execute<T>(operation: () => Promise<T>, didRun: (value: T) => boolean = () => true): Promise<T> {
     if (this.state === CircuitState.OPEN) {
       if (this.nextAttempt && Date.now() >= this.nextAttempt.getTime()) {
         this.logger.info({ name: this.name }, 'Circuit half-open, attempting request');
@@ -43,13 +44,18 @@ export class CircuitBreaker {
       }
     }
 
+    const probing = this.state === CircuitState.HALF_OPEN;
+    if (probing && this.probeInProgress) throw new Error(`Circuit breaker probe in progress for ${this.name}`);
+    if (probing) this.probeInProgress = true;
     try {
       const result = await operation();
-      this.onSuccess();
+      if (didRun(result)) this.onSuccess();
       return result;
     } catch (error) {
       this.onFailure();
       throw error;
+    } finally {
+      if (probing) this.probeInProgress = false;
     }
   }
 
@@ -117,7 +123,7 @@ export class CircuitBreaker {
 
   isAvailable(): boolean {
     if (this.state === CircuitState.CLOSED) return true;
-    if (this.state === CircuitState.HALF_OPEN) return true;
+    if (this.state === CircuitState.HALF_OPEN) return !this.probeInProgress;
     if (this.state === CircuitState.OPEN && this.nextAttempt && Date.now() >= this.nextAttempt.getTime()) {
       return true;
     }

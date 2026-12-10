@@ -1,5 +1,6 @@
 import { promises as fs } from 'fs';
 import path from 'path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { getLogger } from '@/utils/logger';
 import type { StorageOptions } from './index';
 
@@ -115,7 +116,7 @@ export class JsonStorageManager {
       clearTimeout(this.saveDebounce);
       this.saveDebounce = null;
     }
-    this.flushChain = this.flushChain.then(() => this.flushNow());
+    this.flushChain = this.flushChain.catch(() => undefined).then(() => this.flushNow());
     return this.flushChain;
   }
 
@@ -125,14 +126,24 @@ export class JsonStorageManager {
     const tmpPath = this.filePath + '.tmp';
     try {
       await this.ensureDirectory();
+      this.dirty = false;
       const content = JSON.stringify(this.data, null, 2);
       // Write to a temp file first, then rename — atomic on POSIX and
       // best-effort on Windows (rename replaces the target atomically on
       // NTFS when both paths are on the same volume).
       await fs.writeFile(tmpPath, content, 'utf-8');
-      await fs.rename(tmpPath, this.filePath);
-      this.dirty = false;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await fs.rename(tmpPath, this.filePath);
+          break;
+        } catch (error) {
+          const code = (error as NodeJS.ErrnoException).code;
+          if (attempt >= 5 || !code || !['EPERM', 'EBUSY', 'EACCES'].includes(code)) throw error;
+          await delay(25 * 2 ** attempt);
+        }
+      }
     } catch (error) {
+      this.dirty = true;
       // Clean up orphaned temp file, best-effort
       await fs.rm(tmpPath, { force: true }).catch(() => undefined);
       this.logger.error({ error: (error as Error).message }, 'Failed to write JSON storage');

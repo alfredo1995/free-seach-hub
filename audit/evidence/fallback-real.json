@@ -1,0 +1,31 @@
+{
+  "query": "Node.js documentation",
+  "results": 3,
+  "provider": "duckduckgo",
+  "execution": {
+    "id": "f62fafe8-8787-4d62-a6a6-f451c5a265de",
+    "timestamp": "2026-12-10T19:44:41.043Z",
+    "query": "Node.js documentation",
+    "requestedProvider": "auto",
+    "results": 3,
+    "beforeDeduplication": 3,
+    "latencyMs": 939,
+    "status": "success",
+    "fromCache": false,
+    "fallbacks": 1,
+    "attempts": [
+      {
+        "provider": "contextdev",
+        "status": "error",
+        "reason": "Rate limited (429), retry after 15317000ms",
+        "latencyMs": 171
+      },
+      {
+        "provider": "duckduckgo",
+        "status": "success",
+        "latencyMs": 755
+      }
+    ],
+    "provider": "duckduckgo"
+  }
+}

@@ -1,274 +1,75 @@
-/**
- * REAL INTEGRATION TESTS — these tests make actual HTTP calls to provider APIs.
- *
- * They are SKIPPED unless the corresponding environment variable is set.
- * Run selectively, e.g.:
- *
- *   BRAVE_API_KEY=xxxx npx vitest run tests/integration/providers.test.ts
- *
- * Never mock in this file. If a test passes here it means the provider API
- * is reachable and returning valid data.
- */
-import { describe, it, expect, beforeAll } from 'vitest';
-import { BraveSearchProvider } from '@/adapters/brave-adapter';
-import { TavilySearchProvider } from '@/adapters/tavily-adapter';
-import { ExaSearchProvider } from '@/adapters/exa-adapter';
-import { JinaSearchProvider } from '@/adapters/jina-adapter';
-import { DuckDuckGoSearchProvider } from '@/adapters/duckduckgo-adapter';
-import { RSSSearchProvider } from '@/adapters/rss-adapter';
-import { AtomSearchProvider } from '@/adapters/atom-adapter';
-import { SitemapSearchProvider } from '@/adapters/sitemap-adapter';
-import type { ProviderConfig } from '@/types';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createServer } from '@/api/server';
 
-const TIMEOUT = 30_000;
+describe('Hub HTTP com rede externa e proteção de custo', () => {
+  const key = 'integration-consumer';
+  let directory: string;
+  let server: Awaited<ReturnType<typeof createServer>>;
 
-function makeConfig(name: string, overrides: Partial<ProviderConfig> = {}): ProviderConfig {
-  return { name, enabled: true, priority: 1, timeoutMs: 15000, maxRetries: 1, ...overrides };
-}
+  beforeAll(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'fsh-real-integration-'));
+    server = await createServer({
+      databaseUrl: `sqlite:${join(directory, 'state.db')}`,
+      server: { apiKey: key, adminApiKey: 'integration-admin', host: '127.0.0.1', nodeEnv: 'test', port: 3000, logLevel: 'silent' },
+    });
+  });
 
-// ─── Brave ───────────────────────────────────────────────────────────────────
+  afterAll(async () => {
+    await server?.close();
+    if (directory) await rm(directory, { recursive: true, force: true });
+  });
 
-describe('Brave Search (REAL)', () => {
-  const apiKey = process.env['BRAVE_API_KEY'];
-
-  beforeAll(() => {
-    if (!apiKey) {
-      console.log('⚠ BRAVE_API_KEY not set — skipping Brave real tests');
+  it.each([
+    ['rss', 'https://nodejs.org/en/feed/blog.xml'],
+    ['atom', 'https://go.dev/blog/feed.atom'],
+    ['sitemap', 'https://nodejs.org/sitemap.xml'],
+  ])('retorna links reais normalizados consultando %s', async (provider, url) => {
+    const res = await server.inject({
+      method: 'POST', url: '/api/search', headers: { authorization: `Bearer ${key}` },
+      payload: { query: '', options: { provider, sourceUrls: [url], maxResults: 3 } },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    const search = res.json();
+    expect(search.results.length).toBeGreaterThan(0);
+    expect(search.results.length).toBeLessThanOrEqual(3);
+    expect(search.provider).toBe(provider);
+    expect(search.fromCache).toBe(false);
+    expect(search.execution.attempts.map((row: { provider: string }) => row.provider)).toEqual([provider]);
+    for (const result of search.results) {
+      expect(result.title).toBeTruthy();
+      expect(result.url).toMatch(/^https?:\/\//);
+      expect(result.deduplicationKey).toBeTruthy();
     }
   });
 
-  it.skipIf(!apiKey)('searches and returns results', { timeout: TIMEOUT }, async () => {
-    const provider = new BraveSearchProvider();
-    provider.updateConfig(makeConfig('brave', { apiKey }));
-
-    const response = await provider.search({ query: 'typescript best practices', options: { maxResults: 5 } });
-
-    expect(response.results.length).toBeGreaterThan(0);
-    expect(response.results.length).toBeLessThanOrEqual(5);
-    for (const r of response.results) {
-      expect(r.url).toMatch(/^https?:\/\//);
-      expect(r.title.length).toBeGreaterThan(0);
-    }
-  }, TIMEOUT);
-
-  it.skipIf(!apiKey)('health check passes with valid key', { timeout: TIMEOUT }, async () => {
-    const provider = new BraveSearchProvider();
-    const config = makeConfig('brave', { apiKey });
-    provider.updateConfig(config);
-
-    const health = await provider.healthCheck(config);
-    expect(health.healthy).toBe(true);
-  }, TIMEOUT);
-});
-
-// ─── Tavily ──────────────────────────────────────────────────────────────────
-
-describe('Tavily Search (REAL)', () => {
-  const apiKey = process.env['TAVILY_API_KEY'];
-
-  beforeAll(() => {
-    if (!apiKey) console.log('⚠ TAVILY_API_KEY not set — skipping Tavily real tests');
+  it.each([
+    ['documentação Node.js', 'pt', 'BR'],
+    ['Node.js documentation', 'en', 'US'],
+  ])('retorna resultados reais para %s', async (query, language, region) => {
+    const res = await server.inject({
+      method: 'POST', url: '/api/search', headers: { authorization: `Bearer ${key}` },
+      payload: { query, options: { language, region, maxResults: 3, bypassCache: true } },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().results.length, res.body).toBeGreaterThan(0);
   });
 
-  it.skipIf(!apiKey)('searches and returns results', { timeout: TIMEOUT }, async () => {
-    const provider = new TavilySearchProvider();
-    provider.updateConfig(makeConfig('tavily', { apiKey }));
-
-    const response = await provider.search({ query: 'node.js performance tips', options: { maxResults: 5 } });
-
-    expect(response.results.length).toBeGreaterThan(0);
-    for (const r of response.results) {
-      expect(r.url).toMatch(/^https?:\/\//);
-      expect(r.snippet.length).toBeGreaterThan(0);
-    }
-  }, TIMEOUT);
-
-  it.skipIf(!apiKey)('health check passes with valid key', { timeout: TIMEOUT }, async () => {
-    const provider = new TavilySearchProvider();
-    const config = makeConfig('tavily', { apiKey });
-    provider.updateConfig(config);
-
-    const health = await provider.healthCheck(config);
-    expect(health.healthy).toBe(true);
-  }, TIMEOUT);
-});
-
-// ─── Exa ─────────────────────────────────────────────────────────────────────
-
-describe('Exa Search (REAL)', () => {
-  const apiKey = process.env['EXA_API_KEY'];
-
-  beforeAll(() => {
-    if (!apiKey) console.log('⚠ EXA_API_KEY not set — skipping Exa real tests');
+  it('descobre fontes públicas e mantém a deduplicação entre execuções', async () => {
+    const headers = { authorization: `Bearer ${key}` };
+    const saved = await server.inject({ method: 'PUT', url: '/api/discovery/projects', headers, payload: {
+      id: 'real-nodejs', topic: 'Node.js', maxResults: 3, seeds: [{ type: 'rss', url: 'https://nodejs.org/en/feed/blog.xml' }],
+    } });
+    expect(saved.statusCode, saved.body).toBe(200);
+    const execute = () => server.inject({ method: 'POST', url: '/api/discovery/projects/real-nodejs/run', headers });
+    const first = await execute();
+    expect(first.json(), first.body).toMatchObject({ status: 'success', added: 3 });
+    const second = await execute();
+    expect(second.json(), second.body).toMatchObject({ status: 'success', added: 0 });
+    const sources = await server.inject({ method: 'GET', url: '/api/discovery/sources?project=real-nodejs', headers });
+    expect(sources.json().total).toBe(3);
+    expect(sources.json().items.some((source: { lastChecked?: string }) => source.lastChecked)).toBe(true);
   });
-
-  it.skipIf(!apiKey)('searches and returns results', { timeout: TIMEOUT }, async () => {
-    const provider = new ExaSearchProvider();
-    provider.updateConfig(makeConfig('exa', { apiKey }));
-
-    const response = await provider.search({ query: 'machine learning tutorials', options: { maxResults: 5 } });
-
-    expect(response.results.length).toBeGreaterThan(0);
-    for (const r of response.results) {
-      expect(r.url).toMatch(/^https?:\/\//);
-      expect(r.title.length).toBeGreaterThan(0);
-    }
-  }, TIMEOUT);
-
-  it.skipIf(!apiKey)('respects recency filter', { timeout: TIMEOUT }, async () => {
-    const provider = new ExaSearchProvider();
-    provider.updateConfig(makeConfig('exa', { apiKey }));
-
-    const response = await provider.search({
-      query: 'javascript news',
-      options: { maxResults: 5, recencyDays: 30 },
-    });
-
-    expect(response.results.length).toBeGreaterThan(0);
-  }, TIMEOUT);
-});
-
-// ─── Jina ─────────────────────────────────────────────────────────────────────
-
-describe('Jina AI Search (REAL)', () => {
-  // Jina can work without an API key (rate-limited) or with one
-  const apiKey = process.env['JINA_API_KEY'];
-
-  it('searches without API key (public access)', { timeout: TIMEOUT }, async () => {
-    const provider = new JinaSearchProvider();
-    provider.updateConfig(makeConfig('jina'));  // no apiKey
-
-    try {
-      const response = await provider.search({ query: 'open source search engine', options: { maxResults: 3 } });
-      // If public access is available, validate the response
-      expect(response.results.length).toBeGreaterThan(0);
-      for (const r of response.results) {
-        expect(r.url).toMatch(/^https?:\/\//);
-      }
-    } catch (err) {
-      // Jina may require a key in some regions — accept this as a known limitation
-      const msg = (err as Error).message;
-      const isExpectedFailure = msg.includes('401') || msg.includes('403') || msg.includes('429');
-      if (!isExpectedFailure) throw err;
-      console.log('⚠ Jina public access unavailable in this environment:', msg);
-    }
-  }, TIMEOUT);
-
-  it.skipIf(!apiKey)('searches with API key', { timeout: TIMEOUT }, async () => {
-    const provider = new JinaSearchProvider();
-    provider.updateConfig(makeConfig('jina', { apiKey }));
-
-    const response = await provider.search({ query: 'web scraping techniques', options: { maxResults: 5 } });
-
-    expect(response.results.length).toBeGreaterThan(0);
-  }, TIMEOUT);
-});
-
-// ─── DuckDuckGo ───────────────────────────────────────────────────────────────
-
-describe('DuckDuckGo (REAL — HTML scraping)', () => {
-  it('searches via HTML scraping', { timeout: TIMEOUT }, async () => {
-    const provider = new DuckDuckGoSearchProvider();
-
-    try {
-      const response = await provider.search({ query: 'typescript tutorials', options: { maxResults: 5 } });
-      // May return 0 results if DDG blocks the scraping (acceptable)
-      expect(Array.isArray(response.results)).toBe(true);
-      if (response.results.length > 0) {
-        for (const r of response.results) {
-          expect(r.url).toMatch(/^https?:\/\//);
-          expect(r.title.length).toBeGreaterThan(0);
-        }
-      } else {
-        console.log('⚠ DuckDuckGo returned 0 results — may be rate-limited or layout changed');
-      }
-    } catch (err) {
-      const msg = (err as Error).message;
-      // Network or scraping errors are expected in CI environments
-      console.log('⚠ DuckDuckGo real test failed (expected in some environments):', msg);
-    }
-  }, TIMEOUT);
-});
-
-// ─── RSS ──────────────────────────────────────────────────────────────────────
-
-describe('RSS (REAL — public feed)', () => {
-  it('parses a known public RSS feed', { timeout: TIMEOUT }, async () => {
-    const provider = new RSSSearchProvider();
-
-    const response = await provider.search({
-      query: 'node',
-      options: {
-        maxResults: 5,
-        includeDomains: ['feeds.feedburner.com'],  // used as feed URL prefix
-      },
-    });
-
-    // Result count depends on whether the domain has a feed at /feed.xml
-    // We just validate structure — empty is acceptable for wrong URL patterns
-    expect(Array.isArray(response.results)).toBe(true);
-  }, TIMEOUT);
-
-  it('parses Node.js blog RSS feed', { timeout: TIMEOUT }, async () => {
-    const provider = new RSSSearchProvider();
-
-    // We test by passing a custom feed URL pattern
-    // RSS adapter uses includeDomains to build: https://{domain}/feed.xml
-    // nodejs.org/en/feed/releases.xml is public but we can't pass arbitrary URLs
-    // through the current API — this tests the SSRF protection path
-    const response = await provider.search({
-      query: 'release',
-      options: {
-        maxResults: 5,
-        includeDomains: ['nodejs.org'],
-      },
-    });
-
-    // May be 0 if /feed.xml doesn't exist on nodejs.org — that's fine
-    expect(Array.isArray(response.results)).toBe(true);
-  }, TIMEOUT);
-});
-
-// ─── Atom ─────────────────────────────────────────────────────────────────────
-
-describe('Atom (REAL — public feed)', () => {
-  it('parses a known public Atom feed', { timeout: TIMEOUT }, async () => {
-    const provider = new AtomSearchProvider();
-
-    // GitHub releases are Atom feeds — but only with explicit URL
-    // The adapter builds: https://{domain}/atom.xml
-    const response = await provider.search({
-      query: 'release',
-      options: {
-        maxResults: 5,
-        includeDomains: ['github.com'],
-      },
-    });
-
-    expect(Array.isArray(response.results)).toBe(true);
-  }, TIMEOUT);
-});
-
-// ─── Sitemap ──────────────────────────────────────────────────────────────────
-
-describe('Sitemap XML (REAL — public sitemap)', () => {
-  it('parses a known public sitemap.xml', { timeout: TIMEOUT }, async () => {
-    const provider = new SitemapSearchProvider();
-
-    const response = await provider.search({
-      query: 'javascript',
-      options: {
-        maxResults: 10,
-        includeDomains: ['developer.mozilla.org'],
-      },
-    });
-
-    // MDN has a sitemap — may return results or 0 depending on structure
-    expect(Array.isArray(response.results)).toBe(true);
-    if (response.results.length > 0) {
-      for (const r of response.results) {
-        expect(r.url).toMatch(/^https?:\/\//);
-      }
-    }
-  }, TIMEOUT);
 });

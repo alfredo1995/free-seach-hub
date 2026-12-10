@@ -13,17 +13,32 @@ export class DuckDuckGoSearchProvider extends BaseProviderAdapter {
 
   override async search(query: SearchQuery): Promise<SearchResponse> {
     const { query: q, options } = query;
+    const locales: Record<string, string> = { br: 'br-pt', pt: 'pt-pt', us: 'us-en', gb: 'uk-en', uk: 'uk-en',
+      es: 'es-es', fr: 'fr-fr', de: 'de-de', it: 'it-it', mx: 'mx-es', jp: 'jp-jp', ca: 'ca-en', au: 'au-en' };
+    const language = options?.language?.toLowerCase();
+    const region = options?.region?.toLowerCase() ?? language?.split('-')[1];
+    const range = options?.recencyDays ? options.recencyDays <= 1 ? 'day' : options.recencyDays <= 7 ? 'week'
+      : options.recencyDays <= 30 ? 'month' : 'year' : options?.timeRange;
+    const dateFilter = range && range !== 'all' ? range[0] : undefined;
+    const terms = [
+      q, ...(options?.includeDomains ?? []).map(domain => 'site:' + domain),
+      ...(options?.excludeDomains ?? []).map(domain => '-site:' + domain),
+    ];
     const params: Record<string, string> = {
-      q,
-      kl: options?.region ? `${options.region.toLowerCase()}-${options.region.toUpperCase()}` : 'us-en',
+      q: terms.join(' '),
+      kl: region?.includes('-') ? region : locales[region ?? ''] ?? (language?.startsWith('pt') ? 'br-pt' : 'us-en'),
     };
 
-    if (options?.safeSearch === false) params['kp'] = '-1';
+    if (options?.safeSearch !== undefined) params['kp'] = options.safeSearch ? '1' : '-2';
+    if (dateFilter) params['df'] = dateFilter;
 
     const startTime = Date.now();
     const html = await this.makeRequest<string>('get', '/html/', undefined, params);
     const tookMs = Date.now() - startTime;
 
+    if (/id=["']challenge-form|class=["']anomaly-modal|name=["']challenge-form/i.test(html)) {
+      throw new Error('DuckDuckGo retornou um desafio automatizado (429)');
+    }
     const results = this.parseHtmlResults(html);
     const limitedResults = results.slice(0, options?.maxResults || 10);
     const normalized = limitedResults.map(r => ({ ...r, provider: this.providerName }));

@@ -140,17 +140,18 @@ describe('SearchEngine — cache', () => {
       expect(vi.mocked(mockProvider.search)).toHaveBeenCalledTimes(2);
     });
 
-    it('queries differing only in maxResults share the same cache entry', async () => {
+    it('requests with different result limits receive independent cache entries', async () => {
       await buildEngine();
 
       const q1 = { query: 'shared cache', options: { maxResults: 5 } };
       const q2 = { query: 'shared cache', options: { maxResults: 20 } };
 
       await engine.search(q1);              // fills cache
-      const second = await engine.search(q2);  // should hit cache
+      const second = await engine.search(q2);
 
-      expect(second.fromCache).toBe(true);
-      expect(vi.mocked(mockProvider.search)).toHaveBeenCalledTimes(1);
+      expect(second.fromCache).toBe(false);
+      expect(second.perPage).toBe(20);
+      expect(vi.mocked(mockProvider.search)).toHaveBeenCalledTimes(2);
     });
 
     it('includeDomains in cache key prevents wrong cache hits', async () => {

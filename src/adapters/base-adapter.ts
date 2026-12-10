@@ -16,9 +16,11 @@ export abstract class BaseProviderAdapter implements ProviderAdapter {
   protected readonly logger: ReturnType<typeof getLogger>;
   protected client: AxiosInstance;
   protected config: ProviderConfig;
+  private readonly defaultBaseUrl: string;
 
   constructor(providerName: string, baseUrl: string, defaultHeaders: Record<string, string> = {}) {
     this.providerName = providerName;
+    this.defaultBaseUrl = baseUrl;
     this.logger = getLogger().child({ component: `adapter:${providerName}` });
     this.client = axios.create({
       baseURL: baseUrl,
@@ -58,7 +60,7 @@ export abstract class BaseProviderAdapter implements ProviderAdapter {
       url,
       data,
       params,
-      headers: customHeaders,
+      headers: { ...this.config.customHeaders, ...customHeaders },
       timeout: this.config.timeoutMs,
     };
 
@@ -85,7 +87,9 @@ export abstract class BaseProviderAdapter implements ProviderAdapter {
 
           if (status === 429) {
             const retryAfter = error.response?.headers['retry-after'];
-            const waitTime = retryAfter ? parseInt(retryAfter, 10) * 1000 : 1000 * Math.pow(2, attempt);
+            const seconds = Number(retryAfter);
+            const waitTime = !retryAfter ? 1000 * Math.pow(2, attempt) :
+              Number.isFinite(seconds) ? seconds * 1000 : Math.max(0, Date.parse(retryAfter) - Date.now());
             throw new Error(`Rate limited (429), retry after ${waitTime}ms`);
           }
 
@@ -124,6 +128,7 @@ export abstract class BaseProviderAdapter implements ProviderAdapter {
   updateConfig(config: ProviderConfig): void {
     this.config = { ...this.config, ...config };
     this.client.defaults.timeout = config.timeoutMs;
+    this.client.defaults.baseURL = config.baseUrl || this.defaultBaseUrl;
   }
 
   getConfig(): ProviderConfig {

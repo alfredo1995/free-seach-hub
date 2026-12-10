@@ -1,7 +1,7 @@
 import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { BaseProviderAdapter } from './base-adapter';
 import Parser from 'rss-parser';
-import { validateUrl, getDefaultSSRFOptions } from '@/utils/ssrf-protection';
+import { fetchPublicText } from '@/utils/public-fetch';
 
 interface RSSItem {
   title: string | undefined;
@@ -34,23 +34,20 @@ export class RSSSearchProvider extends BaseProviderAdapter {
 
     const feedUrls = this.getFeedUrlsFromOptions(options);
     const allResults: SearchResult[] = [];
-    const ssrfOptions = getDefaultSSRFOptions();
-
-    for (const feedUrl of feedUrls) {
-      const validation = await validateUrl(feedUrl, ssrfOptions);
-      if (!validation.allowed) {
-        this.logger.warn({ feedUrl, reason: validation.reason }, 'SSRF validation failed for RSS feed');
-        continue;
-      }
-
+    let completed = 0;
+    let lastError: unknown;
+    for (const feedUrl of feedUrls.slice(0, 10)) {
       try {
-        const feed = await this.parser.parseURL(validation.finalUrl!);
-        const results = this.normalizeFeedResults(feed.items as RSSItem[], validation.finalUrl!, feed.title);
-        allResults.push(...results);
+        const response = await fetchPublicText(feedUrl, this.config);
+        if (!/<(?:rss|rdf:RDF)(?:\s|>)/i.test(response.text)) throw new Error('Documento RSS inválido');
+        const feed = await this.parser.parseString(response.text);
+        allResults.push(...this.normalizeFeedResults(feed.items as RSSItem[], response.url, feed.title));
+        completed++;
       } catch (error) {
-        this.logger.warn({ feedUrl, error: (error as Error).message }, 'Failed to parse RSS feed');
+        lastError = error;
       }
     }
+    if (feedUrls.length && !completed) throw lastError;
 
     const filtered = this.filterResults(allResults, q);
     const limited = filtered.slice(0, options?.maxResults || 10);
@@ -69,6 +66,7 @@ export class RSSSearchProvider extends BaseProviderAdapter {
   }
 
   private getFeedUrlsFromOptions(options?: SearchQuery['options']): string[] {
+    if (options?.sourceUrls?.length) return options.sourceUrls;
     if (options?.includeDomains) {
       return options.includeDomains.map(d => `https://${d}/feed.xml`);
     }
@@ -81,7 +79,7 @@ export class RSSSearchProvider extends BaseProviderAdapter {
       .map(item => ({
         id: this.generateId(),
         title: item.title!,
-        url: item.link!,
+        url: new URL(item.link!, feedUrl).href,
         snippet: item.contentSnippet || item.content || '',
         source: 'rss',
         provider: this.providerName,

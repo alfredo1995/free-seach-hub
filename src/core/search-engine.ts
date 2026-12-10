@@ -1,437 +1,421 @@
-import type {
-  SearchQuery,
-  SearchResponse,
-  NormalizedSearchResult,
-  AppConfig,
-} from '@/types';
+
+import { createHash, randomUUID } from 'node:crypto';
+import type { AppConfig, ProviderConfig, SearchQuery, SearchResponse } from '@/types';
 import { resolveAppConfig } from '@/config';
+import { openStorage, type StorageBackend } from '@/storage';
+import { createLogger, getLogger } from '@/utils/logger';
+import { ProviderFactory } from '@/providers/factory';
+import { providerDefinition } from '@/providers/catalog';
+import { readAccountUsage, supportedAccountUsage, type AccountProvider } from '@/providers/account-usage';
 import { ProviderManager } from './provider-manager';
 import { QuotaManager } from './quota-manager';
-import { ResultNormalizer, DeduplicationEngine } from './result-processor';
-import { createStorage, resetStorage, StorageBackend } from '@/storage';
-import { getLogger, createLogger } from '@/utils/logger';
-import { ProviderFactory } from '@/providers/factory';
-import { createHash } from 'crypto';
+import { DeduplicationEngine, ResultNormalizer } from './result-processor';
+import {
+  attachExecution, errorMessage, SEARCH_HISTORY_KEY, SearchExecutionError, SETTINGS_KEY, writeState,
+  type ManagedSettings, type ProviderAttempt, type ProviderObservation, type SearchExecution,
+} from './operations';
+
+const observationKey = (name: string) => `hub:observation:${name}`;
 
 export class SearchEngine {
   private readonly logger = getLogger().child({ component: 'search-engine' });
   private readonly config: AppConfig;
+  private readonly configuredPriority: Record<string, number>;
   private readonly providerManager: ProviderManager;
-  private quotaManager: QuotaManager | null = null;
-  private storage: StorageBackend | null = null;
-  private readonly resultNormalizer: ResultNormalizer;
-  private readonly deduplicationEngine: DeduplicationEngine;
-  private initialized = false;
+  private readonly resultNormalizer = new ResultNormalizer();
+  private readonly deduplicationEngine = new DeduplicationEngine();
+  private quotaManager!: QuotaManager;
+  private storage!: StorageBackend;
+  private initialization?: Promise<void>;
+  private settings: ManagedSettings = {};
+  private settingsQueue: Promise<unknown> = Promise.resolve();
+  private history: SearchExecution[] = [];
+  private observations = new Map<string, ProviderObservation>();
+  private configured = new Set<string>();
+  private accountUsage = new Map<string, Awaited<ReturnType<typeof readAccountUsage>>>();
 
-  constructor(config?: Partial<AppConfig>) {
-    const fullConfig = resolveAppConfig(config);
-    this.config = fullConfig as AppConfig;
+  constructor(config?: Partial<AppConfig>, private readonly managed = false) {
+    const resolved = resolveAppConfig(config);
+    this.config = structuredClone(resolved);
+    const order = this.config.fallback.providers;
+    const ordered = new Set(order);
+    this.configuredPriority = Object.fromEntries(Object.entries(this.config.providers).map(([name, provider]) => [
+      name, ordered.has(name) ? order.indexOf(name) + 1 : order.length + provider.priority,
+    ]));
     createLogger(this.config.server);
-
     this.providerManager = new ProviderManager(this.config.circuitBreaker, this.config.metrics.enabled);
-    this.resultNormalizer = new ResultNormalizer();
-    this.deduplicationEngine = new DeduplicationEngine();
   }
 
-  // ─── Cache helpers ───────────────────────────────────────────────────────────
-
-  /**
-   * Builds a stable, deterministic cache key from the query string and the
-   * subset of options that affects result content.  Parameters that only affect
-   * presentation (e.g. maxResults) are intentionally excluded so queries with
-   * the same intent share the same cache entry.
-   */
-  private buildCacheKey(query: SearchQuery): string {
-    const { query: q, options } = query;
-    const keyObj = {
-      q: q.trim().toLowerCase(),
-      lang: options?.language ?? null,
-      region: options?.region ?? null,
-      safe: options?.safeSearch ?? true,
-      range: options?.timeRange ?? null,
-      inc: (options?.includeDomains ?? []).slice().sort(),
-      exc: (options?.excludeDomains ?? []).slice().sort(),
-      rec: options?.recencyDays ?? null,
-    };
-    const json = JSON.stringify(keyObj);
-    return 'cache:search:' + createHash('sha256').update(json).digest('hex').slice(0, 32);
+  initialize(): Promise<void> {
+    this.initialization ??= this.load().catch(error => {
+      this.initialization = undefined;
+      throw error;
+    });
+    return this.initialization;
   }
 
-  private isCacheEnabled(): boolean {
-    return this.config.cache.enabled && this.storage !== null;
-  }
-
-  private cacheTtl(): number {
-    return this.config.cache.ttlSeconds ?? 300;
-  }
-
-  private async getFromCache(key: string): Promise<SearchResponse | null> {
-    if (!this.storage) return null;
-    try {
-      return await this.storage.getCache<SearchResponse>(key);
-    } catch {
-      return null;
-    }
-  }
-
-  private async saveToCache(key: string, response: SearchResponse): Promise<void> {
-    if (!this.storage) return;
-    try {
-      // Strip fields that should not be cached verbatim
-      const toStore: SearchResponse = { ...response, fromCache: false };
-      await this.storage.setCache(key, toStore, this.cacheTtl());
-    } catch (err) {
-      // Cache write failures are non-fatal
-      this.logger.warn({ err }, 'Failed to write search result to cache');
-    }
-  }
-
-  async initialize(): Promise<void> {
-    if (this.initialized) return;
-
-    const dbPath = this.config.databaseUrl.replace('sqlite:', '');
-    this.storage = await createStorage({ path: dbPath });
-    await this.storage.initialize();
-
-    if (this.config.metrics.enabled) {
-      try {
-        await this.storage.cleanupMetrics(this.config.metrics.retentionDays);
-      } catch (err) {
-        this.logger.warn({ err }, 'Failed to clean up old metrics');
-      }
-    }
-
+  private async load(): Promise<void> {
+    this.storage = await openStorage({ path: this.config.databaseUrl.replace(/^sqlite:/, '') });
     this.quotaManager = new QuotaManager(this.storage, this.config.quotaResetDay);
     this.providerManager.setDependencies(this.quotaManager, this.storage);
-    
-    // Register providers from configuration
-    await this.registerProviders();
-    
-    await this.providerManager.initializeAll();
-    
-    this.initialized = true;
-    this.logger.info('Search engine initialized');
+    if (this.config.metrics.enabled) await this.storage.cleanupMetrics(this.config.metrics.retentionDays);
+    if (this.managed) this.settings = await this.storage.get<ManagedSettings>(SETTINGS_KEY) ?? {};
+    this.history = this.recentHistory(await this.storage.get<SearchExecution[]>(SEARCH_HISTORY_KEY) ?? []);
+    for (const name of Object.keys(this.config.providers)) {
+      const saved = await this.storage.get<ProviderObservation>(observationKey(name));
+      if (saved) this.observations.set(name, saved);
+      const account = await this.storage.get<Awaited<ReturnType<typeof readAccountUsage>>>(`hub:account:${name}`);
+      if (account) this.accountUsage.set(name, account);
+      await this.register(name);
+    }
   }
 
-  private async registerProviders(): Promise<void> {
-    const providerConfigs = this.config.providers;
-    let registeredCount = 0;
+  private providerConfig(name: string): ProviderConfig {
+    const provider = this.config.providers[name]!;
+    const overrides = this.settings.providers?.[name];
+    const priority = this.managed ? this.configuredPriority[name]! : provider.priority;
+    return {
+      ...provider, priority, ...overrides, name,
+      ...(this.config.server.zeroCostOnly ? { maxRetries: 0 } : {}),
+    };
+  }
 
-    for (const [name, config] of Object.entries(providerConfigs)) {
-      if (!config.enabled) {
-        this.logger.debug({ provider: name }, 'Provider disabled, skipping registration');
-        continue;
-      }
-
-      try {
-        const provider = ProviderFactory.createProvider(name, config);
-        
-        // Validate config (check API keys for providers that require them)
-        if (!provider.validateConfig()) {
-          this.logger.warn({ provider: name }, 'Provider configuration invalid (missing API key?), disabling');
-          continue;
-        }
-
-        this.providerManager.register(provider);
-        registeredCount++;
-        this.logger.info({ provider: name }, 'Provider registered');
-      } catch (error) {
-        this.logger.error({ provider: name, error }, 'Failed to register provider');
-      }
+  private async register(name: string): Promise<void> {
+    this.configured.delete(name);
+    this.providerManager.unregister(name);
+    try {
+      const stored = this.providerConfig(name);
+      const source = providerDefinition(name)[0] === 'discovery' ? this.config.discovery : undefined;
+      const config = {
+        ...stored, userAgent: source?.userAgent, respectRobotsTxt: source?.respectRobotsTxt,
+        ...(this.config.server.zeroCostOnly && name === 'firecrawl'
+          ? { verifyFreeAccount: true, baseUrl: undefined, customHeaders: undefined } : {}),
+        ...(this.config.server.zeroCostOnly && name === 'contextdev' && !stored.freeOnly
+          ? { apiKey: undefined, baseUrl: undefined, customHeaders: undefined } : {}),
+      };
+      const provider = ProviderFactory.createProvider(name, config);
+      if (!provider.validateConfig()) return;
+      await provider.initialize(config);
+      if (config.enabled) await this.quotaManager.initializeProvider(config);
+      this.configured.add(name);
+      this.providerManager.register(provider);
+    } catch (error) {
+      this.logger.warn({ provider: name, error: errorMessage(error) }, 'Provider initialization failed');
     }
+  }
 
-    this.logger.info({ count: registeredCount }, 'Providers registration complete');
+  private safeToCall(config: ProviderConfig): boolean {
+    if (!this.config.server.zeroCostOnly) return true;
+    const [, authentication] = providerDefinition(config.name);
+    if (authentication === 'none') return true;
+    if (config.name === 'firecrawl') return true;
+    if (config.name === 'contextdev' && !config.freeOnly) return true;
+    if (config.name === 'jina' && !config.apiKey) return true;
+    return config.freeOnly === true && Boolean(config.monthlyQuota || config.dailyQuota);
+  }
+
+  private blocked(name: string, query: SearchQuery): string | undefined {
+    if (!Object.hasOwn(this.config.providers, name)) return 'Provedor inexistente';
+    const config = this.providerConfig(name);
+    if (!config.enabled) return 'Desabilitado';
+    if (!this.configured.has(name)) return 'Configuração obrigatória ausente';
+    if (!this.safeToCall(config)) return 'Custo zero ainda não confirmado para a conta';
+    const category = providerDefinition(name)[0];
+    const hasSource = Boolean(query.options?.sourceUrls?.length || query.options?.includeDomains?.length);
+    if (category === 'discovery' && (!hasSource || !query.options?.provider)) return 'Selecione o provedor e informe a fonte';
+    if (this.managed && name === 'apify' && !query.options?.provider) return 'Actor Apify requer seleção individual';
+    if (this.managed && this.observations.get(name)?.error?.startsWith('Authentication failed') && !query.options?.provider) {
+      return 'Erro de autentica??o. Verifique a credencial ou teste manualmente.';
+    }
+    const until = this.observations.get(name)?.cooldownUntil ?? 0;
+    if (until > Date.now()) return `Cooldown at? ${new Date(until).toISOString()}`;
+    return undefined;
+  }
+
+  fallbackOrder(): string[] {
+    if (this.settings.fallbackOrder) {
+      return [...new Set([...this.settings.fallbackOrder, ...Object.keys(this.config.providers)])];
+    }
+    if (!this.managed && this.config.fallback.providers.length) return this.config.fallback.providers;
+    const score = (name: string) => {
+      const observation = this.observations.get(name);
+      return observation ? (1 - observation.successes / observation.executions) * 10000 + observation.averageLatencyMs : 0;
+    };
+    return Object.keys(this.config.providers).sort((a, b) =>
+      this.providerConfig(a).priority - this.providerConfig(b).priority || score(a) - score(b)
+    );
+  }
+
+  private cacheKey({ query, options }: SearchQuery): string {
+    const values = [
+      query.trim().toLowerCase(), options?.maxResults ?? 10, options?.language, options?.region,
+      options?.safeSearch ?? true, options?.timeRange, options?.recencyDays,
+      [...(options?.includeDomains ?? [])].sort(), [...(options?.excludeDomains ?? [])].sort(),
+    ];
+    return 'cache:search:v2:' + createHash('sha256').update(JSON.stringify(values)).digest('hex');
   }
 
   async search(query: SearchQuery): Promise<SearchResponse> {
-    if (!this.initialized) {
-      await this.initialize();
-    }
-
-    const startTime = Date.now();
-    const { query: queryString, options } = query;
-
-    this.logger.info({ query: queryString, options }, 'Search request received');
-
-    // ─── Cache lookup ────────────────────────────────────────────────────────
-    const cacheKey = this.buildCacheKey(query);
-    if (this.isCacheEnabled()) {
-      const cached = await this.getFromCache(cacheKey);
+    await this.initialize();
+    const start = Date.now();
+    const { query: original, options } = query;
+    const selected = options?.provider;
+    const execution: SearchExecution = {
+      id: randomUUID(), timestamp: new Date(start).toISOString(), query: original, requestedProvider: selected ?? 'auto',
+      results: 0, beforeDeduplication: 0, latencyMs: 0, status: 'error', fromCache: false, fallbacks: 0, attempts: [],
+    };
+    const cache = this.config.cache.enabled && !selected && !options?.bypassCache && !options?.sourceUrls?.length;
+    const key = this.cacheKey(query);
+    let response: SearchResponse;
+    try {
+      const cached = cache ? await this.storage.getCache<SearchResponse>(key).catch(() => null) : null;
       if (cached) {
-        const tookMs = Date.now() - startTime;
-        this.logger.info({ query: queryString, tookMs }, 'Cache hit');
-        if (this.config.metrics.enabled) {
-          await this.recordMetricSafe('cache', 'search-hit', true, tookMs);
-        }
-        return {
-          ...cached,
-          tookMs,
-          fromCache: true,
+        response = { ...cached, query: original, fromCache: true };
+        execution.beforeDeduplication = cached.execution?.beforeDeduplication ?? cached.results.length;
+      } else {
+        const order = selected ? [selected] : this.fallbackOrder();
+        const counts = new Map<string, number>();
+        const outcome = await this.providerManager.executeWithFallback(
+          async provider => {
+            const raw = await provider.search(query);
+            counts.set(provider.name, raw.results.length);
+            const valid = raw.results.filter(result => {
+              try {
+                const url = new URL(result.url);
+                return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && result.title.trim();
+              } catch { return false; }
+            });
+            const normalized = this.resultNormalizer.normalize(valid, provider.name, options);
+            return this.deduplicationEngine.deduplicate(normalized).slice(0, options?.maxResults ?? 10);
+          },
+          order,
+          selected ? 1 : this.config.fallback.maxFallbacks,
+          execution.attempts,
+          name => this.blocked(name, query),
+          Boolean(this.config.server.zeroCostOnly),
+          attempt => this.observe(attempt, counts.get(attempt.provider) ?? 0),
+          results => this.managed && !selected && results.length === 0
+        );
+        execution.beforeDeduplication = counts.get(outcome.provider) ?? 0;
+        response = {
+          results: outcome.result, provider: outcome.provider, query: original, tookMs: 0,
+          totalResults: outcome.result.length, page: 1, perPage: options?.maxResults ?? 10, fromCache: false,
         };
       }
-    }
-
-    const fallbackOrder = this.config.fallback.providers.length > 0
-      ? this.config.fallback.providers
-      : this.providerManager.getByPriority().map(p => p.name);
-
-    const maxFallbacks = this.config.fallback.maxFallbacks;
-
-    try {
-      const { result, provider } = await this.providerManager.executeWithFallback(
-        async (provider) => {
-          const response = await provider.search(query);
-          return this.processResults(response, provider.name);
-        },
-        fallbackOrder,
-        maxFallbacks
-      );
-
-      const tookMs = Date.now() - startTime;
-      this.logger.info({ query: queryString, provider, results: result.length, tookMs }, 'Search completed');
-
-      const response: SearchResponse = {
-        results: result,
-        provider,
-        query: queryString,
-        tookMs,
-        page: 1,
-        perPage: options?.maxResults || 10,
-        fromCache: false,
-      };
-
-      // ─── Cache store ──────────────────────────────────────────────────────
-      if (this.isCacheEnabled()) {
-        await this.saveToCache(cacheKey, response);
-      }
-
-      return response;
     } catch (error) {
-      const tookMs = Date.now() - startTime;
-      this.logger.error({ query: queryString, error, tookMs }, 'Search failed');
-      if (this.config.metrics.enabled) {
-        await this.recordMetricSafe('unknown', 'search', false, tookMs, (error as Error).message);
-      }
-      throw error;
-    }
-  }
-
-  private async recordMetricSafe(
-    provider: string,
-    operation: string,
-    success: boolean,
-    latencyMs: number,
-    error?: string
-  ): Promise<void> {
-    try {
-      await this.storage?.recordMetric(provider, operation, success, latencyMs, error);
-    } catch (err) {
-      this.logger.warn({ err }, 'Failed to record metric');
-    }
-  }
-
-  private async processResults(response: SearchResponse, providerName: string): Promise<NormalizedSearchResult[]> {
-    const provider = this.providerManager.get(providerName);
-    if (!provider) {
-      throw new Error(`Provider ${providerName} not found`);
+      const skipped = execution.attempts.find(row => row.status === 'skipped');
+      const reason = execution.attempts.some(row => row.status === 'error')
+        ? errorMessage(error)
+        : selected ? skipped?.reason ?? errorMessage(error) : 'Nenhum provedor elegível para a consulta';
+      execution.error = reason;
+      await this.finish(execution, start);
+      throw new SearchExecutionError(reason, execution);
     }
 
-    const normalized = this.resultNormalizer.normalize(response.results, providerName);
-    const deduplicated = this.deduplicationEngine.deduplicate(normalized);
-
-    return deduplicated;
-  }
-
-  async getProvidersStatus(): Promise<Array<{
-    name: string;
-    priority: number;
-    enabled: boolean;
-    healthy: boolean;
-    quota: {
-      used: number;
-      limit: number;
-      remaining: number;
-    };
-    circuitBreaker: string;
-  }>> {
-    const registered = this.providerManager.getAll();
-    const registeredMap = new Map(registered.map(p => [p.name, p]));
-
-    const quotaStatuses = await this.providerManager.getQuotaStatusAll();
-    const healthStatuses = await this.providerManager.healthCheckAll();
-
-    const quotaMap = new Map(quotaStatuses.map(q => [q.provider, q]));
-    const healthMap = new Map(healthStatuses.map(h => [h.provider, h]));
-
-    // Lista TODOS os provedores configurados para o painel administrativo mostrar
-    // cada provedor, inclusive os ignorados no registro (ex: sem API key).
-    const result: Array<{
-      name: string;
-      priority: number;
-      enabled: boolean;
-      healthy: boolean;
-      quota: { used: number; limit: number; remaining: number };
-      circuitBreaker: string;
-    }> = [];
-
-    for (const [name, config] of Object.entries(this.config.providers)) {
-      const provider = registeredMap.get(name);
-      const quota = quotaMap.get(name);
-      const health = healthMap.get(name);
-      const circuitBreaker = this.providerManager.getCircuitBreakerState(name);
-
-      result.push({
-        name,
-        priority: provider ? provider.getConfig().priority : config.priority,
-        enabled: provider ? provider.getConfig().enabled : config.enabled,
-        healthy: provider ? (health?.healthy ?? false) : false,
-        quota: quota
-          ? { used: quota.used, limit: quota.limit, remaining: quota.remaining }
-          : { used: 0, limit: 0, remaining: 0 },
-        circuitBreaker: circuitBreaker || 'unknown',
-      });
+    execution.provider = response.provider;
+    execution.results = response.results.length;
+    execution.status = response.results.length ? 'success' : 'empty';
+    execution.fromCache = response.fromCache;
+    await this.finish(execution, start);
+    response = attachExecution({ ...response, tookMs: execution.latencyMs }, execution);
+    if (cache && !response.fromCache && response.results.length) {
+      await this.storage.setCache(key, response, this.config.cache.ttlSeconds).catch(() => undefined);
     }
-
-    return result;
+    return response;
   }
 
-  async enableProvider(name: string): Promise<boolean> {
-    const provider = this.providerManager.get(name);
-    if (provider) {
-      return this.providerManager.enableProvider(name);
-    }
-    // Provedor não registrado (ex: sem API key): ainda assim permite alternar
-    // a configuração para que o painel gerencie todos os provedores.
-    const cfg = this.config.providers[name];
-    if (!cfg) return false;
-    cfg.enabled = true;
-    return true;
+  private recentHistory(history: SearchExecution[]): SearchExecution[] {
+    const cutoff = new Date(Date.now() - this.config.metrics.retentionDays * 86400000).toISOString();
+    return history.filter(item => item.timestamp >= cutoff).slice(-5000);
   }
 
-  async disableProvider(name: string): Promise<boolean> {
-    const provider = this.providerManager.get(name);
-    if (provider) {
-      return this.providerManager.disableProvider(name);
-    }
-    const cfg = this.config.providers[name];
-    if (!cfg) return false;
-    cfg.enabled = false;
-    return true;
+  private async finish(execution: SearchExecution, start: number): Promise<void> {
+    execution.latencyMs = Date.now() - start;
+    execution.fallbacks = Math.max(0, execution.attempts.filter(row => row.status !== 'skipped').length - 1);
+    if (!this.managed && !this.config.metrics.enabled) return;
+    this.history = this.recentHistory([...this.history, execution]);
+    await writeState(this.storage, SEARCH_HISTORY_KEY, this.history);
   }
 
-  async clearCache(): Promise<number> {
-    if (!this.storage) return 0;
-    return this.storage.clearCache();
-  }
-
-  async invalidateCacheKey(query: SearchQuery): Promise<void> {
-    if (!this.storage) return;
-    const key = this.buildCacheKey(query);
-    await this.storage.deleteCache(key);
-  }
-
-  async healthCheck(): Promise<{
-    status: 'healthy' | 'degraded' | 'unhealthy';
-    providers: number;
-    healthyProviders: number;
-    timestamp: Date;
-  }> {
-    const healthStatuses = await this.providerManager.healthCheckAll();
-    const healthyCount = healthStatuses.filter(h => h.healthy).length;
-    const totalCount = healthStatuses.length;
-
-    let status: 'healthy' | 'degraded' | 'unhealthy' = 'unhealthy';
-    if (healthyCount === totalCount && totalCount > 0) {
-      status = 'healthy';
-    } else if (healthyCount > 0) {
-      status = 'degraded';
-    }
-
-    return {
-      status,
-      providers: totalCount,
-      healthyProviders: healthyCount,
-      timestamp: new Date(),
-    };
-  }
-
-  async getMetrics(): Promise<{
-    totalSearches: number;
-    successfulSearches: number;
-    failedSearches: number;
-    averageLatencyMs: number;
-    providerBreakdown: Record<string, {
-      searches: number;
-      successes: number;
-      failures: number;
-      avgLatencyMs: number;
-    }>;
-  }> {
-    if (!this.storage) throw new Error('Storage not initialized');
-    
-    const metrics = await this.storage.getMetrics();
-    const totalSearches = metrics.length;
-    const successfulSearches = metrics.filter(m => m.success).length;
-    const failedSearches = totalSearches - successfulSearches;
-    const averageLatencyMs = metrics.length > 0
-      ? metrics.reduce((sum, m) => sum + m.latencyMs, 0) / metrics.length
+  private async observe(attempt: ProviderAttempt, count: number): Promise<void> {
+    const previous = this.observations.get(attempt.provider);
+    const timestamp = new Date().toISOString();
+    const success = attempt.status === 'success' || attempt.status === 'empty';
+    const latency = attempt.latencyMs ?? 0;
+    const retryAfter = Number(/retry after (\d+)ms/i.exec(attempt.reason ?? '')?.[1] ?? 0);
+    const failuresAreTemporary = /429|\b5\d\d\b|timeout|econn|network|timed out/i.test(attempt.reason ?? '');
+    const cooldown = failuresAreTemporary && this.config.server.zeroCostOnly
+      ? Math.max(this.config.fallback.cooldownMs, this.config.fallback.respectRetryAfter ? retryAfter : 0)
       : 0;
+    const executions = (previous?.executions ?? 0) + 1;
+    const record: ProviderObservation = {
+      timestamp, success, results: success ? count : undefined, latencyMs: latency, error: attempt.reason,
+      lastSuccess: success ? timestamp : previous?.lastSuccess,
+      lastError: success ? previous?.lastError : attempt.reason,
+      cooldownUntil: cooldown ? Date.now() + cooldown : undefined,
+      executions, successes: (previous?.successes ?? 0) + Number(success),
+      averageLatencyMs: ((previous?.averageLatencyMs ?? 0) * (executions - 1) + latency) / executions,
+    };
+    this.observations.set(attempt.provider, record);
+    await writeState(this.storage, observationKey(attempt.provider), record);
+  }
 
-    const providerBreakdown: Record<string, {
-      searches: number;
-      successes: number;
-      failures: number;
-      avgLatencyMs: number;
-    }> = {};
+  async getProvidersStatus() {
+    await this.initialize();
+    return Promise.all(Object.keys(this.config.providers).map(async name => {
+      const config = this.providerConfig(name);
+      const [category, authentication, documentation] = providerDefinition(name);
+      const configured = this.configured.has(name);
+      const quota = await this.quotaManager.getQuotaStatus(name, config);
+      const observation = this.observations.get(name);
+      const circuitBreaker = this.providerManager.getCircuitBreakerState(name) ?? 'unknown';
+      const eligible = config.enabled && configured && this.safeToCall(config);
+      let status = 'untested';
+      if (!config.enabled) status = 'disabled';
+      else if (!configured) status = 'unconfigured';
+      else if (!this.safeToCall(config)) status = 'cost_blocked';
+      else if (quota.isExhausted) status = 'quota_exhausted';
+      else if (circuitBreaker === 'open' && !this.providerManager.isCircuitAvailable(name)) status = 'circuit_open';
+      else if (observation?.success) status = 'available';
+      else if (/Authentication failed|\b401\b|\b403\b/i.test(observation?.error ?? '')) status = 'auth_error';
+      else if (/\b402\b|quota exceeded/i.test(observation?.error ?? '')) status = 'quota_exhausted';
+      else if (observation) status = /429|\b5\d\d\b|timeout|econn|network|timed out/i.test(observation.error ?? '') ? 'temporary_error' : 'operational_error';
+      const quotaState = !configured ? 'unconfigured' : status === 'quota_exhausted' ? 'exhausted'
+        : Number.isFinite(quota.limit) ? 'limited' : authentication === 'none' ? 'unlimited' : 'unknown';
+      return {
+        name, category, authentication, documentation, status, configured, eligible, hasCredential: Boolean(config.apiKey),
+        priority: config.priority, enabled: config.enabled, healthy: status === 'available', circuitBreaker,
+        quota: { ...quota, state: quotaState, account: this.accountUsage.get(name) }, observation, freeOnly: Boolean(config.freeOnly),
+        canReadAccount: supportedAccountUsage.some(provider => provider === name) && Boolean(config.apiKey),
+        actorId: name === 'apify' ? config.actorId : undefined,
+        accessMode: name === 'firecrawl' && this.config.server.zeroCostOnly ? 'verified-free' : undefined,
+      };
+    }));
+  }
 
-    for (const m of metrics) {
-      if (!providerBreakdown[m.provider]) {
-        providerBreakdown[m.provider] = { searches: 0, successes: 0, failures: 0, avgLatencyMs: 0 };
+  async updateSettings(update: (settings: ManagedSettings) => ManagedSettings): Promise<void> {
+    await this.initialize();
+    const next = this.settingsQueue.catch(() => undefined).then(async () => {
+      const before = this.settings;
+      const after = update(before);
+      await writeState(this.storage, SETTINGS_KEY, after);
+      this.settings = after;
+      for (const name of Object.keys(this.config.providers)) {
+        const previous = before.providers?.[name];
+        const current = after.providers?.[name];
+        if (previous === current) continue;
+        if (previous?.apiKey !== current?.apiKey || previous?.actorId !== current?.actorId) {
+          this.observations.delete(name);
+          this.accountUsage.delete(name);
+          await this.storage.delete(observationKey(name));
+          await this.storage.delete(`hub:account:${name}`);
+        }
+        await this.register(name);
       }
-      const p = providerBreakdown[m.provider]!;
-      p.searches++;
-      if (m.success) p.successes++;
-      else p.failures++;
-      p.avgLatencyMs = (p.avgLatencyMs * (p.searches - 1) + m.latencyMs) / p.searches;
-    }
+      if (before.providers !== after.providers || before.fallbackOrder !== after.fallbackOrder) await this.clearCache();
+      await this.storage.flush?.();
+    });
+    this.settingsQueue = next;
+    await next;
+  }
 
+  managedSettings(): ManagedSettings { return this.settings; }
+  async refreshAccountUsage(name: AccountProvider) {
+    const config = this.providerConfig(name);
+    if (!config.apiKey) throw Object.assign(new Error('Credencial ausente'), { statusCode: 409 });
+    const account = await readAccountUsage(name, config.apiKey, config.timeoutMs);
+    await writeState(this.storage, `hub:account:${name}`, account);
+    this.accountUsage.set(name, account);
+    return account;
+  }
+  storageBackend(): StorageBackend { return this.storage; }
+  searchHistory(): SearchExecution[] { return this.recentHistory(this.history).slice().reverse(); }
+
+  async enableProvider(name: string): Promise<boolean> { return this.setEnabled(name, true); }
+  async disableProvider(name: string): Promise<boolean> { return this.setEnabled(name, false); }
+
+  private async setEnabled(name: string, enabled: boolean): Promise<boolean> {
+    if (!Object.hasOwn(this.config.providers, name)) return false;
+    if (this.managed) {
+      await this.updateSettings(settings => ({
+        ...settings, providers: { ...settings.providers, [name]: { ...settings.providers?.[name], enabled } },
+      }));
+    } else {
+      this.config.providers[name]!.enabled = enabled;
+      await this.register(name);
+    }
+    return true;
+  }
+
+  async resetFallback(): Promise<void> {
+    await this.updateSettings(settings => ({ ...settings, fallbackOrder: undefined }));
+    for (const name of Object.keys(this.config.providers)) {
+      this.providerManager.resetCircuitBreaker(name);
+      const record = this.observations.get(name);
+      if (!record?.cooldownUntil) continue;
+      const updated = { ...record, cooldownUntil: undefined };
+      this.observations.set(name, updated);
+      await writeState(this.storage, observationKey(name), updated);
+    }
+  }
+
+  async clearCache(): Promise<number> { return this.storage?.clearCache() ?? 0; }
+  async invalidateCacheKey(query: SearchQuery): Promise<void> { await this.storage?.deleteCache(this.cacheKey(query)); }
+
+  async healthCheck(inventory?: Awaited<ReturnType<SearchEngine['getProvidersStatus']>>) {
+    inventory ??= await this.getProvidersStatus();
+    const legacy = !this.managed && !this.config.server.zeroCostOnly ? await this.providerManager.healthCheckAll() : undefined;
+    const healthyProviders = legacy?.filter(item => item.healthy).length ?? inventory.filter(item => item.healthy).length;
+    const providers = inventory.length;
+    const eligibleProviders = inventory.filter(item => item.eligible).length;
+    const status = providers > 0 && healthyProviders === providers ? 'healthy'
+      : healthyProviders || eligibleProviders ? 'degraded' : 'unhealthy';
+    return { status, providers, healthyProviders, eligibleProviders, timestamp: new Date() };
+  }
+
+  async getMetrics() {
+    await this.initialize();
+    const history = this.searchHistory();
+    const providerBreakdown: Record<string, { searches: number; successes: number; failures: number; avgLatencyMs: number }> = {};
+    for (const run of history) {
+      for (const attempt of run.attempts) {
+        if (attempt.status === 'skipped') continue;
+        const row = providerBreakdown[attempt.provider] ??= { searches: 0, successes: 0, failures: 0, avgLatencyMs: 0 };
+        row.avgLatencyMs = (row.avgLatencyMs * row.searches + (attempt.latencyMs ?? 0)) / ++row.searches;
+        if (attempt.status !== 'error') row.successes++; else row.failures++;
+      }
+    }
+    const totalSearches = history.length;
+    const successfulSearches = history.filter(run => run.status === 'success').length;
     return {
-      totalSearches,
-      successfulSearches,
-      failedSearches,
-      averageLatencyMs,
+      totalSearches, successfulSearches, failedSearches: history.filter(run => run.status === 'error').length,
+      emptySearches: history.filter(run => run.status === 'empty').length,
+      cachedSearches: history.filter(run => run.fromCache).length,
+      providerAttempts: Object.values(providerBreakdown).reduce((sum, row) => sum + row.searches, 0),
+      fallbacks: history.reduce((sum, run) => sum + run.fallbacks, 0),
+      averageLatencyMs: totalSearches ? history.reduce((sum, run) => sum + run.latencyMs, 0) / totalSearches : 0,
       providerBreakdown,
     };
   }
 
   async shutdown(): Promise<void> {
+    await this.settingsQueue.catch(() => undefined);
     await this.providerManager.shutdown();
     await this.storage?.close();
-    // Release the module-level storage singleton so a subsequent engine
-    // does not reuse a closed backend.
-    await resetStorage();
-    this.storage = null;
-    this.initialized = false;
-    this.logger.info('Search engine shut down');
+    this.initialization = undefined;
   }
 
-  getConfig(): AppConfig {
-    return this.config;
-  }
+  getConfig(): AppConfig { return this.config; }
 }
 
 let searchEngineInstance: SearchEngine | null = null;
 
 export function getSearchEngine(config?: Partial<AppConfig>): SearchEngine {
-  if (!searchEngineInstance) {
-    searchEngineInstance = new SearchEngine(config);
-  }
+  searchEngineInstance ??= new SearchEngine(config);
   return searchEngineInstance;
 }
 
-export function resetSearchEngine(): void {
-  searchEngineInstance = null;
-}
+export function resetSearchEngine(): void { searchEngineInstance = null; }
 
 export async function createSearchEngine(config?: Partial<AppConfig>): Promise<SearchEngine> {
   const engine = new SearchEngine(config);

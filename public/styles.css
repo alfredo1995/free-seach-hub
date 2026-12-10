@@ -215,6 +215,23 @@ body {
   background: var(--danger);
 }
 
+.status-indicator.degraded { background: var(--warning); }
+.status-indicator.unhealthy { background: var(--danger); }
+.hub-content, .hub-form { padding: 1rem; }
+.hub-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.hub-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; padding: .75rem; }
+.hub-filters label { display: grid; gap: .25rem; }
+.hub-filters input, .hub-filters select {
+  padding: .45rem; border: 1px solid var(--border-color); border-radius: 5px;
+  background: var(--bg-primary); color: var(--text-primary);
+}
+.hub-entry { padding: .75rem; border-bottom: 1px solid var(--border-color); overflow-wrap: anywhere; }
+.hub-entry p, .hub-form small { margin: .3rem 0; }
+.hub-trace { padding-left: 1.5rem; overflow-wrap: anywhere; }
+.hub-trace li { margin: .3rem 0; }
+.results-list, #pageError { overflow-wrap: anywhere; }
+.hub-form input[type="checkbox"] { width: auto; }
+
 .api-key-display {
   display: flex;
   align-items: center;

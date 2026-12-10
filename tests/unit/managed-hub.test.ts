@@ -1,0 +1,155 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createServer } from '@/api/server';
+import { ProviderFactory } from '@/providers/factory';
+import { normalizeSourceUrl } from '@/discovery/engine';
+import { FirecrawlSearchProvider } from '@/adapters/firecrawl-adapter';
+import axios from 'axios';
+import type { AppConfig, ProviderConfig, SearchQuery } from '@/types';
+
+const consumer = { authorization: 'Bearer consumer-test-key' };
+const admin = { authorization: 'Bearer administrator-test-key' };
+const provider = (name: string, priority: number): ProviderConfig =>
+  ({ name, priority, enabled: true, maxRetries: 0, timeoutMs: 1000 });
+const providers = {
+  duckduckgo: provider('duckduckgo', 1), firecrawl: provider('firecrawl', 2),
+  brave: { ...provider('brave', 0), apiKey: 'local-fake', monthlyQuota: 100 },
+  rss: provider('rss', 3),
+};
+
+describe('HTTP e operação persistente do Hub', () => {
+  let directory: string;
+  let server: Awaited<ReturnType<typeof createServer>>;
+  let config: Partial<AppConfig>;
+  const search = (query: string, options = {}) => server.inject({
+    method: 'POST', url: '/api/search', headers: consumer, payload: { query, options },
+  });
+
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'fsh-managed-'));
+    config = {
+      databaseUrl: `sqlite:${join(directory, 'data.db')}`,
+      server: { host: '127.0.0.1', port: 3000, nodeEnv: 'test', logLevel: 'silent', apiKey: 'consumer-test-key', adminApiKey: 'administrator-test-key' },
+      providers,
+      fallback: { providers: [], maxFallbacks: 4, cooldownMs: 1500, respectRetryAfter: true },
+    };
+  });
+
+  afterEach(async () => {
+    await server?.close();
+    vi.restoreAllMocks();
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  it('mantém inventário, autorização, fallback, cache e histórico coerentes após reiniciar', async () => {
+    const factory = ProviderFactory.createProvider.bind(ProviderFactory);
+    const mocked = new Map<string, ReturnType<typeof vi.fn>>();
+    vi.spyOn(ProviderFactory, 'createProvider').mockImplementation((name, config) => {
+      const adapter = factory(name, config);
+      const search = vi.fn(async ({ query }: SearchQuery) => {
+        if (name === 'duckduckgo' && query === 'fallback') throw new Error('Rate limited (429), retry after 30000ms');
+        const result = { id: '1', title: 'Official result', url: 'https://example.com/docs', snippet: 'Docs', source: 'web', provider: name };
+        return { results: [result, { ...result, id: '2', url: result.url + '?utm_source=feed' }],
+          provider: name, query, tookMs: 1, page: 1, perPage: 2, fromCache: false };
+      });
+      adapter.search = search;
+      mocked.set(name, search);
+      return adapter;
+    });
+    server = await createServer(config);
+    expect((await server.inject({ method: 'POST', url: '/api/providers/brave/enable' })).statusCode).toBe(401);
+    expect((await server.inject({ method: 'POST', url: '/api/providers/brave/enable', headers: consumer })).statusCode).toBe(403);
+    expect((await server.inject({ method: 'GET', url: '/api/admin/settings', headers: consumer })).statusCode).toBe(403);
+    expect((await server.inject({ method: 'POST', url: '/api/admin/session', headers: { 'x-hub-local': '1', origin: 'https://example.com' } })).statusCode).toBe(403);
+    expect((await search('invalid', { maxResults: 51 })).statusCode).toBe(400);
+    const response = await search('fallback');
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json()).toMatchObject({ provider: 'firecrawl', execution: { beforeDeduplication: 2, results: 1, fallbacks: 1 } });
+    expect(response.json().execution.attempts.map((row: { status: string }) => row.status)).toEqual(['skipped', 'error', 'success']);
+    expect(mocked.get('brave')).not.toHaveBeenCalled();
+    expect(mocked.get('rss')).not.toHaveBeenCalled();
+
+    const again = await search('fallback');
+    expect(again.json()).toMatchObject({ fromCache: true, execution: { attempts: [], fallbacks: 0 } });
+    expect(again.json().execution.id).not.toEqual(response.json().execution.id);
+
+    const targeted = await search('fallback', { provider: 'firecrawl', timeRange: 'week' });
+    expect(targeted.json()).toMatchObject({ fromCache: false, provider: 'firecrawl' });
+    expect(targeted.json().execution.attempts).toHaveLength(1);
+    expect(mocked.get('firecrawl')).toHaveBeenLastCalledWith(expect.objectContaining({
+      options: expect.objectContaining({ timeRange: 'week', recencyDays: 7 }),
+    }));
+    const absent = await search('fallback', { provider: 'brave' });
+    expect(absent.statusCode).toBe(503);
+    expect(absent.json().execution.attempts).toHaveLength(1);
+
+    const dashboard = (await server.inject({ url: '/api/admin/dashboard', headers: admin })).json();
+    expect(dashboard.providers).toHaveLength(4);
+    expect(dashboard.metrics).toMatchObject({ totalSearches: 4, successfulSearches: 3, failedSearches: 1,
+      providerAttempts: 3, cachedSearches: 1, fallbacks: 1 });
+    expect(dashboard.providers.find((row: { name: string }) => row.name === 'duckduckgo').quota.daily.used).toBe(1);
+    expect((await server.inject({ method: 'PATCH', url: '/api/providers/duckduckgo', headers: admin,
+      payload: { priority: 9, enabled: false } })).statusCode).toBe(200);
+    expect((await server.inject({ method: 'PUT', url: '/api/admin/origins', headers: admin,
+      payload: { origins: ['https://example.com'] } })).statusCode).toBe(200);
+    expect((await server.inject({ url: '/api/health', headers: { origin: 'https://example.com' } })).headers['access-control-allow-origin']).toBe('https://example.com');
+    await server.close();
+    server = await createServer(config);
+    const history = await server.inject({ url: '/api/history?provider=firecrawl&limit=1', headers: admin });
+    expect(history.json()).toMatchObject({ total: 3, page: 1, limit: 1 });
+    expect(history.json().items).toHaveLength(1);
+    const inventory = (await server.inject({ url: '/api/providers', headers: consumer })).json().providers;
+    expect(inventory).toContainEqual(expect.objectContaining({ name: 'duckduckgo', priority: 9, status: 'disabled' }));
+    expect((await server.inject({ url: '/api/admin/settings', headers: admin })).json().allowedOrigins).toEqual(['https://example.com']);
+  });
+
+  it('bloqueia reservas simultâneas depois que uma tentativa falha e consome a cota', async () => {
+    const factory = ProviderFactory.createProvider.bind(ProviderFactory);
+    const attempted = vi.fn().mockRejectedValue(new Error('HTTP 503'));
+    vi.spyOn(ProviderFactory, 'createProvider').mockImplementation((name, config) => {
+      const adapter = factory(name, config);
+      adapter.search = attempted;
+      return adapter;
+    });
+    config.providers = { duckduckgo: { ...providers.duckduckgo, dailyQuota: 1, monthlyQuota: 4 } };
+    server = await createServer(config);
+    const first = search('one', { provider: 'duckduckgo' });
+    const second = search('two', { provider: 'duckduckgo' });
+    expect((await Promise.all([first, second])).map(row => row.statusCode)).toEqual([503, 503]);
+    expect(attempted).toHaveBeenCalledTimes(1);
+    const row = (await server.inject({ url: '/api/providers/quotas', headers: consumer })).json().quotas[0];
+    expect(row).toMatchObject({ state: 'exhausted', daily: { used: 1, remaining: 0 }, monthly: { used: 1, remaining: 3 } });
+  });
+
+  it('normaliza fontes de forma determinística e rejeita esquemas privados', () => {
+    expect(normalizeSourceUrl('/article?z=2&utm_source=test&a=1#tag', 'https://example.com/'))
+      .toBe('https://example.com/article?a=1&z=2');
+    expect(() => normalizeSourceUrl('http://localhost:3000/internal')).toThrow();
+    expect(() => normalizeSourceUrl('http://127.0.0.1/internal')).toThrow();
+    expect(() => normalizeSourceUrl('file:///tmp/local')).toThrow();
+  });
+
+  it('só envia a credencial Firecrawl quando a franquia gratuita cobre toda a busca', async () => {
+    const adapter = new FirecrawlSearchProvider();
+    const credential = 'test-credential';
+    adapter.updateConfig({ ...providers.firecrawl, verifyFreeAccount: true, apiKey: credential });
+    const account = { billingPeriodStart: new Date(Date.now() - 3600000).toISOString(),
+      billingPeriodEnd: new Date(Date.now() + 3600000).toISOString() };
+    const usage = vi.spyOn(axios, 'get').mockResolvedValueOnce({ data: { data: { ...account, planCredits: 5000, remainingCredits: 200 } } })
+      .mockResolvedValueOnce({ data: { data: { ...account, planCredits: 1000, remainingCredits: 2 } } })
+      .mockResolvedValueOnce({ data: { data: { ...account, planCredits: 1000, remainingCredits: 4 } } });
+    const outgoing = vi.spyOn(adapter['client'], 'request').mockResolvedValue({
+      data: { success: true, data: { web: [{ title: 'Result', url: 'https://example.com/' }] } },
+    });
+    const search = { query: 'documentation', options: { maxResults: 11 } };
+    await adapter.search(search);
+    await adapter.search(search);
+    await adapter.search(search);
+    expect(usage).toHaveBeenCalledTimes(3);
+    expect(outgoing.mock.calls.map(([request]) => request?.headers?.Authorization)).toEqual([
+      undefined, undefined, `Bearer ${credential}`,
+    ]);
+  });
+});

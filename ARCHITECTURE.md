@@ -43,8 +43,8 @@ Orquestrador principal que coordena todos os outros componentes.
 Gerencia o ciclo de vida dos provedores:
 - Registro/desregistro de provedores
 - Inicialização
-- Health checks periódicos
-- Seleção por prioridade
+- Estados baseados nas configurações, cotas, circuit breaker e execuções observadas
+- Elegibilidade por capacidade e custo, seguida por prioridade e desempenho observado
 
 ### 3. Provider Adapters (Padrão Adapter)
 Cada provedor implementa a interface `ProviderAdapter`:
@@ -63,7 +63,7 @@ interface ProviderAdapter {
 ### 4. QuotaManager
 Controla uso de cotas por provedor:
 - Contadores mensais e diários
-- Persistência em SQLite
+- Persistência no backend ativo, SQLite ou JSON
 - Reset automático baseado em data configurada
 - Verificação de disponibilidade antes de executar
 
@@ -79,11 +79,7 @@ Protege contra falhas em cascata:
 - **DeduplicationEngine**: Remove duplicatas por URL, mantém maior score
 
 ### 7. DiscoveryEngine
-Fontes alternativas quando APIs falham:
-- RSS Parser (rss-parser)
-- Atom Parser (cheerio + XML)
-- Sitemap XML (xml2js + parsing recursivo)
-- Respeita robots.txt
+Projetos configuráveis combinam pesquisa web, RSS, Atom, Sitemap e links públicos em HTML. O motor usa as saídas normalizadas do SearchEngine, pontua relevância, deduplica URLs por projeto e persiste agendamentos, fontes e execuções. O monitor faz leituras limitadas de páginas públicas e registra a última verificação.
 
 ### 8. Storage Layer
 Persistência local com fallback automático:
@@ -107,9 +103,9 @@ Dados persistidos:
    Para cada provedor na ordem de fallback:
    a. Verifica se habilitado
    b. Verifica CircuitBreaker.isAvailable()
-   c. Verifica QuotaManager.isQuotaAvailable()
-   d. Executa provider.search()
-   e. Em sucesso: incrementa quota, reseta circuit breaker
+   c. Valida categoria, credencial, custo, cooldown e saldo
+   d. Reserva cota e executa provider.search()
+   e. Em sucesso: atualiza saúde e circuit breaker
    f. Em falha: registra falha, tenta próximo
 4. Processa resultados (normalize + deduplicate)
 5. Retorna SearchResponse
@@ -117,7 +113,7 @@ Dados persistidos:
 
 ## Configuração
 
-Toda configuração via variáveis de ambiente (`.env`):
+A configuração inicial vem do ambiente (`.env`). Alterações autenticadas no painel persistem no StorageBackend e prevalecem sobre os padrões:
 - `FALLBACK_ORDER`: Ordem de prioridade dos provedores
 - `*_ENABLED`: Habilita/desabilita provedor individual
 - `*_API_KEY`: Credenciais dos provedores

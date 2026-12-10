@@ -77,7 +77,6 @@ export async function validateUrl(
     allowLocalhost = false,
     allowedDomains = [],
     blockedDomains = [],
-    maxRedirects = 5,
   } = options;
 
   try {
@@ -130,12 +129,10 @@ export async function validateUrlWithRedirects(
   url: string,
   options: SSRFValidationOptions = {}
 ): Promise<SSRFValidationResult> {
-  const maxRedirects = options.maxRedirects ?? 5; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const maxRedirects = options.maxRedirects ?? 5;
   let currentUrl = url;
   let redirectCount = 0;
 
-  // Note: maxRedirects IS referenced in the while condition below.
-  // The ESLint parser incorrectly marks it as unused due to the async loop body.
   while (redirectCount <= maxRedirects) {
     const result = await validateUrl(currentUrl, options);
     if (!result.allowed) {

@@ -1,7 +1,7 @@
 /**
  * Tests for JSON storage concurrency, durability and recovery.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { JsonStorageManager } from '@/storage/json-storage';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -25,11 +25,35 @@ describe('JsonStorageManager — concurrency and durability', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     await storage.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
   describe('concurrent writes', () => {
+    it('repete a troca de arquivo após EPERM e salva mutações feitas durante a espera', async () => {
+      let notify!: () => void;
+      const blocked = new Promise<void>(resolve => { notify = resolve; });
+      let unblock!: () => void;
+      const allowed = new Promise<void>(resolve => { unblock = resolve; });
+      const realRename = fs.promises.rename.bind(fs.promises);
+      const rename = vi.spyOn(fs.promises, 'rename').mockImplementation(realRename).mockImplementationOnce(async () => {
+        notify();
+        await allowed;
+        throw Object.assign(new Error('sharing violation'), { code: 'EPERM' });
+      });
+      await storage.set('before', 1, 60);
+      const beforeFlush = storage.flush();
+      await blocked;
+      await storage.set('during', 2, 60);
+      unblock();
+      await beforeFlush;
+      await storage.flush();
+      expect(rename).toHaveBeenCalledTimes(3);
+      const stored = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+      expect(JSON.parse(stored.quota_usage.before.value)).toBe(1);
+      expect(JSON.parse(stored.quota_usage.during.value)).toBe(2);
+    });
     it('all concurrent increments are accounted for', async () => {
       await storage.set('counter', 0, 86400);
 

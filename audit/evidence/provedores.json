@@ -1,0 +1,320 @@
+{
+  "providers": [
+    {
+      "name": "brave",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": []
+    },
+    {
+      "name": "tavily",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": [],
+      "account": {
+        "http": 200,
+        "checkedAt": "2026-12-10T19:37:51.911Z",
+        "resetAt": null,
+        "freePlan": false,
+        "used": 1,
+        "limit": 1000,
+        "remaining": 999
+      }
+    },
+    {
+      "name": "exa",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": []
+    },
+    {
+      "name": "jina",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": []
+    },
+    {
+      "name": "scraperapi",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "scraping",
+      "searches": [],
+      "account": {
+        "http": 200,
+        "ms": 576,
+        "requestCount": 50,
+        "requestLimit": 5000
+      }
+    },
+    {
+      "name": "scrapingbee",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "scraping",
+      "searches": [],
+      "account": {
+        "http": 200,
+        "ms": 758,
+        "used_api_credit": 26,
+        "max_api_credit": 1000
+      }
+    },
+    {
+      "name": "zenrows",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "scraping",
+      "searches": []
+    },
+    {
+      "name": "apify",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "scraping",
+      "searches": [],
+      "account": {
+        "http": 404,
+        "ms": 520
+      }
+    },
+    {
+      "name": "zyte",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "scraping",
+      "searches": []
+    },
+    {
+      "name": "firecrawl",
+      "status": "available",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": [
+        {
+          "query": "documentação Node.js",
+          "http": 200,
+          "count": 5,
+          "ms": 1179
+        },
+        {
+          "query": "Node.js documentation",
+          "http": 200,
+          "count": 5,
+          "ms": 1038
+        }
+      ],
+      "account": {
+        "http": 200,
+        "checkedAt": "2026-12-10T19:37:51.305Z",
+        "remaining": 976,
+        "limit": 1000,
+        "used": 24,
+        "resetAt": "2027-01-10T10:12:11.858Z",
+        "freePlan": true
+      }
+    },
+    {
+      "name": "contextdev",
+      "status": "temporary_error",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": [
+        {
+          "query": "Node.js documentation",
+          "http": 503,
+          "count": 0,
+          "ms": 386,
+          "error": "Rate limited (429), retry after 15732000ms"
+        }
+      ]
+    },
+    {
+      "name": "linkup",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": []
+    },
+    {
+      "name": "searchapi",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": [],
+      "account": {
+        "http": 200,
+        "ms": 268,
+        "current_month_usage": 0,
+        "monthly_allowance": 0,
+        "remaining_credits": 99
+      }
+    },
+    {
+      "name": "serper",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": []
+    },
+    {
+      "name": "youcom",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": []
+    },
+    {
+      "name": "parallel",
+      "status": "cost_blocked",
+      "enabled": true,
+      "hasCredential": true,
+      "category": "search",
+      "searches": []
+    },
+    {
+      "name": "crawl4ai",
+      "status": "unconfigured",
+      "enabled": true,
+      "hasCredential": false,
+      "category": "crawling",
+      "searches": []
+    },
+    {
+      "name": "duckduckgo",
+      "status": "available",
+      "enabled": true,
+      "hasCredential": false,
+      "category": "search",
+      "searches": [
+        {
+          "query": "Node.js documentation",
+          "http": 200,
+          "count": 5,
+          "ms": 991
+        },
+        {
+          "query": "documentação Node.js",
+          "http": 200,
+          "count": 5,
+          "ms": 682
+        }
+      ]
+    },
+    {
+      "name": "rss",
+      "status": "available",
+      "enabled": true,
+      "hasCredential": false,
+      "category": "discovery",
+      "searches": [
+        {
+          "query": "",
+          "http": 200,
+          "count": 5,
+          "ms": 703
+        }
+      ]
+    },
+    {
+      "name": "atom",
+      "status": "available",
+      "enabled": true,
+      "hasCredential": false,
+      "category": "discovery",
+      "searches": [
+        {
+          "query": "",
+          "http": 200,
+          "count": 5,
+          "ms": 1592
+        }
+      ]
+    },
+    {
+      "name": "sitemap",
+      "status": "available",
+      "enabled": true,
+      "hasCredential": false,
+      "category": "discovery",
+      "searches": [
+        {
+          "query": "",
+          "http": 200,
+          "count": 5,
+          "ms": 1321
+        }
+      ]
+    }
+  ],
+  "publicJina": {
+    "http": 401,
+    "ms": 466
+  },
+  "metrics": {
+    "totalSearches": 28,
+    "successfulSearches": 27,
+    "failedSearches": 1,
+    "emptySearches": 0,
+    "cachedSearches": 1,
+    "providerAttempts": 27,
+    "fallbacks": 0,
+    "averageLatencyMs": 1207.9642857142858,
+    "providerBreakdown": {
+      "firecrawl": {
+        "searches": 9,
+        "successes": 9,
+        "failures": 0,
+        "avgLatencyMs": 2279.777777777778
+      },
+      "rss": {
+        "searches": 7,
+        "successes": 7,
+        "failures": 0,
+        "avgLatencyMs": 412.7142857142857
+      },
+      "sitemap": {
+        "searches": 3,
+        "successes": 3,
+        "failures": 0,
+        "avgLatencyMs": 786
+      },
+      "atom": {
+        "searches": 3,
+        "successes": 3,
+        "failures": 0,
+        "avgLatencyMs": 1426
+      },
+      "contextdev": {
+        "searches": 1,
+        "successes": 0,
+        "failures": 1,
+        "avgLatencyMs": 191
+      },
+      "duckduckgo": {
+        "searches": 4,
+        "successes": 4,
+        "failures": 0,
+        "avgLatencyMs": 740
+      }
+    }
+  }
+}

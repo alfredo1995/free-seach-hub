@@ -1,8 +1,7 @@
 import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { BaseProviderAdapter } from './base-adapter';
-import axios from 'axios';
 import { parseStringPromise } from 'xml2js';
-import { validateUrl, getDefaultSSRFOptions } from '@/utils/ssrf-protection';
+import { fetchPublicText } from '@/utils/public-fetch';
 
 interface SitemapUrl {
   loc: string;
@@ -26,23 +25,18 @@ export class SitemapSearchProvider extends BaseProviderAdapter {
 
     const sitemapUrls = this.getSitemapUrlsFromOptions(options);
     const allResults: SearchResult[] = [];
-    const ssrfOptions = getDefaultSSRFOptions();
-
-    for (const sitemapUrl of sitemapUrls) {
-      const validation = await validateUrl(sitemapUrl, ssrfOptions);
-      if (!validation.allowed) {
-        this.logger.warn({ sitemapUrl, reason: validation.reason }, 'SSRF validation failed for sitemap');
-        continue;
-      }
-
+    let completed = 0;
+    let lastError: unknown;
+    for (const sitemapUrl of sitemapUrls.slice(0, 10)) {
       try {
-        const urls = await this.parseSitemap(validation.finalUrl!);
-        const results = this.normalizeSitemapResults(urls, validation.finalUrl!);
-        allResults.push(...results);
+        const urls = await this.parseSitemap(sitemapUrl, new Set(), 0);
+        allResults.push(...this.normalizeSitemapResults(urls, sitemapUrl));
+        completed++;
       } catch (error) {
-        this.logger.warn({ sitemapUrl, error: (error as Error).message }, 'Failed to parse sitemap');
+        lastError = error;
       }
     }
+    if (sitemapUrls.length && !completed) throw lastError;
 
     const filtered = this.filterResults(allResults, q);
     const limited = filtered.slice(0, options?.maxResults || 10);
@@ -61,53 +55,34 @@ export class SitemapSearchProvider extends BaseProviderAdapter {
   }
 
   private getSitemapUrlsFromOptions(options?: SearchQuery['options']): string[] {
+    if (options?.sourceUrls?.length) return options.sourceUrls;
     if (options?.includeDomains) {
       return options.includeDomains.map(d => `https://${d}/sitemap.xml`);
     }
     return [];
   }
 
-  private async parseSitemap(sitemapUrl: string): Promise<SitemapUrl[]> {
-    const response = await axios.get(sitemapUrl, {
-      timeout: 15000,
-      headers: { 'User-Agent': 'FreeSearchHub/1.0' },
-    });
-
-    const xml = response.data;
-    const parsed = await parseStringPromise(xml, { explicitArray: false });
-
-    const urls: SitemapUrl[] = [];
-    const ssrfOptions = getDefaultSSRFOptions();
-
-    if (parsed.urlset?.url) {
-      const urlEntries = Array.isArray(parsed.urlset.url) ? parsed.urlset.url : [parsed.urlset.url];
-      for (const entry of urlEntries) {
-        urls.push({
-          loc: entry.loc,
-          lastmod: entry.lastmod,
-          changefreq: entry.changefreq,
-          priority: entry.priority,
-        });
-      }
-    } else if (parsed.sitemapindex?.sitemap) {
-      const sitemaps = Array.isArray(parsed.sitemapindex.sitemap) ? parsed.sitemapindex.sitemap : [parsed.sitemapindex.sitemap];
-      for (const sitemap of sitemaps) {
-        if (sitemap.loc) {
-          const validation = await validateUrl(sitemap.loc, ssrfOptions);
-          if (!validation.allowed) {
-            this.logger.warn({ sitemap: sitemap.loc, reason: validation.reason }, 'SSRF validation failed for nested sitemap');
-            continue;
-          }
-          try {
-            const nestedUrls = await this.parseSitemap(validation.finalUrl!);
-            urls.push(...nestedUrls);
-          } catch (error) {
-            this.logger.warn({ sitemap: sitemap.loc, error: (error as Error).message }, 'Failed to parse nested sitemap');
-          }
-        }
-      }
+  private async parseSitemap(sitemapUrl: string, visited: Set<string>, depth: number): Promise<SitemapUrl[]> {
+    if (depth > 3 || visited.size >= 12 || visited.has(sitemapUrl)) return [];
+    visited.add(sitemapUrl);
+    const response = await fetchPublicText(sitemapUrl, this.config);
+    const parsed = await parseStringPromise(response.text, { explicitArray: false });
+    if (Object.hasOwn(parsed ?? {}, 'urlset')) {
+      const entries = parsed.urlset?.url ?? [];
+      return (Array.isArray(entries) ? entries : [entries]).filter((entry: SitemapUrl) => typeof entry.loc === 'string');
     }
-
+    if (!Object.hasOwn(parsed ?? {}, 'sitemapindex')) throw new Error('Documento Sitemap inválido');
+    const entries = parsed.sitemapindex?.sitemap ?? [];
+    const urls: SitemapUrl[] = [];
+    let firstError: unknown;
+    for (const entry of Array.isArray(entries) ? entries : [entries]) {
+      if (typeof entry.loc !== 'string' || visited.size >= 12) continue;
+      try {
+        urls.push(...await this.parseSitemap(new URL(entry.loc, response.url).href, visited, depth + 1));
+      } catch (error) { firstError ??= error; }
+      if (urls.length >= 5000) break;
+    }
+    if (!urls.length && firstError) throw firstError;
     return urls;
   }
 

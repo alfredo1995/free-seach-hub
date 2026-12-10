@@ -156,14 +156,15 @@ describe('Auditoria — Provedores individuais', () => {
     expect(s!.quota.limit).toBe(Infinity);
   });
 
-  it('jina: funciona sem API key, quota 10.000', async () => {
+  it('jina: cota de conta é desconhecida até ser mensurada', async () => {
     const p = makeMockProvider('jina', { quotaLimit: 10000, quotaUsed: 0 });
     await buildEngine({ jina: p });
 
     const statuses = await engine.getProvidersStatus();
     const s = statuses.find(x => x.name === 'jina');
     expect(s).toBeDefined();
-    expect(s!.quota.limit).toBe(10000);
+    expect(s!.quota.state).toBe('unknown');
+    expect(s!.quota.monthly?.limit).toBeNull();
     // quota é lida do QuotaManager (storage). Após uma busca o used pode ser >= 1.
     expect(s!.quota.remaining).toBeLessThanOrEqual(s!.quota.limit);
     expect(s!.quota.remaining).toBeGreaterThanOrEqual(0);

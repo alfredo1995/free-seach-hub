@@ -12,7 +12,7 @@ describe('ConfigurationManager', () => {
   it('should load default configuration', () => {
     const config = configManager.load();
 
-    expect(config.server.host).toBe('0.0.0.0');
+    expect(config.server.host).toBe(process.env.HOST || '127.0.0.1');
     expect(config.server.port).toBe(3000);
     // In test environment, NODE_ENV is set to 'test'
     expect(['development', 'test']).toContain(config.server.nodeEnv);

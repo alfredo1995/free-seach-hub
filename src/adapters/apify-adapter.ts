@@ -45,7 +45,7 @@ export class ApifySearchProvider extends SearchApiAdapter {
 
     const data = await this.makeRequest<unknown>(
       'post',
-      `/v2/actors/${encodeURIComponent(actorId)}/run-sync-get-dataset-items`,
+      `/v2/actors/${encodeURIComponent(actorId.replace('/', '~'))}/run-sync-get-dataset-items`,
       input,
       { limit: maxResults, format: 'json', clean: true },
       { 'Authorization': `Bearer ${config.apiKey || ''}` }
@@ -121,7 +121,7 @@ export class ApifySearchProvider extends SearchApiAdapter {
 
     const startTime = Date.now();
     try {
-      await this.makeRequest<ApifyActorResponse>('get', `/v2/acts/${encodeURIComponent(config.actorId)}`, undefined, undefined, {
+      await this.makeRequest<ApifyActorResponse>('get', `/v2/actors/${encodeURIComponent(config.actorId.replace('/', '~'))}`, undefined, undefined, {
         'Authorization': `Bearer ${config.apiKey || ''}`,
       });
       return {

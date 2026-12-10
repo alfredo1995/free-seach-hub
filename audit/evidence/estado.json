@@ -1,0 +1,85 @@
+{
+  "health": {
+    "status": "degraded",
+    "providers": 21,
+    "healthyProviders": 5,
+    "eligibleProviders": 6,
+    "timestamp": "2026-12-10T19:49:15.238Z"
+  },
+  "metrics": {
+    "totalSearches": 49,
+    "successfulSearches": 48,
+    "failedSearches": 1,
+    "emptySearches": 0,
+    "cachedSearches": 3,
+    "providerAttempts": 47,
+    "fallbacks": 1,
+    "averageLatencyMs": 1126,
+    "providerBreakdown": {
+      "sitemap": {
+        "searches": 5,
+        "successes": 5,
+        "failures": 0,
+        "avgLatencyMs": 1116
+      },
+      "atom": {
+        "searches": 5,
+        "successes": 5,
+        "failures": 0,
+        "avgLatencyMs": 1465.2
+      },
+      "rss": {
+        "searches": 13,
+        "successes": 13,
+        "failures": 0,
+        "avgLatencyMs": 612.4615384615385
+      },
+      "firecrawl": {
+        "searches": 16,
+        "successes": 16,
+        "failures": 0,
+        "avgLatencyMs": 1696.875
+      },
+      "duckduckgo": {
+        "searches": 6,
+        "successes": 6,
+        "failures": 0,
+        "avgLatencyMs": 829.6666666666666
+      },
+      "contextdev": {
+        "searches": 2,
+        "successes": 0,
+        "failures": 2,
+        "avgLatencyMs": 181
+      }
+    }
+  },
+  "history": 49,
+  "projects": 2,
+  "sources": 30,
+  "checks": 20,
+  "runs": 7,
+  "scheduled": [
+    {
+      "id": "b34d6dd2-9948-44c8-9508-4381b92af7f4",
+      "status": "success",
+      "found": 20,
+      "added": 0,
+      "started": "2026-12-10T19:40:45.352Z"
+    }
+  ],
+  "interrupted": 1,
+  "browser": {
+    "requests": 52,
+    "browserErrors": 0,
+    "provider": "firecrawl",
+    "discoveryStatus": "success",
+    "discovered": 105,
+    "persisted": 20,
+    "added": 0,
+    "errors": [],
+    "output": "audit\\evidence"
+  },
+  "keysPersisted": true,
+  "fallbackPersisted": true
+}

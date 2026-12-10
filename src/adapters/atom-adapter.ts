@@ -1,8 +1,7 @@
 import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { BaseProviderAdapter } from './base-adapter';
-import axios from 'axios';
 import * as cheerio from 'cheerio';
-import { validateUrl, getDefaultSSRFOptions } from '@/utils/ssrf-protection';
+import { fetchPublicText } from '@/utils/public-fetch';
 
 export class AtomSearchProvider extends BaseProviderAdapter {
   readonly displayName = 'Atom Feeds';
@@ -19,26 +18,19 @@ export class AtomSearchProvider extends BaseProviderAdapter {
 
     const feedUrls = this.getFeedUrlsFromOptions(options);
     const allResults: SearchResult[] = [];
-    const ssrfOptions = getDefaultSSRFOptions();
-
-    for (const feedUrl of feedUrls) {
-      const validation = await validateUrl(feedUrl, ssrfOptions);
-      if (!validation.allowed) {
-        this.logger.warn({ feedUrl, reason: validation.reason }, 'SSRF validation failed for Atom feed');
-        continue;
-      }
-
+    let completed = 0;
+    let lastError: unknown;
+    for (const feedUrl of feedUrls.slice(0, 10)) {
       try {
-        const response = await axios.get(validation.finalUrl!, {
-          timeout: 15000,
-          headers: { 'User-Agent': 'FreeSearchHub/1.0' },
-        });
-        const results = this.parseAtomFeed(response.data, validation.finalUrl!);
-        allResults.push(...results);
+        const response = await fetchPublicText(feedUrl, this.config);
+        if (!/<(?:\w+:)?feed(?:\s|>)/i.test(response.text)) throw new Error('Documento Atom inválido');
+        allResults.push(...this.parseAtomFeed(response.text, response.url));
+        completed++;
       } catch (error) {
-        this.logger.warn({ feedUrl, error: (error as Error).message }, 'Failed to parse Atom feed');
+        lastError = error;
       }
     }
+    if (feedUrls.length && !completed) throw lastError;
 
     const filtered = this.filterResults(allResults, q);
     const limited = filtered.slice(0, options?.maxResults || 10);
@@ -57,6 +49,7 @@ export class AtomSearchProvider extends BaseProviderAdapter {
   }
 
   private getFeedUrlsFromOptions(options?: SearchQuery['options']): string[] {
+    if (options?.sourceUrls?.length) return options.sourceUrls;
     if (options?.includeDomains) {
       return options.includeDomains.map(d => `https://${d}/atom.xml`);
     }
@@ -81,7 +74,7 @@ export class AtomSearchProvider extends BaseProviderAdapter {
           results.push({
             id: this.generateId(),
             title,
-            url: link,
+            url: new URL(link, feedUrl).href,
             snippet: summary,
             source: 'atom',
             provider: this.providerName,

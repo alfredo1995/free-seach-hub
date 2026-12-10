@@ -4,6 +4,16 @@
 
 <img width="1430" height="766" alt="Free Search Hub dashboard" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
 
+## Executar localmente
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+npm.cmd start
+```
+
+Abra [http://localhost:3000](http://localhost:3000). O painel gerencia provedores, cotas, buscas, histórico e projetos de descoberta. Consulte o [guia de operação](./OPERACAO.md) e o [relatório da última validação](./PROJECT_STATUS.md).
+
 ## O que é
 
 **Free Search Hub** é uma biblioteca TypeScript e serviço HTTP que permite a aplicações externas pesquisar na web por meio de múltiplos provedores simultaneamente. É desacoplado de qualquer consumidor específico e pode ser usado como:
@@ -14,44 +24,15 @@
 | **Serviço HTTP** | API REST via Fastify (`npm run dev` / `npm start`) |
 | **CLI standalone** | `node dist/cli.js` |
 
-Consumidores ativos: `SENHA FREEROLL POKER`, `JOB AGENT AI`.
+O Discovery Engine de `SENHA FREEROLL POKER` consome a biblioteca. O contrato HTTP e de descoberta foi validado com consultas e fontes de interesse de `JOB AGENT AI`.
 
 ---
 
 ## Provedores
 
-O Hub registra **21 provedores**: 17 APIs de busca que usam chave (algumas opcionais), o DuckDuckGo (scraping, sem chave) e 3 provedores de descoberta por feed/XML (RSS, Atom, Sitemap, sem chave). Todos implementam a mesma interface `SearchProvider` e participam do fallback, circuit breaker, cotas e cache — basta habilitar os que você tem chave e ajustar `FALLBACK_ORDER`.
+O Hub registra **21 provedores**, com adaptadores de pesquisa web, scraping, crawling e descoberta. O catálogo de endpoints e credenciais está em [PROVIDERS.md](./PROVIDERS.md). O painel mostra o estado observado, as cotas locais e os saldos de conta disponíveis.
 
-| Provedor | Requer chave | Limite gratuito | Implementação | Variável da chave |
-|----------|:------------:|-----------------|---------------|-------------------|
-| Brave Search | ✅ | 2.000 req/mês | API REST oficial | `BRAVE_API_KEY` |
-| Tavily | ✅ | 1.000 req/mês | API REST oficial | `TAVILY_API_KEY` |
-| Exa AI | ✅ | 1.000 req/mês | API REST oficial | `EXA_API_KEY` |
-| Jina AI | Opcional | ~10.000 req/mês sem chave | API REST oficial | `JINA_API_KEY` |
-| ScraperAPI | ✅ | Trial/créditos | Google SERP estruturado | `SCRAPERAPI_API_KEY` |
-| ScrapingBee | ✅ | Trial/créditos | Google SERP | `SCRAPINGBEE_API_KEY` |
-| Zenrows | ✅ | Trial/créditos | Fetch + extract | `ZENROWS_API_KEY` |
-| Apify | ✅  | Créditos Apify | Actor platform | `APIFY_API_TOKEN` (+ `APIFY_ACTOR_ID`) |
-| Zyte Search | ✅ | Trial/créditos | SERP estruturado | `ZYTE_API_KEY` |
-| Firecrawl | ✅ | Trial/créditos | Search + scrape | `FIRECRAWL_API_KEY` |
-| Context.dev | Opcional | Keyless básico | Search API | `CONTEXTDEV_API_KEY` |
-| Linkup | ✅ | Trial/créditos | Search API | `LINKUP_API_KEY` |
-| SearchAPI.io | ✅ | Trial/créditos | Google SERP | `SEARCHAPI_API_KEY` |
-| Serper | ✅ | Trial/créditos | Google SERP | `SERPER_API_KEY` |
-| You.com | ✅ | Trial/créditos | Search API | `YOUCOM_API_KEY` |
-| Parallel | ✅ | Trial/créditos | Search API | `PARALLEL_API_KEY` |
-| Crawl4AI | ✅ | Créditos/trial | Search toolkit | `CRAWL4AI_API_KEY` |
-| DuckDuckGo | ❌ | Ilimitado* | HTML scraping | — |
-| RSS | ❌ | Ilimitado | Feed parsing | — |
-| Atom | ❌ | Ilimitado | Feed parsing | — |
-| Sitemap XML | ❌ | Ilimitado | XML parsing | — |
-
-> `*` DuckDuckGo não possui API oficial. O scraping pode quebrar sem aviso em mudanças de layout.
-> RSS, Atom e Sitemap requerem `includeDomains` na query para especificar as fontes a consultar.
-> Para provedores baseados em créditos, confirme os limites atuais nos sites oficiais.
-> **Apify:** `APIFY_ACTOR_ID` deve ser o slug/ID de um *actor* de busca (ex.: `username/actor-name`), não o ID da sua conta Apify. O provedor executa esse actor via `run-sync-get-dataset-items` e normaliza os itens retornados; ajuste o input com `APIFY_ACTOR_INPUT`.
-
-**Onde obter chaves gratuitas:** ver [`PROVIDERS.md`](./PROVIDERS.md) para links e detalhes por provedor.
+RSS, Atom e Sitemap são acionados por fonte. Uma pesquisa web automática usa os provedores elegíveis para o tipo de consulta.
 
 ### Detalhes dos provedores com chave
 
@@ -66,7 +47,7 @@ O Hub registra **21 provedores**: 17 APIs de busca que usam chave (algumas opcio
 | Zenrows | `https://api.zenrows.com/v1` | Query `apikey` (fetch + extract do Google) |
 | Apify | `https://api.apify.com` | `Authorization: Bearer` + actor (ver abaixo) |
 | Zyte Search | `https://api.zyte.com` | HTTP Basic (`<apiKey>:`) |
-| Firecrawl | `https://api.firecrawl.dev` | `Authorization: Bearer` |
+| Firecrawl | `https://api.firecrawl.dev` | `Authorization: Bearer` (opcional) |
 | Context.dev | `https://api.context.dev` | `Authorization: Bearer` (opcional) |
 | Linkup | `https://api.linkup.so` | `Authorization: Bearer` |
 | SearchAPI.io | `https://www.searchapi.io` | Query `api_key` |
@@ -75,7 +56,7 @@ O Hub registra **21 provedores**: 17 APIs de busca que usam chave (algumas opcio
 | Parallel | `https://api.parallel.ai` | Header `x-api-key` |
 | Crawl4AI | `https://api.crawl4ai.com` | `Authorization: Bearer` |
 
-Sem chave: **DuckDuckGo** (`https://html.duckduckgo.com`, scraping HTML) e **RSS/Atom/Sitemap** (respeitam a proteção SSRF e só funcionam com `options.includeDomains`).
+Sem chave: **DuckDuckGo** (`https://html.duckduckgo.com`, scraping HTML) e **RSS/Atom/Sitemap** (use `options.sourceUrls` ou `options.includeDomains`).
 
 #### Apify (configuração específica)
 
@@ -90,19 +71,9 @@ APIFY_ACTOR_INPUT={"countryCode":"us"}
 
 > O `APIFY_ACTOR_ID` é o slug/ID do **actor**, não o ID da sua conta Apify. Sem actor configurado, `validateConfig()` reprova o provedor e ele é ignorado no fallback.
 
-### Validação real dos provedores (smoke com chaves em `.env`)
+### Validação real dos provedores
 
-Smoke executado contra as APIs reais (2026-12-10, query `typescript tutorials`, `maxResults=3`):
-
-| Provedor | Resultado |
-|----------|-----------|
-| Tavily, Exa, Jina, Firecrawl, Context.dev, SearchAPI.io, Serper, You.com, Parallel, Crawl4AI, DuckDuckGo | ✅ resultados retornados |
-| ScraperAPI, ScrapingBee, Zenrows, Zyte Search | ✅ resultados retornados (SERP do Google via proxy/scraping; alguns retornam URLs de redirect `google.com/goto?url=...` como no SERP) |
-| Brave Search | ⚠️ HTTP 402 — saldo pré-pago insuficiente na conta (chave válida) |
-| Linkup | ⚠️ HTTP 401 `UNAUTHORIZED` — chave não autorizada na conta atual |
-| Apify | ⚠️ HTTP 404 — requer `APIFY_ACTOR_ID` de um actor de busca (o ID de usuário não é um actor) |
-
-As chaves ficam **somente no `.env` local (gitignored)** — nunca no código-fonte. Copie `.env.example` para `.env` e preencha as suas.
+Consulte o [resultado individual](./PROJECT_STATUS.md). A suíte de integração exige links reais e valida buscas em dois idiomas sem enviar credenciais a endpoints de pesquisa com custo não verificado.
 
 ---
 
@@ -239,7 +210,7 @@ Todas as variáveis estão documentadas em `.env.example`. As essenciais:
 
 ```env
 # Servidor
-HOST=0.0.0.0
+HOST=127.0.0.1
 PORT=3000
 NODE_ENV=development
 LOG_LEVEL=info
@@ -332,6 +303,7 @@ npm run build && npm start  # produção
 
 ```bash
 curl -X POST http://localhost:3000/api/search \
+  -H "Authorization: Bearer $HUB_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
     "query": "typescript clean architecture",
@@ -345,7 +317,7 @@ curl -X POST http://localhost:3000/api/search \
 
 ### Autenticação
 
-Configure `API_KEY` no `.env` para exigir um Bearer token:
+Use a chave de consumo exibida em Configurações ou definida como `API_KEY`. Operações administrativas exigem `ADMIN_API_KEY`. O Hub gera as chaves que estiverem ausentes quando o servidor inicia.
 
 ```bash
 curl -H "Authorization: Bearer YOUR_API_KEY" \
@@ -399,7 +371,7 @@ const engine = await createSearchEngine({
       priority: 1,
       timeoutMs: 10000,
       maxRetries: 2,
-      monthlyQuota: 2000,
+      monthlyQuota: Number(process.env.BRAVE_MONTHLY_QUOTA) || undefined,
     },
     duckduckgo: {
       name: 'duckduckgo',
@@ -507,7 +479,7 @@ await server.listen({ port: 3100, host: '127.0.0.1' });
 
 O cache reduz chamadas externas sem comprometer a relevância dos resultados.
 
-- **Chave:** SHA-256 dos campos semânticos da query (`query`, `language`, `region`, `safeSearch`, `timeRange`, `includeDomains`, `excludeDomains`, `recencyDays`). O `maxResults` é excluído intencionalmente — queries com mesma intenção compartilham a mesma entrada.
+- **Chave** calculada a partir da consulta, filtros e quantidade de resultados. Seleção individual e `bypassCache: true` desativam o cache para a chamada.
 - **TTL:** configurável via `CACHE_TTL_SECONDS` (padrão: 300 s).
 - **Habilitar/desabilitar:** `CACHE_ENABLED=true/false`.
 
@@ -677,13 +649,13 @@ npm publish          # requer autenticação npm
 ## Limitações
 
 1. **DuckDuckGo** — scraping HTML não oficial; pode quebrar com mudanças de layout ou ser bloqueado por bot detection.
-2. **RSS / Atom / Sitemap** — requerem `options.includeDomains`; sem esse parâmetro retornam zero resultados.
+2. **RSS, Atom e Sitemap** aceitam URLs específicas em `options.sourceUrls` e mantêm o suporte a `options.includeDomains`.
 3. **better-sqlite3 no Node 26+** — requer compilação nativa. JSON storage é usado automaticamente como fallback.
 4. **JSON storage em múltiplas instâncias** — não é thread-safe para múltiplos processos no mesmo arquivo. Use SQLite ou Redis em ambientes multi-instância.
 5. **Cache por instância** — sem Redis compartilhado, múltiplas instâncias têm caches independentes.
 6. **Jina AI** — pode retornar 401 sem API key em alguns ambientes/regiões.
-7. **Cotas** — os limites documentados são os publicados pelos provedores; confirme nos sites para valores atuais.
-8. **Provedores baseados em créditos** — ScraperAPI, ScrapingBee, Zenrows, Apify, Zyte, Firecrawl, Linkup, SearchAPI, Serper, You.com, Parallel e Crawl4AI consomem créditos/trial conforme o plano; health checks e fallbacks podem gerar custo se executados em massa.
+7. **Cotas** combinam contadores locais de tentativas e saldos remotos quando a API da conta disponibiliza essa informação.
+8. **Custo zero** é aplicado pelo servidor HTTP. Na biblioteca, habilite `server.zeroCostOnly: true` para aplicar a mesma política.
 9. **SERP via scraping (ScraperAPI, ScrapingBee, Zenrows, Zyte, SearchAPI)** — alguns resultados retornam a URL de redirect do Google (`google.com/goto?url=...`) em vez do destino final, como no próprio SERP; os demais provedores retornam o destino direto.
 10. **Apify** — requer um actor de busca configurado (`APIFY_ACTOR_ID`); sem actor válido o provedor é ignorado (404).
 

@@ -26,6 +26,7 @@ export {
 
 // Types
 export * from '@/types';
+export { DiscoveryEngine, discoveryProjectSchema, normalizeSourceUrl, type DiscoveryProject } from '@/discovery/engine';
 
 // Adapters
 export * from '@/adapters';
