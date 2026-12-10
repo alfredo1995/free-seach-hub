@@ -253,39 +253,67 @@ export class SearchEngine {
     };
     circuitBreaker: string;
   }>> {
-    const providers = this.providerManager.getAll();
+    const registered = this.providerManager.getAll();
+    const registeredMap = new Map(registered.map(p => [p.name, p]));
+
     const quotaStatuses = await this.providerManager.getQuotaStatusAll();
     const healthStatuses = await this.providerManager.healthCheckAll();
 
     const quotaMap = new Map(quotaStatuses.map(q => [q.provider, q]));
     const healthMap = new Map(healthStatuses.map(h => [h.provider, h]));
 
-    return providers.map(p => {
-      const config = p.getConfig();
-      const quota = quotaMap.get(p.name);
-      const health = healthMap.get(p.name);
-      const circuitBreaker = this.providerManager.getCircuitBreakerState(p.name);
+    // Lista TODOS os provedores configurados para o painel administrativo mostrar
+    // cada provedor, inclusive os ignorados no registro (ex: sem API key).
+    const result: Array<{
+      name: string;
+      enabled: boolean;
+      healthy: boolean;
+      quota: { used: number; limit: number; remaining: number };
+      circuitBreaker: string;
+    }> = [];
 
-      return {
-        name: p.name,
-        enabled: config.enabled,
-        healthy: health?.healthy ?? false,
-        quota: quota ? {
-          used: quota.used,
-          limit: quota.limit,
-          remaining: quota.remaining,
-        } : { used: 0, limit: 0, remaining: 0 },
+    for (const [name, config] of Object.entries(this.config.providers)) {
+      const provider = registeredMap.get(name);
+      const quota = quotaMap.get(name);
+      const health = healthMap.get(name);
+      const circuitBreaker = this.providerManager.getCircuitBreakerState(name);
+
+      result.push({
+        name,
+        enabled: provider ? provider.getConfig().enabled : config.enabled,
+        healthy: provider ? (health?.healthy ?? false) : false,
+        quota: quota
+          ? { used: quota.used, limit: quota.limit, remaining: quota.remaining }
+          : { used: 0, limit: 0, remaining: 0 },
         circuitBreaker: circuitBreaker || 'unknown',
-      };
-    });
+      });
+    }
+
+    return result;
   }
 
   async enableProvider(name: string): Promise<boolean> {
-    return this.providerManager.enableProvider(name);
+    const provider = this.providerManager.get(name);
+    if (provider) {
+      return this.providerManager.enableProvider(name);
+    }
+    // Provedor não registrado (ex: sem API key): ainda assim permite alternar
+    // a configuração para que o painel gerencie todos os provedores.
+    const cfg = this.config.providers[name];
+    if (!cfg) return false;
+    cfg.enabled = true;
+    return true;
   }
 
   async disableProvider(name: string): Promise<boolean> {
-    return this.providerManager.disableProvider(name);
+    const provider = this.providerManager.get(name);
+    if (provider) {
+      return this.providerManager.disableProvider(name);
+    }
+    const cfg = this.config.providers[name];
+    if (!cfg) return false;
+    cfg.enabled = false;
+    return true;
   }
 
   async clearCache(): Promise<number> {

@@ -345,10 +345,14 @@ describe('E2E Scenarios', () => {
       const statuses = await engine.getProvidersStatus();
       const braveStatus = statuses.find(s => s.name === 'brave');
 
-      // Brave should not be registered (failed validateConfig)
-      expect(braveStatus).toBeUndefined();
+      // Brave falhou validateConfig (sem API key): não é registrado para busca,
+      // mas ainda aparece no painel de status com healthy=false.
+      expect(braveStatus).toBeDefined();
+      expect(braveStatus!.enabled).toBe(true);
+      expect(braveStatus!.healthy).toBe(false);
+      expect(braveStatus!.circuitBreaker).toBe('unknown');
 
-      // DuckDuckGo should be registered (no key required)
+      // DuckDuckGo é registrado (não requer chave)
       const ddgStatus = statuses.find(s => s.name === 'duckduckgo');
       expect(ddgStatus).toBeDefined();
     });

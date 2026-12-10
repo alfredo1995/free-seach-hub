@@ -324,17 +324,11 @@ class AdminPanel {
   }
 
   getProviderType(name) {
-    const types = {
-      brave: 'API',
-      tavily: 'API',
-      exa: 'API',
-      jina: 'API',
-      duckduckgo: 'Scraping',
-      rss: 'Discovery',
-      atom: 'Discovery',
-      sitemap: 'Discovery'
-    };
-    return types[name] || 'Desconhecido';
+    const discovery = ['rss', 'atom', 'sitemap'];
+    const scraping = ['duckduckgo'];
+    if (discovery.includes(name)) return 'Discovery';
+    if (scraping.includes(name)) return 'Scraping';
+    return 'API';
   }
 
   renderQuotasSummary(containerId, quotas) {
