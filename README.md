@@ -63,21 +63,21 @@ npm >= 10.0.0
 
 ## Instalação
 
-```bash
+```
+## Git Bash
 git clone https://github.com/alfredo1995/free-seach-hub
 cd free-seach-hub
 npm install
 cp .env.example .env
 # Edite .env com suas API keys
 
-# PowerShell e acessar a pasta do projeto:
-
+## PowerShell
 cd "$env:USERPROFILE\Documents\free-seach-hub"
 npm.cmd install
 npm.cmd run dev
 http://localhost:3000
 
-##
+```
 
 ## Configuração
 
