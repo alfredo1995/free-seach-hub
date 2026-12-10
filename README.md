@@ -614,7 +614,7 @@ BRAVE_API_KEY=xxx TAVILY_API_KEY=yyy npm run test:integration
 npm run test:watch
 ```
 
-**202 testes unitários** em 13 arquivos cobrindo:
+**215 testes unitários** em 14 arquivos cobrindo:
 - Circuit breaker (todos os estados e transições)
 - Result normalizer (scoring, boosts, edge cases, URLs malformadas)
 - Deduplication engine
@@ -627,6 +627,7 @@ npm run test:watch
 - Search engine (inicialização, busca, fallback, health, enable/disable)
 - **Cache** — hit, miss, normalização, TTL, invalidação, write failure tolerance
 - **E2E scenarios** — 13 cenários completos com múltiplos provedores
+- **DuckDuckGo regression (v1.0.1)** — parser sem triplicação, decodificação `uddg`, deduplicação por destino real, variações de HTML, fallback
 
 **6 testes de integração real** (sem credenciais, executados automaticamente):
 - Jina AI (acesso público — falha esperada em alguns ambientes com 401)

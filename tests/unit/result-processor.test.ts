@@ -28,7 +28,7 @@ describe('ResultNormalizer', () => {
   it('assigns deduplication key from normalized URL', () => {
     const result = makeResult({ url: 'https://Example.COM/Page/' });
     const [normalized] = normalizer.normalize([result], 'test');
-    expect(normalized.deduplicationKey).toBe('https://example.com/page');
+    expect(normalized.deduplicationKey).toBe('https://example.com/Page');
   });
 
   it('removes trailing slash from deduplication key', () => {
@@ -39,12 +39,20 @@ describe('ResultNormalizer', () => {
     expect(n1.deduplicationKey).toBe(n2.deduplicationKey);
   });
 
-  it('ignores URL query parameters in deduplication key', () => {
-    // Both URLs with and without query params should map to same path
+  it('strips tracking query parameters from deduplication key', () => {
     const r = makeResult({ url: 'https://example.com/page?utm=source' });
     const [n] = normalizer.normalize([r], 'test');
-    // deduplication key strips query params
     expect(n.deduplicationKey).toBe('https://example.com/page');
+  });
+
+  it('preserves meaningful query parameters in deduplication key', () => {
+    const r1 = makeResult({ url: 'https://example.com/page?id=1' });
+    const r2 = makeResult({ url: 'https://example.com/page?id=2' });
+    const [n1] = normalizer.normalize([r1], 'test');
+    const [n2] = normalizer.normalize([r2], 'test');
+    expect(n1.deduplicationKey).toBe('https://example.com/page?id=1');
+    expect(n2.deduplicationKey).toBe('https://example.com/page?id=2');
+    expect(n1.deduplicationKey).not.toBe(n2.deduplicationKey);
   });
 
   it('score decreases with index position', () => {

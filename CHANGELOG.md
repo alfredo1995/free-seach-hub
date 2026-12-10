@@ -7,6 +7,26 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [1.0.1] — 2026-12-10
+
+### Fixed (P1 — DuckDuckGo returning a single result per query)
+
+- **DuckDuckGo HTML parser triplication** (`src/adapters/duckduckgo-adapter.ts`): `parseHtmlResults` iterated `.result__snippet, .result__url, .result__title`, emitting each real result three times (30 records for 10 real results). It now iterates each `.result` container exactly once, preserving document order, title, URL and snippet, and discarding entries without a title or a valid URL. Supports HTML variations (`a.result__a`, relative `/l/` hrefs, absolute redirect hrefs, `&amp;` entities, `.result__url` text fallback).
+- **DuckDuckGo redirect URLs not decoded**: result URLs were left as `duckduckgo.com/l/?uddg=...` redirects. `cleanUrl` now decodes the `uddg` parameter and returns the real destination, validates `http(s)` URLs, and returns `null` for invalid entries so they are discarded.
+- **Deduplication collapsed all DuckDuckGo results into one** (`src/core/result-processor.ts`): the deduplication key dropped the entire querystring, so every `duckduckgo.com/l/?uddg=...` URL mapped to `https://duckduckgo.com/l`. The key now decodes `uddg` (recursively, depth-limited) before normalising, preserves meaningful query parameters (sorted, so parameter order does not matter), strips only known tracking parameters (`utm_*`, `fbclid`, `gclid`, …), and preserves path case. Distinct destinations are no longer merged; the same destination reached via redirect/direct/trailing-slash/tracking variants still deduplicates.
+
+### Tests
+
+- New regression suite `tests/unit/duckduckgo-regression.test.ts` (12 tests, deterministic fixtures, no network): 10-results-in/10-out parsing, duplicate removal, distinct `uddg` destinations, same-destination deduplication, invalid URL/title handling, multi-query independence, fallback when DuckDuckGo fails, HTML variations, ordering and limits.
+- Updated `tests/unit/result-processor.test.ts` expectations for the corrected key (path case preserved, meaningful query parameters preserved, tracking parameters stripped).
+- Full unit suite: **215 tests passed** (14 files). Integration: 6 passed, 7 skipped (no API keys). Real DuckDuckGo smoke test: 10 valid results per query after deduplication (was 1 in v1.0.0).
+
+### Compatibility
+
+- Public API unchanged (exports, `SearchQuery`/`SearchOptions`/`SearchResponse`/`NormalizedSearchResult` shapes). No consumer changes required. Fallback, circuit breaker, cache TTL, quotas, retry, timeout and shutdown behaviour preserved. No new dependencies.
+
+---
+
 ## [1.0.0] — 2026-12-10
 
 ### First stable release
@@ -112,7 +132,9 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Upgrade notes
 
-This is the initial public release. No prior version exists.
+**1.0.0 → 1.0.1**: drop-in patch.sem alterações de API pública — consumidores não precisam mudar código. Apenas passe a consumir a nova versão/tag (ver relatório de integração). DuckDuckGo passa a retornar múltiplos resultados reais por query, com URLs de destino já decodificadas (sem redirect `uddg`).
+
+This was the initial public release in 1.0.0. No prior version existed before it.
 
 ---
 

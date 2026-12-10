@@ -1,6 +1,6 @@
 {
   "name": "free-search-hub",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Serviço independente de inteligência, gerenciamento e orquestração de Search APIs gratuitas",
   "type": "module",
   "main": "dist/index.js",

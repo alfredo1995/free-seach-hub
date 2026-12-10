@@ -44,17 +44,22 @@ export class DuckDuckGoSearchProvider extends BaseProviderAdapter {
     const $ = cheerio.load(html);
     const results: SearchResult[] = [];
 
-    $('.result__snippet, .result__url, .result__title').each((_, el) => {
-      const $result = $(el).closest('.result');
-      const title = $result.find('.result__title a').text().trim();
-      const url = $result.find('.result__title a').attr('href') || $result.find('.result__url').text().trim();
+    $('.result').each((_, el) => {
+      const $result = $(el);
+      const $titleAnchor = $result.find('.result__title a, a.result__a, .result__a, h2 a').first();
+      const title = ($titleAnchor.text() || $result.find('.result__title').text()).trim();
+      const rawUrl =
+        $titleAnchor.attr('href') ||
+        $result.find('.result__url').attr('href') ||
+        $result.find('.result__url').text().trim();
       const snippet = $result.find('.result__snippet').text().trim();
+      const url = rawUrl ? this.cleanUrl(rawUrl) : null;
 
-      if (title && url && snippet) {
+      if (title && url) {
         results.push({
           id: this.generateId(),
           title,
-          url: this.cleanUrl(url),
+          url,
           snippet,
           source: 'web',
           provider: this.providerName,
@@ -65,10 +70,42 @@ export class DuckDuckGoSearchProvider extends BaseProviderAdapter {
     return results;
   }
 
-  private cleanUrl(url: string): string {
-    if (url.startsWith('//')) return 'https:' + url;
-    if (url.startsWith('/')) return 'https://duckduckgo.com' + url;
-    return url;
+  private cleanUrl(url: string): string | null {
+    const trimmed = url.trim();
+    if (!trimmed) return null;
+
+    let absolute = trimmed;
+    if (absolute.startsWith('//')) absolute = 'https:' + absolute;
+    else if (absolute.startsWith('/')) absolute = 'https://duckduckgo.com' + absolute;
+    else if (!/^[a-z][a-z0-9+.-]*:/i.test(absolute)) absolute = 'https://' + absolute;
+
+    let parsed: URL;
+    try {
+      parsed = new URL(absolute);
+    } catch {
+      return null;
+    }
+
+    const isDuckDuckGoHost =
+      parsed.hostname === 'duckduckgo.com' || parsed.hostname.endsWith('.duckduckgo.com');
+    if (isDuckDuckGoHost && (parsed.pathname === '/l' || parsed.pathname === '/l/')) {
+      const target = parsed.searchParams.get('uddg');
+      if (target) {
+        try {
+          const dest = new URL(target);
+          if (dest.protocol === 'http:' || dest.protocol === 'https:') {
+            return dest.href;
+          }
+          return null;
+        } catch {
+          return null;
+        }
+      }
+    }
+
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname) return null;
+    return parsed.href;
   }
 
   override normalizeResults(rawResults: unknown[]): SearchResult[] {

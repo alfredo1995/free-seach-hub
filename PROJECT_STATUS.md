@@ -189,7 +189,7 @@ Exports verificados: 28 exports públicos
 # Instalar (incluindo em ambientes sem compilador C++)
 npm install --ignore-scripts
 
-# Testes unitários (202 testes, ~4s, sem rede)
+# Testes unitários (215 testes, ~5s, sem rede)
 node_modules/.bin/vitest run
 
 # Testes de integração real (6 passando sem credenciais)
@@ -246,3 +246,11 @@ Auditoria de release executada sobre o release candidate. Correções aplicadas 
 
 - Versão: **1.0.0** — tag `v1.0.0` criada localmente
 - **Não publicado** no npm — aguardando autorização para push/publicação
+
+---
+
+## Hotfix 1.0.1 (2026-12-10) — DuckDuckGo P1
+
+Bug P1: DuckDuckGo retornava 1 resultado por query. Causas: (1) `parseHtmlResults` iterava `.result__snippet, .result__url, .result__title` e triplicava cada resultado (30 registros/10 reais); (2) a chave de deduplicação descartava a querystring, colapsando todos os redirects `duckduckgo.com/l/?uddg=...` em uma única chave.
+
+Correções em `src/adapters/duckduckgo-adapter.ts` (iteração por `.result`, decodificação/validação de `uddg`) e `src/core/result-processor.ts` (chave com destino decodificado, query significativa preservada, tracking removido). Regressão: `tests/unit/duckduckgo-regression.test.ts` (12 testes). Validação: 215 unitários, typecheck, build, integração 6 passed/7 skipped, smoke real DDG 10/query. Versão **1.0.1**, tag `v1.0.0` intacta, API pública inalterada.

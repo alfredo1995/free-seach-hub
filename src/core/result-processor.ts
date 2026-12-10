@@ -56,14 +56,66 @@ export class ResultNormalizer {
   }
 
   private generateDeduplicationKey(result: SearchResult): string {
-    try {
-      const url = new URL(result.url);
-      const normalizedUrl = `${url.protocol}//${url.hostname}${url.pathname}`.replace(/\/+$/, '');
-      return normalizedUrl.toLowerCase();
-    } catch {
-      return result.url.toLowerCase();
-    }
+    return this.buildDeduplicationKey(result.url, 0);
   }
+
+  private buildDeduplicationKey(rawUrl: string, depth: number): string {
+    let url: URL;
+    try {
+      url = new URL(rawUrl);
+    } catch {
+      if ((rawUrl.startsWith('//') || rawUrl.startsWith('/')) && depth === 0) {
+        try {
+          url = new URL(rawUrl, 'https://duckduckgo.com');
+        } catch {
+          return rawUrl.trim().toLowerCase();
+        }
+      } else {
+        return rawUrl.trim().toLowerCase();
+      }
+    }
+
+    const hostname = url.hostname.toLowerCase();
+    const isDuckDuckGoHost = hostname === 'duckduckgo.com' || hostname.endsWith('.duckduckgo.com');
+    if (isDuckDuckGoHost && (url.pathname === '/l' || url.pathname === '/l/') && depth < 3) {
+      const target = url.searchParams.get('uddg');
+      if (target) {
+        return this.buildDeduplicationKey(target, depth + 1);
+      }
+    }
+
+    const pathname = url.pathname.replace(/\/+$/, '');
+    const params = Array.from(url.searchParams.entries())
+      .filter(([name]) => !isTrackingParameter(name))
+      .sort(([aName, aValue], [bName, bValue]) =>
+        aName === bName ? aValue.localeCompare(bValue) : aName.localeCompare(bName)
+      );
+    const query = params.length > 0 ? `?${new URLSearchParams(params).toString()}` : '';
+    const port = url.port ? `:${url.port}` : '';
+    return `${url.protocol.toLowerCase()}//${hostname}${port}${pathname}${query}`;
+  }
+}
+
+const TRACKING_PARAMETERS = new Set([
+  'utm',
+  'fbclid',
+  'gclid',
+  'dclid',
+  'msclkid',
+  'wbraid',
+  'gbraid',
+  'mc_cid',
+  'mc_eid',
+  'igshid',
+  '_ga',
+  '_gl',
+  'yclid',
+  'twclid',
+]);
+
+function isTrackingParameter(name: string): boolean {
+  const lower = name.toLowerCase();
+  return lower.startsWith('utm_') || TRACKING_PARAMETERS.has(lower);
 }
 
 export class DeduplicationEngine {
