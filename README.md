@@ -2,9 +2,8 @@
 
 <img width="1430" height="766" alt="image" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
 
-Guia rápido de comandos para configurar e rodar o projeto localmente no Windows via PowerShell.
 
-## Como rodar o projeto
+## Como rodar o projeto localmente
 
 1. **Abrir o PowerShell e acessar a pasta do projeto:**
    ```powershell
