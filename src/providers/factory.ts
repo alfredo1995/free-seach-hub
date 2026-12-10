@@ -1,4 +1,4 @@
-import type { SearchProvider, ProviderConfig } from '@/providers/types';
+import type { SearchProvider, ProviderConfig, ProviderAdapter } from '@/providers/types';
 import type { SearchQuery, SearchResponse, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { BraveSearchProvider } from '@/adapters/brave-adapter';
 import { TavilySearchProvider } from '@/adapters/tavily-adapter';
@@ -8,7 +8,6 @@ import { DuckDuckGoSearchProvider } from '@/adapters/duckduckgo-adapter';
 import { RSSSearchProvider } from '@/adapters/rss-adapter';
 import { AtomSearchProvider } from '@/adapters/atom-adapter';
 import { SitemapSearchProvider } from '@/adapters/sitemap-adapter';
-import type { ProviderAdapter } from '@/providers/types';
 
 export class ProviderFactory {
   private static adapters: Map<string, ProviderAdapter> = new Map();
@@ -79,6 +78,11 @@ class SearchProviderImpl implements SearchProvider {
   async initialize(config: ProviderConfig): Promise<void> {
     this.config = config;
     this.adapter.updateConfig(config);
+  }
+
+  updateConfig(config: ProviderConfig): void {
+    this.config = { ...this.config, ...config };
+    this.adapter.updateConfig(this.config);
   }
 
   async search(query: SearchQuery): Promise<SearchResponse> {

@@ -162,7 +162,7 @@ export class SitemapSearchProvider extends BaseProviderAdapter {
     return !!result.url;
   }
 
-  override async healthCheck(config: ProviderConfig): Promise<ProviderHealthStatus> {
+  override async healthCheck(_config: ProviderConfig): Promise<ProviderHealthStatus> {
     return {
       provider: this.providerName,
       healthy: true,
@@ -173,7 +173,7 @@ export class SitemapSearchProvider extends BaseProviderAdapter {
     };
   }
 
-  override async getQuotaStatus(config: ProviderConfig): Promise<ProviderQuotaStatus> {
+  override async getQuotaStatus(_config: ProviderConfig): Promise<ProviderQuotaStatus> {
     return {
       provider: this.providerName,
       used: 0,

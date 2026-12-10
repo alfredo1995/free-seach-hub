@@ -1,13 +1,6 @@
 import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { BaseProviderAdapter } from './base-adapter';
 
-interface JinaSearchRequest {
-  q: string;
-  num?: number;
-  site?: string;
-  recency_days?: number;
-}
-
 interface JinaSearchResponse {
   code: number;
   data: Array<{

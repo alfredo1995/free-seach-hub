@@ -118,7 +118,7 @@ export class AtomSearchProvider extends BaseProviderAdapter {
     return !!result.url && !!result.title;
   }
 
-  override async healthCheck(config: ProviderConfig): Promise<ProviderHealthStatus> {
+  override async healthCheck(_config: ProviderConfig): Promise<ProviderHealthStatus> {
     return {
       provider: this.providerName,
       healthy: true,
@@ -129,7 +129,7 @@ export class AtomSearchProvider extends BaseProviderAdapter {
     };
   }
 
-  override async getQuotaStatus(config: ProviderConfig): Promise<ProviderQuotaStatus> {
+  override async getQuotaStatus(_config: ProviderConfig): Promise<ProviderQuotaStatus> {
     return {
       provider: this.providerName,
       used: 0,

@@ -5,7 +5,7 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { SearchEngine, getSearchEngine } from '@/core/search-engine';
+import { getSearchEngine } from '@/core/search-engine';
 import { configurationManager } from '@/config';
 import { getLogger, createLogger } from '@/utils/logger';
 import type { SearchQuery, SearchOptions, AppConfig } from '@/types';

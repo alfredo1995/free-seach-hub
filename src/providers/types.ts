@@ -1,6 +1,5 @@
 import type {
   SearchQuery,
-  SearchOptions,
   SearchResult,
   SearchResponse,
   ProviderConfig,
@@ -26,6 +25,7 @@ export interface SearchProvider {
   getQuotaStatus(): Promise<ProviderQuotaStatus>;
   validateConfig(): boolean;
   getConfig(): ProviderConfig;
+  updateConfig(config: ProviderConfig): void;
   shutdown(): Promise<void>;
 }
 

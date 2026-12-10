@@ -1,10 +1,8 @@
 import type {
   SearchQuery,
-  SearchOptions,
   SearchResponse,
   NormalizedSearchResult,
   AppConfig,
-  ProviderConfig,
 } from '@/types';
 import { configurationManager } from '@/config';
 import { ProviderManager } from './provider-manager';
@@ -13,6 +11,7 @@ import { ResultNormalizer, DeduplicationEngine } from './result-processor';
 import { createStorage, StorageBackend } from '@/storage';
 import { getLogger, createLogger } from '@/utils/logger';
 import { ProviderFactory } from '@/providers/factory';
+import { createHash } from 'crypto';
 
 export class SearchEngine {
   private readonly logger = getLogger().child({ component: 'search-engine' });
@@ -32,6 +31,59 @@ export class SearchEngine {
     this.providerManager = new ProviderManager(this.config.circuitBreaker);
     this.resultNormalizer = new ResultNormalizer();
     this.deduplicationEngine = new DeduplicationEngine();
+  }
+
+  // ─── Cache helpers ───────────────────────────────────────────────────────────
+
+  /**
+   * Builds a stable, deterministic cache key from the query string and the
+   * subset of options that affects result content.  Parameters that only affect
+   * presentation (e.g. maxResults) are intentionally excluded so queries with
+   * the same intent share the same cache entry.
+   */
+  private buildCacheKey(query: SearchQuery): string {
+    const { query: q, options } = query;
+    const keyObj = {
+      q: q.trim().toLowerCase(),
+      lang: options?.language ?? null,
+      region: options?.region ?? null,
+      safe: options?.safeSearch ?? true,
+      range: options?.timeRange ?? null,
+      inc: (options?.includeDomains ?? []).slice().sort(),
+      exc: (options?.excludeDomains ?? []).slice().sort(),
+      rec: options?.recencyDays ?? null,
+    };
+    const json = JSON.stringify(keyObj);
+    return 'cache:search:' + createHash('sha256').update(json).digest('hex').slice(0, 32);
+  }
+
+  private isCacheEnabled(): boolean {
+    return this.config.cache.enabled && this.storage !== null;
+  }
+
+  private cacheTtl(): number {
+    return this.config.cache.ttlSeconds ?? 300;
+  }
+
+  private async getFromCache(key: string): Promise<SearchResponse | null> {
+    if (!this.storage) return null;
+    try {
+      return await this.storage.getCache<SearchResponse>(key);
+    } catch {
+      return null;
+    }
+  }
+
+  private async saveToCache(key: string, response: SearchResponse): Promise<void> {
+    if (!this.storage) return;
+    try {
+      // Strip fields that should not be cached verbatim
+      const toStore: SearchResponse = { ...response, fromCache: false };
+      await this.storage.setCache(key, toStore, this.cacheTtl());
+    } catch (err) {
+      // Cache write failures are non-fatal
+      this.logger.warn({ err }, 'Failed to write search result to cache');
+    }
   }
 
   async initialize(): Promise<void> {
@@ -93,6 +145,21 @@ export class SearchEngine {
 
     this.logger.info({ query: queryString, options }, 'Search request received');
 
+    // ─── Cache lookup ────────────────────────────────────────────────────────
+    const cacheKey = this.buildCacheKey(query);
+    if (this.isCacheEnabled()) {
+      const cached = await this.getFromCache(cacheKey);
+      if (cached) {
+        const tookMs = Date.now() - startTime;
+        this.logger.info({ query: queryString, tookMs }, 'Cache hit');
+        return {
+          ...cached,
+          tookMs,
+          fromCache: true,
+        };
+      }
+    }
+
     const fallbackOrder = this.config.fallback.providers.length > 0
       ? this.config.fallback.providers
       : this.providerManager.getByPriority().map(p => p.name);
@@ -112,7 +179,7 @@ export class SearchEngine {
       const tookMs = Date.now() - startTime;
       this.logger.info({ query: queryString, provider, results: result.length, tookMs }, 'Search completed');
 
-      return {
+      const response: SearchResponse = {
         results: result,
         provider,
         query: queryString,
@@ -121,6 +188,13 @@ export class SearchEngine {
         perPage: options?.maxResults || 10,
         fromCache: false,
       };
+
+      // ─── Cache store ──────────────────────────────────────────────────────
+      if (this.isCacheEnabled()) {
+        await this.saveToCache(cacheKey, response);
+      }
+
+      return response;
     } catch (error) {
       const tookMs = Date.now() - startTime;
       this.logger.error({ query: queryString, error, tookMs }, 'Search failed');
@@ -134,13 +208,10 @@ export class SearchEngine {
       throw new Error(`Provider ${providerName} not found`);
     }
 
-    const config = provider.getConfig();
-    const normalized = this.resultNormalizer.normalize(response.results, providerName, {
-      maxResults: config.monthlyQuota ? Math.min(config.monthlyQuota, 100) : 100,
-    });
+    const normalized = this.resultNormalizer.normalize(response.results, providerName);
     const deduplicated = this.deduplicationEngine.deduplicate(normalized);
 
-    return deduplicated.slice(0, config.monthlyQuota ? Math.min(config.monthlyQuota, 100) : 100);
+    return deduplicated;
   }
 
   async getProvidersStatus(): Promise<Array<{
@@ -187,6 +258,17 @@ export class SearchEngine {
 
   async disableProvider(name: string): Promise<boolean> {
     return this.providerManager.disableProvider(name);
+  }
+
+  async clearCache(): Promise<number> {
+    if (!this.storage) return 0;
+    return this.storage.clearCache();
+  }
+
+  async invalidateCacheKey(query: SearchQuery): Promise<void> {
+    if (!this.storage) return;
+    const key = this.buildCacheKey(query);
+    await this.storage.deleteCache(key);
   }
 
   async healthCheck(): Promise<{

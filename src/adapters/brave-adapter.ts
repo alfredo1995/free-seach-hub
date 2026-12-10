@@ -1,6 +1,5 @@
 import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { BaseProviderAdapter } from './base-adapter';
-import { getLogger } from '@/utils/logger';
 
 interface BraveSearchResponse {
   type: string;

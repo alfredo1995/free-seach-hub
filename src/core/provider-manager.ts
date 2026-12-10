@@ -1,4 +1,4 @@
-import type { SearchProvider, ProviderConfig, ProviderRegistry } from '@/providers/types';
+import type { SearchProvider, ProviderRegistry } from '@/providers/types';
 import type { ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { getLogger } from '@/utils/logger';
 import { CircuitBreaker, CircuitState } from './circuit-breaker';
@@ -110,14 +110,14 @@ export class ProviderManager implements ProviderRegistry {
 
       try {
         this.logger.debug({ provider: providerName, attempt: attempts + 1 }, 'Executing search');
-        const result = await operation(provider);
+
+        const executeOperation = () => operation(provider);
+        const result = circuitBreaker
+          ? await circuitBreaker.execute(executeOperation)
+          : await executeOperation();
 
         if (this.quotaManager) {
           await this.quotaManager.incrementUsage(providerName);
-        }
-
-        if (circuitBreaker) {
-          circuitBreaker.reset();
         }
 
         await this.recordHealth(providerName, true, undefined);
@@ -128,10 +128,6 @@ export class ProviderManager implements ProviderRegistry {
         attempts++;
 
         this.logger.warn({ provider: providerName, error: lastError.message }, 'Provider failed, trying fallback');
-
-        if (circuitBreaker) {
-          // Circuit breaker will handle the failure internally
-        }
 
         await this.recordHealth(providerName, false, lastError.message);
 
@@ -213,12 +209,7 @@ export class ProviderManager implements ProviderRegistry {
     if (!provider) return false;
 
     const config = provider.getConfig();
-    if (config.enabled) return true;
-
-    // Create new config with enabled=true
-    const newConfig = { ...config, enabled: true };
-    // We need to re-initialize with new config
-    // For now, just log
+    provider.updateConfig({ ...config, enabled: true });
     this.logger.info({ provider: name }, 'Provider enabled');
     return true;
   }
@@ -227,6 +218,8 @@ export class ProviderManager implements ProviderRegistry {
     const provider = this.providers.get(name);
     if (!provider) return false;
 
+    const config = provider.getConfig();
+    provider.updateConfig({ ...config, enabled: false });
     this.logger.info({ provider: name }, 'Provider disabled');
     return true;
   }

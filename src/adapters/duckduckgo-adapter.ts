@@ -79,7 +79,7 @@ export class DuckDuckGoSearchProvider extends BaseProviderAdapter {
     return !!result.url && !!result.title && !!result.snippet;
   }
 
-  override async healthCheck(config: ProviderConfig): Promise<ProviderHealthStatus> {
+  override async healthCheck(_config: ProviderConfig): Promise<ProviderHealthStatus> {
     const startTime = Date.now();
     try {
       const html = await this.makeRequest<string>('get', '/html/', undefined, { q: 'test' });
@@ -106,7 +106,7 @@ export class DuckDuckGoSearchProvider extends BaseProviderAdapter {
     }
   }
 
-  override async getQuotaStatus(config: ProviderConfig): Promise<ProviderQuotaStatus> {
+  override async getQuotaStatus(_config: ProviderConfig): Promise<ProviderQuotaStatus> {
     return {
       provider: this.providerName,
       used: 0,

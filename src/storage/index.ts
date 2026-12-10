@@ -72,6 +72,9 @@ export interface StorageBackend {
 export { JsonStorageManager };
 
 export class SQLiteStorageManager implements StorageBackend {
+  // better-sqlite3 is an optional native dependency — typed loosely to avoid
+  // compilation errors when the native binding is absent (Node 26+).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private db: any = null;
   private readonly logger = getLogger().child({ component: 'sqlite-storage' });
   private readonly path: string;

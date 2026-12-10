@@ -41,8 +41,10 @@ export class JsonStorageManager {
   private readonly filePath: string;
   private data: JsonStorageData | null = null;
   private initialized = false;
-  private saveDebounce: NodeJS.Timeout | null = null;
+  private saveDebounce: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
+  /** Serialises concurrent flush calls so writes never interleave. */
+  private flushChain: Promise<void> = Promise.resolve();
 
   constructor(options: StorageOptions) {
     this.filePath = options.path.replace(/\.db$/, '.json');
@@ -95,23 +97,44 @@ export class JsonStorageManager {
   }
 
   private scheduleSave(): void {
-    if (this.saveDebounce) return;
-
     this.dirty = true;
+    if (this.saveDebounce) return;      // already scheduled
+
     this.saveDebounce = setTimeout(() => {
       this.saveDebounce = null;
-      this.flush().catch(err => this.logger.error({ error: err }, 'Failed to save JSON storage'));
+      // Chain onto the flush queue so writes never race
+      this.flushChain = this.flushChain
+        .then(() => this.flushNow())
+        .catch(err => this.logger.error({ error: err }, 'Failed to save JSON storage'));
     }, 100);
   }
 
   async flush(): Promise<void> {
+    // Cancel any pending debounce and flush immediately, still serialised
+    if (this.saveDebounce) {
+      clearTimeout(this.saveDebounce);
+      this.saveDebounce = null;
+    }
+    this.flushChain = this.flushChain.then(() => this.flushNow());
+    return this.flushChain;
+  }
+
+  private async flushNow(): Promise<void> {
     if (!this.dirty || !this.data) return;
 
+    const tmpPath = this.filePath + '.tmp';
     try {
       await this.ensureDirectory();
-      await fs.writeFile(this.filePath, JSON.stringify(this.data, null, 2), 'utf-8');
+      const content = JSON.stringify(this.data, null, 2);
+      // Write to a temp file first, then rename — atomic on POSIX and
+      // best-effort on Windows (rename replaces the target atomically on
+      // NTFS when both paths are on the same volume).
+      await fs.writeFile(tmpPath, content, 'utf-8');
+      await fs.rename(tmpPath, this.filePath);
       this.dirty = false;
     } catch (error) {
+      // Clean up orphaned temp file, best-effort
+      await fs.rm(tmpPath, { force: true }).catch(() => undefined);
       this.logger.error({ error: (error as Error).message }, 'Failed to write JSON storage');
       throw error;
     }
@@ -492,7 +515,11 @@ export class JsonStorageManager {
       clearTimeout(this.saveDebounce);
       this.saveDebounce = null;
     }
-    await this.flush();
+    // Wait for any in-flight flush to complete, then do a final flush
+    await this.flushChain.catch(() => undefined);
+    await this.flushNow().catch(err =>
+      this.logger.error({ error: err }, 'Failed to flush JSON storage on close')
+    );
     this.initialized = false;
     this.logger.info('JSON storage closed');
   }

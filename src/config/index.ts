@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AppConfig, ProviderConfig, ServerConfig, FallbackConfig, CircuitBreakerConfig, CacheConfig, DiscoveryConfig, MetricsConfig } from '@/types';
+import type { AppConfig, ProviderConfig } from '@/types';
 
 const providerConfigSchema = z.object({
   name: z.string(),
