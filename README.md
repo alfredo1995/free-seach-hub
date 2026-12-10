@@ -2,7 +2,7 @@
 
 > Motor de busca unificado — orquestra múltiplos provedores com fallback automático, circuit breaker e controle de cotas.
 
-<img width="1430" height="766" alt="Free Search Hub dashboard" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
+<img width="1430" height="566" alt="Free Search Hub dashboard" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
 
 ---
 
@@ -226,13 +226,26 @@ Configurável via `CIRCUIT_BREAKER_THRESHOLD` e `CIRCUIT_BREAKER_RESET_TIMEOUT`.
 
 **Requisitos:** Node.js ≥ 20, npm ≥ 10
 
+### GitBash
+
 ```bash
 git clone https://github.com/alfredo1995/free-seach-hub
 cd free-seach-hub
 npm install
-cp .env.example .env
-# Edite .env com suas API keys
+cp .env.example .env   # Edite .env com suas API keys
+npm run build          # Produção
+npm start
 ```
+
+### PowerShell
+
+```powershell
+cd "$env:USERPROFILE\Documents\free-seach-hub"
+npm.cmd install
+npm.cmd run dev
+```
+
+Abra http://localhost:3000 no navegador.
 
 > **Node.js 26+:** `better-sqlite3` requer compilação nativa. O sistema detecta isso e usa JSON file storage automaticamente, sem perda de funcionalidade.
 
@@ -259,6 +272,7 @@ SCRAPINGBEE_API_KEY=
 ZENROWS_API_KEY=
 APIFY_ACTOR_ID=
 APIFY_API_TOKEN=
+# APIFY_ACTOR_INPUT={"countryCode":"us"}
 ZYTE_API_KEY=
 FIRECRAWL_API_KEY=
 CONTEXTDEV_API_KEY=
@@ -628,7 +642,7 @@ npm run test:integration   # integração (chamadas reais)
 npm run test:watch         # watch mode
 ```
 
-Suítes unitárias cobrindo:
+Suítes unitárias cobrindo (**221 testes** em 14 arquivos):
 
 - Circuit breaker — todos os estados e transições
 - Result normalizer — scoring, boosts, edge cases, URLs malformadas
@@ -688,6 +702,8 @@ npm publish          # requer autenticação npm
 6. **Jina AI** — pode retornar 401 sem API key em alguns ambientes/regiões.
 7. **Cotas** — os limites documentados são os publicados pelos provedores; confirme nos sites para valores atuais.
 8. **Provedores baseados em créditos** — ScraperAPI, ScrapingBee, Zenrows, Apify, Zyte, Firecrawl, Linkup, SearchAPI, Serper, You.com, Parallel e Crawl4AI consomem créditos/trial conforme o plano; health checks e fallbacks podem gerar custo se executados em massa.
+9. **SERP via scraping (ScraperAPI, ScrapingBee, Zenrows, Zyte, SearchAPI)** — alguns resultados retornam a URL de redirect do Google (`google.com/goto?url=...`) em vez do destino final, como no próprio SERP; os demais provedores retornam o destino direto.
+10. **Apify** — requer um actor de busca configurado (`APIFY_ACTOR_ID`); sem actor válido o provedor é ignorado (404).
 
 ---
 
