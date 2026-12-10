@@ -222,6 +222,24 @@ const engine = await createSearchEngine({
 });
 ```
 
+### Configuração parcial
+
+`createSearchEngine(config)` e `new SearchEngine(config)` aceitam `Partial<AppConfig>`:
+
+- Seções como `server`, `fallback`, `circuitBreaker`, `cache`, `discovery`, `metrics`, `databaseUrl` e `quotaResetDay` são **mescladas** sobre os defaults carregados das variáveis de ambiente.
+- `providers`, quando informado, **substitui** todo o mapa de provedores. Cada entrada é validada via schema e recebe defaults (`enabled`, `priority`, `timeoutMs`, `maxRetries`).
+- Configurações inválidas lançam `Error` com os detalhes da validação.
+
+```typescript
+const engine = await createSearchEngine({
+  server: { logLevel: 'warn' },           // demais campos do server usam defaults
+  cache: { ttlSeconds: 600 },             // enabled continua true (default)
+  providers: {
+    duckduckgo: { name: 'duckduckgo', enabled: true, priority: 1 },
+  },
+});
+```
+
 ### Usando componentes individualmente
 
 ```typescript
@@ -276,7 +294,8 @@ import { SearchEngine, CircuitBreaker } from 'free-search-hub/core';
 import { ProviderFactory } from 'free-search-hub/providers';
 import { BraveSearchProvider } from 'free-search-hub/adapters';
 import { JsonStorageManager } from 'free-search-hub/storage';
-import { ConfigurationManager } from 'free-search-hub/config';
+import { ConfigurationManager, resolveAppConfig } from 'free-search-hub/config';
+import { createServer, startServer } from 'free-search-hub/api';
 ```
 
 ## Arquitetura
@@ -454,6 +473,105 @@ const response = await fetch('http://free-search-hub:3000/api/search', {
 });
 const { results } = await response.json();
 ```
+
+### Servidor HTTP programático
+
+O serviço Fastify também pode ser embutido em uma aplicação Node.js/TypeScript:
+
+```typescript
+import { createServer } from 'free-search-hub/api';
+
+const server = await createServer({
+  server: { port: 3100, apiKey: process.env.HUB_API_KEY },
+  providers: {
+    duckduckgo: { name: 'duckduckgo', enabled: true, priority: 1 },
+  },
+});
+
+await server.listen({ port: 3100, host: '127.0.0.1' });
+// POST /api/search, GET /api/health, GET /api/providers, GET /api/metrics, ...
+```
+
+## Exemplos de integração
+
+### SENHA FREEROLL POKER
+
+```typescript
+import { createSearchEngine } from 'free-search-hub';
+
+// Uma instância por processo — reutilize o engine
+const engine = await createSearchEngine({
+  providers: {
+    duckduckgo: { name: 'duckduckgo', enabled: true, priority: 1, timeoutMs: 10000, maxRetries: 2 },
+    jina:      { name: 'jina',      enabled: true, priority: 2, timeoutMs: 10000, maxRetries: 1 },
+  },
+  cache: { enabled: true, ttlSeconds: 600 },
+});
+
+export async function buscarFreerollSenha(termo: string) {
+  const { results, fromCache, tookMs } = await engine.search({
+    query: termo,
+    options: { maxResults: 10, recencyDays: 30, language: 'pt-BR' },
+  });
+  return results.map(r => ({ titulo: r.title, url: r.url, fonte: r.provider }));
+}
+
+// No shutdown da aplicação:
+// await engine.shutdown();
+```
+
+### JOB AGENT AI
+
+```typescript
+import { createSearchEngine } from 'free-search-hub';
+
+const engine = await createSearchEngine({
+  providers: {
+    tavily:     { name: 'tavily',     enabled: true, priority: 1, apiKey: process.env.TAVILY_API_KEY },
+    duckduckgo: { name: 'duckduckgo', enabled: true, priority: 2 },
+  },
+  fallback: { providers: ['tavily', 'duckduckgo'], maxFallbacks: 2, cooldownMs: 5000, respectRetryAfter: true },
+});
+
+// Busca com filtros de domínio para fontes de vagas
+const { results, provider } = await engine.search({
+  query: 'software engineer remote',
+  options: {
+    maxResults: 20,
+    recencyDays: 7,
+    includeDomains: ['linkedin.com', 'indeed.com', 'wellfound.com'],
+  },
+});
+
+// Observabilidade sob demanda:
+const metrics = await engine.getMetrics();
+const health  = await engine.healthCheck();
+```
+
+### Aplicação Node.js/TypeScript independente
+
+O hub não possui estado global além dos singletons `getSearchEngine`/`getStorage` (ambos resetáveis via `resetSearchEngine()`/`resetStorage()`). Cada consumidor deve criar seu próprio engine com `createSearchEngine()` e chamar `shutdown()` ao encerrar — isso persiste o storage (JSON/SQLite) e libera o backend.
+
+```typescript
+import { createSearchEngine, type SearchResult } from 'free-search-hub';
+
+const engine = await createSearchEngine(); // 100% via variáveis de ambiente
+try {
+  const res = await engine.search({ query: 'minha busca' });
+  const titles: string[] = res.results.map((r: SearchResult) => r.title);
+} finally {
+  await engine.shutdown();
+}
+```
+
+### Serviço HTTP
+
+Duas opções:
+
+1. **Standalone**: `npm start` (produção) ou `npm run dev` — sobe o servidor com o painel admin em `/`.
+2. **Embutido**: `import { createServer } from 'free-search-hub/api'` (exemplo acima).
+
+Autenticação via `API_KEY`/`ADMIN_API_KEY` (Bearer token), rate limit de 100 req/min por IP e CORS configurável via `ALLOWED_ORIGINS`.
 
 ## Testes
 

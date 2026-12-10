@@ -41,17 +41,23 @@
       "import": "./dist/config/index.js",
       "types": "./dist/config/index.d.ts",
       "default": "./dist/config/index.js"
+    },
+    "./api": {
+      "import": "./dist/api/server.js",
+      "types": "./dist/api/server.d.ts",
+      "default": "./dist/api/server.js"
     }
   },
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc && tsc-alias -p tsconfig.json --resolve-full-paths --resolve-full-extension .js && node -e \"const fs=require('fs'); const src='public'; const dst='dist/public'; fs.mkdirSync(dst,{recursive:true}); if(fs.existsSync(src)){fs.readdirSync(src).forEach(f=>fs.copyFileSync(src+'/'+f,dst+'/'+f)); console.log('Copied public files to dist');} else {console.log('No public directory found, skipping copy');}\"",
-    "dev": "tsx watch src/index.ts",
-    "start": "node dist/index.js",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc && tsc-alias -p tsconfig.json --resolve-full-paths --resolve-full-extension .js && node -e \"const fs=require('fs'); const src='public'; const dst='dist/public'; fs.mkdirSync(dst,{recursive:true}); if(fs.existsSync(src)){fs.readdirSync(src).forEach(f=>fs.copyFileSync(src+'/'+f,dst+'/'+f)); console.log('Copied public files to dist');} else {console.log('No public directory found, skipping copy');}\"",
+    "dev": "tsx watch src/cli.ts",
+    "start": "node dist/cli.js",
     "start:admin": "node dist/api/server.js",
     "dev:admin": "tsx watch src/api/server.ts",
     "test": "vitest run",
@@ -78,7 +84,7 @@
     "fallback",
     "free"
   ],
-  "author": "",
+  "author": "FREE SEARCH HUB Contributors",
   "license": "MIT",
   "dependencies": {
     "@fastify/cors": "^9.0.1",
@@ -86,11 +92,9 @@
     "@fastify/rate-limit": "^9.1.0",
     "@fastify/static": "^7.0.1",
     "axios": "^1.7.7",
-    "better-sqlite3": "^9.6.0",
     "bottleneck": "^2.19.5",
     "cheerio": "^1.0.0",
     "fastify": "^4.28.1",
-    "ioredis": "^5.4.1",
     "js-yaml": "^4.1.0",
     "pino": "^9.3.2",
     "pino-pretty": "^11.2.2",
@@ -98,6 +102,9 @@
     "rss-parser": "^3.13.0",
     "xml2js": "^0.6.2",
     "zod": "^3.23.8"
+  },
+  "optionalDependencies": {
+    "better-sqlite3": "^9.6.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.11",

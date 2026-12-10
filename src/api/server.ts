@@ -3,16 +3,21 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { getSearchEngine } from '@/core/search-engine';
-import { configurationManager } from '@/config';
+import { resolveAppConfig } from '@/config';
 import { getLogger, createLogger } from '@/utils/logger';
 import type { SearchQuery, SearchOptions, AppConfig } from '@/types';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
-const publicDir = join(__dirname, '..', '..', 'public');
+// dist/api/server.js -> dist/public (packaged); src/api/server.ts -> <root>/public (dev)
+const publicDir = [
+  join(__dirname, '..', 'public'),
+  join(__dirname, '..', '..', 'public'),
+].find(p => existsSync(p)) ?? join(__dirname, '..', 'public');
 
 const logger = getLogger().child({ component: 'api' });
 
@@ -26,7 +31,7 @@ function isApiRequest(request: FastifyRequest): boolean {
 }
 
 export async function createServer(config?: Partial<AppConfig>): Promise<FastifyInstance> {
-  const appConfig = (config || configurationManager.load()) as AppConfig;
+  const appConfig = resolveAppConfig(config);
   createLogger(appConfig.server);
 
   const server = Fastify({
@@ -210,7 +215,7 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
 
 export async function startServer(config?: Partial<AppConfig>): Promise<FastifyInstance> {
   const server = await createServer(config);
-  const appConfig = (config || configurationManager.load()) as AppConfig;
+  const appConfig = resolveAppConfig(config);
 
   try {
     await server.listen({ port: appConfig.server.port, host: appConfig.server.host });
@@ -223,8 +228,9 @@ export async function startServer(config?: Partial<AppConfig>): Promise<FastifyI
   return server;
 }
 
-// Entry point for direct execution
-const isMainModule = import.meta.url === `file://${process.argv[1]}`;
+// Entry point for direct execution (works on Windows and POSIX)
+const isMainModule = !!process.argv[1] &&
+  fileURLToPath(import.meta.url) === resolve(process.argv[1]);
 if (isMainModule) {
   startServer().catch(error => {
     logger.fatal({ error }, 'Failed to start server');

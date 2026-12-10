@@ -57,7 +57,9 @@ class SearchProviderImpl implements SearchProvider {
     this.adapter = adapter;
     this.config = config;
     this.displayName = adapter.providerName;
-    this.requiresApiKey = adapter.providerName === 'brave' || adapter.providerName === 'tavily' || adapter.providerName === 'exa' || adapter.providerName === 'jina';
+    // Jina AI works without an API key (reduced rate limit), so it is not
+    // treated as requiring one — see README provider table.
+    this.requiresApiKey = adapter.providerName === 'brave' || adapter.providerName === 'tavily' || adapter.providerName === 'exa';
     this.freeTierLimits = this.getFreeTierLimits(name);
   }
 

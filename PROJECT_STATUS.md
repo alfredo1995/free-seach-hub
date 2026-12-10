@@ -215,3 +215,34 @@ npm run build && npm start
 ```bash
 npm publish  # Requer `npm login` e autorização do owner
 ```
+
+---
+
+## Finalização da Release 1.0.0 (2026-12-10)
+
+Auditoria de release executada sobre o release candidate. Correções aplicadas e revalidadas:
+
+| Correção | Arquivo(s) |
+|----------|-----------|
+| `Partial<AppConfig>` mesclado sobre defaults via `resolveAppConfig()` (providers substitui o mapa, demais seções fazem merge) | `src/config/index.ts`, `src/core/search-engine.ts`, `src/api/server.ts` |
+| Singleton de storage liberado no `shutdown()` | `src/core/search-engine.ts` |
+| Métricas reais gravadas por tentativa de provedor e cache hit; cleanup por retenção no init | `src/core/provider-manager.ts`, `src/core/search-engine.ts` |
+| Entry points HTTP corrigidos (`cli.js`/`cli.ts`, `isMainModule` multiplataforma, `publicDir` dentro do pacote) | `package.json`, `src/api/server.ts` |
+| Jina AI sem API key (`requiresApiKey = false`) | `src/providers/factory.ts`, `src/adapters/jina-adapter.ts` |
+| Fallback continua em erros 401/403 de um provedor | `src/core/provider-manager.ts` |
+| `logLevel: 'silent'` aceito no schema | `src/config/index.ts` |
+| `better-sqlite3` → `optionalDependencies`; `ioredis` removido; `CHANGELOG.md` no pacote; build limpa `dist/` | `package.json` |
+| Novo subpath export `free-search-hub/api` (`createServer`/`startServer`) | `package.json` |
+
+### Validação final
+
+- Build, typecheck, lint: OK (2 warnings pré-existentes em `ssrf-protection.ts`, 0 erros)
+- Testes unitários: **202/202 passando**
+- `npm pack`: 119 arquivos, ~86 kB, inclui dist + README + LICENSE + CHANGELOG
+- Consumidor externo isolado (`../free-search-hub-consumer`): **13/13 checks** — instalação via tarball, imports públicos, engine, providers, busca real, cache, fallback, erros, métricas, shutdown/persistência
+- Serviço HTTP validado: `/api/health`, `/api/search` (fallback Jina→DuckDuckGo), `/api/metrics`
+
+### Estado
+
+- Versão: **1.0.0** — tag `v1.0.0` criada localmente
+- **Não publicado** no npm — aguardando autorização para push/publicação

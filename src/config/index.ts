@@ -18,7 +18,7 @@ const serverConfigSchema = z.object({
   host: z.string().default('0.0.0.0'),
   port: z.number().int().positive().default(3000),
   nodeEnv: z.enum(['development', 'production', 'test']).default('development'),
-  logLevel: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  logLevel: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   apiKey: z.string().optional(),
   adminApiKey: z.string().optional(),
   allowedOrigins: z.array(z.string().url()).optional(),
@@ -67,6 +67,62 @@ const appConfigSchema = z.object({
   databaseUrl: z.string().default('sqlite:./data/free-search-hub.db'),
   quotaResetDay: z.number().int().min(1).max(28).default(1),
 });
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function deepMerge<T>(base: T, override: unknown): T {
+  if (!isPlainObject(base) || !isPlainObject(override)) {
+    return override === undefined ? base : (override as T);
+  }
+  const out: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(override)) {
+    if (value === undefined) continue;
+    out[key] = isPlainObject(out[key]) && isPlainObject(value)
+      ? deepMerge(out[key], value)
+      : value;
+  }
+  return out as T;
+}
+
+/**
+ * Resolves a full AppConfig from an optional partial override.
+ *
+ * - Sections other than `providers` are deep-merged over the defaults loaded
+ *   from environment variables (`FREE_SEARCH_HUB_*` / standard env names).
+ * - `providers`, when provided, REPLACES the whole provider map. Each entry is
+ *   validated and completed with schema defaults (enabled, priority,
+ *   timeoutMs, maxRetries).
+ */
+export function resolveAppConfig(partial?: Partial<AppConfig>): AppConfig {
+  const base = configurationManager.load();
+  if (!partial) return base;
+
+  const { providers, ...rest } = partial;
+  const merged = deepMerge(base, rest) as AppConfig;
+
+  if (providers) {
+    merged.providers = Object.fromEntries(
+      Object.entries(providers).map(([key, cfg]) => {
+        const parsed = providerConfigSchema.safeParse({ ...cfg, name: cfg.name ?? key });
+        if (!parsed.success) {
+          const issues = parsed.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join(', ');
+          throw new Error(`Invalid provider config "${key}": ${issues}`);
+        }
+        return [key, parsed.data];
+      })
+    );
+  }
+
+  const result = appConfigSchema.safeParse(merged);
+  if (!result.success) {
+    const errors = result.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join('\n');
+    throw new Error(`Configuration validation failed:\n${errors}`);
+  }
+
+  return result.data;
+}
 
 export class ConfigurationManager {
   private config: AppConfig | null = null;

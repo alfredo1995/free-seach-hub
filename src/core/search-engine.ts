@@ -4,11 +4,11 @@ import type {
   NormalizedSearchResult,
   AppConfig,
 } from '@/types';
-import { configurationManager } from '@/config';
+import { resolveAppConfig } from '@/config';
 import { ProviderManager } from './provider-manager';
 import { QuotaManager } from './quota-manager';
 import { ResultNormalizer, DeduplicationEngine } from './result-processor';
-import { createStorage, StorageBackend } from '@/storage';
+import { createStorage, resetStorage, StorageBackend } from '@/storage';
 import { getLogger, createLogger } from '@/utils/logger';
 import { ProviderFactory } from '@/providers/factory';
 import { createHash } from 'crypto';
@@ -24,11 +24,11 @@ export class SearchEngine {
   private initialized = false;
 
   constructor(config?: Partial<AppConfig>) {
-    const fullConfig = config || configurationManager.load();
+    const fullConfig = resolveAppConfig(config);
     this.config = fullConfig as AppConfig;
     createLogger(this.config.server);
 
-    this.providerManager = new ProviderManager(this.config.circuitBreaker);
+    this.providerManager = new ProviderManager(this.config.circuitBreaker, this.config.metrics.enabled);
     this.resultNormalizer = new ResultNormalizer();
     this.deduplicationEngine = new DeduplicationEngine();
   }
@@ -92,7 +92,15 @@ export class SearchEngine {
     const dbPath = this.config.databaseUrl.replace('sqlite:', '');
     this.storage = await createStorage({ path: dbPath });
     await this.storage.initialize();
-    
+
+    if (this.config.metrics.enabled) {
+      try {
+        await this.storage.cleanupMetrics(this.config.metrics.retentionDays);
+      } catch (err) {
+        this.logger.warn({ err }, 'Failed to clean up old metrics');
+      }
+    }
+
     this.quotaManager = new QuotaManager(this.storage, this.config.quotaResetDay);
     this.providerManager.setDependencies(this.quotaManager, this.storage);
     
@@ -152,6 +160,9 @@ export class SearchEngine {
       if (cached) {
         const tookMs = Date.now() - startTime;
         this.logger.info({ query: queryString, tookMs }, 'Cache hit');
+        if (this.config.metrics.enabled) {
+          await this.recordMetricSafe('cache', 'search-hit', true, tookMs);
+        }
         return {
           ...cached,
           tookMs,
@@ -198,7 +209,24 @@ export class SearchEngine {
     } catch (error) {
       const tookMs = Date.now() - startTime;
       this.logger.error({ query: queryString, error, tookMs }, 'Search failed');
+      if (this.config.metrics.enabled) {
+        await this.recordMetricSafe('unknown', 'search', false, tookMs, (error as Error).message);
+      }
       throw error;
+    }
+  }
+
+  private async recordMetricSafe(
+    provider: string,
+    operation: string,
+    success: boolean,
+    latencyMs: number,
+    error?: string
+  ): Promise<void> {
+    try {
+      await this.storage?.recordMetric(provider, operation, success, latencyMs, error);
+    } catch (err) {
+      this.logger.warn({ err }, 'Failed to record metric');
     }
   }
 
@@ -348,6 +376,10 @@ export class SearchEngine {
   async shutdown(): Promise<void> {
     await this.providerManager.shutdown();
     await this.storage?.close();
+    // Release the module-level storage singleton so a subsequent engine
+    // does not reuse a closed backend.
+    await resetStorage();
+    this.storage = null;
     this.initialized = false;
     this.logger.info('Search engine shut down');
   }

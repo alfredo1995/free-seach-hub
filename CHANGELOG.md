@@ -85,6 +85,31 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+### Release candidate hardening
+
+#### Fixed
+- **Partial config crash**: `new SearchEngine(partial)` / `createSearchEngine(partial)` / `createServer(partial)` now merge overrides over environment defaults via `resolveAppConfig()` instead of casting an incomplete object to `AppConfig` (previously `config.fallback.providers` threw at runtime). The `providers` map, when provided, replaces the whole set and each entry is validated with schema defaults.
+- **Storage singleton leak**: `SearchEngine.shutdown()` now releases the module-level storage backend, so a subsequent engine no longer reuses a closed instance.
+- **HTTP entrypoints**: `npm start`/`npm run dev` now execute `dist/cli.js`/`src/cli.ts` (previously `index.js`, which has no side effects). `isMainModule` detection in `api/server.ts` now works on Windows.
+- **Admin panel assets**: `publicDir` resolves `dist/public` inside the packed tarball (previously pointed to unpackaged `<root>/public`, breaking `fastify-static` for consumers).
+- **Jina AI without API key**: `requiresApiKey` corrected to `false` in the factory and adapter, matching documented behaviour (works without key at reduced rate limit).
+- **Fallback on auth errors**: HTTP 401/403 from one provider no longer aborts the entire fallback chain — the next provider is tried.
+- **`logLevel: 'silent'`**: added to the config schema (valid Pino level used in tests/embeddings).
+
+#### Added
+- **Metrics recording**: every provider attempt (`search` operation, success/failure, latency, error) and cache hit (`cache`/`search-hit`) is persisted via `storage.recordMetric()` when `metrics.enabled` is true; `cleanupMetrics(retentionDays)` runs on engine init. `getMetrics()` and `GET /api/metrics` now return real data.
+- **`free-search-hub/api` subpath export**: programmatic access to `createServer()`/`startServer()` (Fastify).
+- **`resolveAppConfig()`** export from `free-search-hub/config`.
+- `CHANGELOG.md` included in the npm package (`files`).
+
+#### Changed
+- `better-sqlite3` moved to `optionalDependencies` — install no longer fails on Node versions without prebuilt binaries (e.g. Node 26+); JSON storage fallback engages automatically.
+- Removed unused `ioredis` dependency (Redis support was never implemented; `cache.redisUrl` remains reserved in config).
+- `build` script now cleans `dist/` before compiling.
+- Package `author` field filled.
+
+---
+
 ## Upgrade notes
 
 This is the initial public release. No prior version exists.

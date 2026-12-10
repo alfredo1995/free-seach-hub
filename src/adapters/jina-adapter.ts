@@ -20,7 +20,7 @@ interface JinaResult {
 
 export class JinaSearchProvider extends BaseProviderAdapter {
   readonly displayName = 'Jina AI Search';
-  readonly requiresApiKey = true;
+  readonly requiresApiKey = false;
   readonly freeTierLimits = { monthly: 10000, daily: 333 };
 
   constructor() {

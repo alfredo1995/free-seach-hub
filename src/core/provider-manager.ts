@@ -12,9 +12,14 @@ export class ProviderManager implements ProviderRegistry {
   private quotaManager: QuotaManager | null = null;
   private storage: StorageBackend | null = null;
   private circuitBreakerConfig: { threshold: number; timeoutMs: number; resetTimeoutMs: number };
+  private readonly metricsEnabled: boolean;
 
-  constructor(circuitBreakerConfig: { threshold: number; timeoutMs: number; resetTimeoutMs: number }) {
+  constructor(
+    circuitBreakerConfig: { threshold: number; timeoutMs: number; resetTimeoutMs: number },
+    metricsEnabled = true
+  ) {
     this.circuitBreakerConfig = circuitBreakerConfig;
+    this.metricsEnabled = metricsEnabled;
   }
 
   setDependencies(quotaManager: QuotaManager, storage: StorageBackend): void {
@@ -108,6 +113,7 @@ export class ProviderManager implements ProviderRegistry {
         }
       }
 
+      const attemptStart = Date.now();
       try {
         this.logger.debug({ provider: providerName, attempt: attempts + 1 }, 'Executing search');
 
@@ -121,6 +127,7 @@ export class ProviderManager implements ProviderRegistry {
         }
 
         await this.recordHealth(providerName, true, undefined);
+        await this.recordMetric(providerName, 'search', true, Date.now() - attemptStart);
 
         return { result, provider: providerName };
       } catch (error) {
@@ -130,6 +137,7 @@ export class ProviderManager implements ProviderRegistry {
         this.logger.warn({ provider: providerName, error: lastError.message }, 'Provider failed, trying fallback');
 
         await this.recordHealth(providerName, false, lastError.message);
+        await this.recordMetric(providerName, 'search', false, Date.now() - attemptStart, lastError.message);
 
         if (this.isRetryableError(lastError)) {
           continue;
@@ -147,6 +155,10 @@ export class ProviderManager implements ProviderRegistry {
     return (
       message.includes('429') ||
       message.includes('402') ||
+      // Auth/quota failures are provider-specific: another provider may still
+      // succeed, so they should not abort the whole fallback chain.
+      message.includes('401') ||
+      message.includes('403') ||
       message.includes('timeout') ||
       message.includes('econnreset') ||
       message.includes('etimedout') ||
@@ -247,6 +259,21 @@ export class ProviderManager implements ProviderRegistry {
     this.providers.clear();
     this.circuitBreakers.clear();
     this.logger.info('All providers shut down');
+  }
+
+  private async recordMetric(
+    providerName: string,
+    operation: string,
+    success: boolean,
+    latencyMs: number,
+    error?: string
+  ): Promise<void> {
+    if (!this.metricsEnabled || !this.storage) return;
+    try {
+      await this.storage.recordMetric(providerName, operation, success, latencyMs, error);
+    } catch (err) {
+      this.logger.warn({ provider: providerName, err }, 'Failed to record metric');
+    }
   }
 
   private async recordHealth(
