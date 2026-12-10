@@ -3,7 +3,7 @@
 <img width="1430" height="566" alt="image" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
 
 
-1. **Abrir o PowerShell e acessar a pasta do projeto:**
+1. **PowerShell e acessar a pasta do projeto:**
    ```powershell
    cd "$env:USERPROFILE\Documents\free-seach-hub"
    ```
