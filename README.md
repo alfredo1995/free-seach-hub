@@ -64,12 +64,14 @@ npm >= 10.0.0
 ## Instalação
 
 ```
-## Git Bash
+## GitBash
 git clone https://github.com/alfredo1995/free-seach-hub
 cd free-seach-hub
 npm install
-cp .env.example .env
-# Edite .env com suas API keys
+cp .env.example .env //Edite .env com suas API keys
+npm run build // Produção 
+npm start
+
 
 ## PowerShell
 cd "$env:USERPROFILE\Documents\free-seach-hub"
@@ -117,17 +119,6 @@ CIRCUIT_BREAKER_RESET_TIMEOUT=30000
 
 # Banco de dados
 DATABASE_URL=sqlite:./data/free-search-hub.db
-```
-
-## Uso como serviço HTTP
-
-```bash
-# Desenvolvimento
-npm run dev
-
-# Produção
-npm run build
-npm start
 ```
 
 ### Endpoints
