@@ -1,0 +1,56 @@
+API-KEYS
+
+#PROVEDORES DE API DE BUSCA
+Tavily : tvly-156oCJ-nDiHNyGTR9o01N17R7SjhZUeIRx6493g13boHkhhjt
+Brava  : BSAhcRMajHEgYEOG4bXa1K3DzLwddOI
+Exa    : cc867cf3-4018-4a63-b194-3b5fbbde999d
+Jina   : jina_3964bd56bdf14ef5b17b3063324216d9ZRhNw_LXQx6CinBAZv_l0giO7JCj
+Apify ID : 1LCJ6Nf8PKX3aOWtY
+Apify API TOKEN: apify_api_A7jYIyo04lYFigyI53BhrtZDsasfIP1b2Hkk
+ScraperAPI: 969b22461499fe7552199a004e479e5c
+ScrapingBee : CF05IMBURNL3ZQ5C4KNYFAZZ908FEUK3Q7UA5VUCC62MY7VY1VT6CN89M4XZ7VBN9H3IKEDXZLEUJNDQ
+Zenrows : a04f5a72bf9bf4933ea5fc0a83cb36ac41cc9ea9
+Zyte  : 5418d6b0e5dc42d2a6c5a333ff59dd18
+Firecrawl : fc-24e22931379f4588b1b95497ed8b95d5
+Context.dev : ctxt_secret_17db317a48fd48ccaecea8c278b5e7d1
+linkup : da2e0bab01b8f6cee30686c8fb3ddaaf163d1fbcdf647d7984721fed1fbc8aa5
+searchapi : jYLRz7rKuCL5CjRWrzTFFDUQ
+serper  : f0a74163529debd70522aec24d61d3f6339d0f4c
+you.com : ydc-sk-2f7ac42490d5b172-2Y1r8ShFdnOODTrIF1lNE5QzOJZe7Vm3-5a678219
+parrallel platform : LU1okXyua8IQMbRW8L5djOPbANbbN6lEvcllHWtr
+Crawl4AI : sk_live_e730059b3f870a10239c3685b809d82c458f6eecfa670b76
+
+
+
+#BANCO DE DADOS 
+//job
+# URL obtida de supabase/.temp/linked-project.json (projeto já linkado via CLI)
+SUPABASE TOKEN : sbp_fc9d29888c509037d4c33d23ed442bfd82885852
+NEXT_PUBLIC_SUPABASE_URL=https://eilsawuqreyyaxjvcuoy.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_auZ-7uRDpfT9Larv2ecdcw_jtp3Q...
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_dDjR6BwpSrpMEcId2NpgPQ_qSaMZhB0
+
+//free
+senha-freeroll-poker : https://czbvwgiouykfmsdprazz.supabase.co
+api key : senha-freeroll-poker : https://czbvwgiouykfmsdprazz.supabase.co
+secrete key : sb_publishable_xsA7JT5YzZmnFJQ1MGQuIw_e4nP9hLj
+SUPABASE_ACCESS_TOKEN : sbp_fcb9f97ea8b930f622f264788a5da6e90d86969c
+
+
+
+# Groq — console.groq.com > API Keys
+GROQ_API_KEY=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
+GROQ_MODEL=llama-3.3-70b-versatile
+
+# Inngest — app.inngest.com > app job-agent-ai > Settings
+INNGEST_EVENT_KEY=jLkp_H-0liLFzHIq9IcBHmORqR0PU2ZA2w-VFUY2XdQzG1L0YhxcHE3v0sLSHhSj3sWo7XOaSrrPW9DA7qwtxA
+INNGEST_SIGNING_KEY=signkey-prod-3eeb4932a0dcd8bd9b0f43a783be2a20f531340e2641ac6f1f3bb4e813d5ec2b
+
+
+CLAUDEFLAME API TOKEN : cfut_ILcfnff2Xl4wmr3uSX9SqoSgnPFmLLjbz3pntPlz3a538ccb
+CLAUDEFLAME API KEY: cfk_nDBlpyXeQmjFclUyhrNpUfGnVdVQGRCn9f7adla2e880c0c6
+
+
+
+
+
