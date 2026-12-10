@@ -49,7 +49,7 @@ O Hub registra **21 provedores**: 17 APIs de busca que usam chave (algumas opcio
 | ScraperAPI | ✅ | Trial/créditos | Google SERP estruturado | `SCRAPERAPI_API_KEY` |
 | ScrapingBee | ✅ | Trial/créditos | Google SERP | `SCRAPINGBEE_API_KEY` |
 | Zenrows | ✅ | Trial/créditos | Fetch + extract | `ZENROWS_API_KEY` |
-| Apify | ✅ + `actorId` | Créditos Apify | Actor platform | `APIFY_API_TOKEN` (+ `APIFY_ACTOR_ID`) |
+| Apify | ✅  | Créditos Apify | Actor platform | `APIFY_API_TOKEN` (+ `APIFY_ACTOR_ID`) |
 | Zyte Search | ✅ | Trial/créditos | SERP estruturado | `ZYTE_API_KEY` |
 | Firecrawl | ✅ | Trial/créditos | Search + scrape | `FIRECRAWL_API_KEY` |
 | Context.dev | Opcional | Keyless básico | Search API | `CONTEXTDEV_API_KEY` |
