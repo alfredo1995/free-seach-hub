@@ -244,6 +244,7 @@ export class SearchEngine {
 
   async getProvidersStatus(): Promise<Array<{
     name: string;
+    priority: number;
     enabled: boolean;
     healthy: boolean;
     quota: {
@@ -266,6 +267,7 @@ export class SearchEngine {
     // cada provedor, inclusive os ignorados no registro (ex: sem API key).
     const result: Array<{
       name: string;
+      priority: number;
       enabled: boolean;
       healthy: boolean;
       quota: { used: number; limit: number; remaining: number };
@@ -280,6 +282,7 @@ export class SearchEngine {
 
       result.push({
         name,
+        priority: provider ? provider.getConfig().priority : config.priority,
         enabled: provider ? provider.getConfig().enabled : config.enabled,
         healthy: provider ? (health?.healthy ?? false) : false,
         quota: quota

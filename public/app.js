@@ -382,7 +382,7 @@ class AdminPanel {
         <td>
           <span class="badge ${p.healthy ? 'success' : 'danger'}">${p.healthy ? 'Saudável' : 'Não saudável'}</span>
         </td>
-        <td>${p.quota?.limit || 0}</td>
+        <td>${p.priority ?? 0}</td>
         <td>${p.quota?.used || 0} / ${p.quota?.limit || '∞'}</td>
         <td>
           <span class="circuit-breaker ${p.circuitBreaker || 'unknown'}">${p.circuitBreaker || 'desconhecido'}</span>
@@ -447,7 +447,7 @@ class AdminPanel {
       const data = await this.apiRequest('/api/providers');
       const select = document.getElementById('searchProvider');
       if (select) {
-        const enabledProviders = (data.providers || []).filter(p => p.enabled && p.healthy);
+        const enabledProviders = (data.providers || []).filter(p => p.enabled);
         select.innerHTML = '<option value="auto">Automático (com fallback)</option>' +
           enabledProviders.map(p => `<option value="${p.name}">${p.name} (${this.getProviderType(p.name)})</option>`).join('');
       }
@@ -545,7 +545,7 @@ class AdminPanel {
     try {
       const data = await this.apiRequest('/api/providers');
       const providers = data.providers || [];
-      const enabled = providers.filter(p => p.enabled).sort((a, b) => (a.quota?.limit || 0) - (b.quota?.limit || 0));
+      const enabled = providers.filter(p => p.enabled).sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
       
       const container = document.getElementById('fallbackOrderList');
       if (!container) return;
