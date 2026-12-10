@@ -2,8 +2,6 @@
 
 <img width="1430" height="766" alt="image" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
 
-# FREE SEARCH HUB
-
 Guia rápido de comandos para configurar e rodar o projeto localmente no Windows via PowerShell.
 
 ## Como rodar o projeto
@@ -26,7 +24,6 @@ Guia rápido de comandos para configurar e rodar o projeto localmente no Windows
 4. **Acessar no navegador:**
    Abra o endereço [http://localhost:3000](http://localhost:3000)
 
-Infraestrutura independente e reutilizável de busca, com múltiplos provedores, fallback automático, normalização, deduplicação e resiliência integrada.
 
 ## O que é
 
