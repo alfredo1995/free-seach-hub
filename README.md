@@ -2,8 +2,6 @@
 
 > Free Search Hub é um motor de busca unificado — orquestra múltiplos provedores com fallback automático, circuit breaker e controle de cotas.
 
-<img width="1430" height="766" alt="Free Search Hub dashboard" src="https://github.com/user-attachments/assets/73a3714b-23ad-438e-bf5c-b6963e9e8f92" />
-
 ## Executar localmente
 
 ```powershell
