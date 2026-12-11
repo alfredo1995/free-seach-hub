@@ -132,13 +132,18 @@ export class HubObject implements Fetcher {
       if (this.rateLimited(remoteAddress)) return send(429, { message: 'Limite de requisições atingido' });
       const match = this.matchRoute(service.routes, url, request.method);
       routePath = match?.route.path;
-      const cookies = parseCookies(request.headers.get('Cookie'));
+      let cookieHeader = request.headers.get('Cookie');
+      if (!cookieHeader) cookieHeader = request.headers.get('X-Forwarded-Cookie');
+      const sessionTokenHeader = request.headers.get('X-Session-Token');
+      const cookies = parseCookies(cookieHeader);
       const adapted: HubRequest = {
         path: routePath ?? url.pathname, method: request.method, remoteAddress,
         headers: Object.fromEntries(request.headers), query: Object.fromEntries(url.searchParams), params: match?.params ?? {},
       };
       if (cookies.fsh_admin_session) {
         adapted.headers.cookie = `fsh_admin_session=${cookies.fsh_admin_session}`;
+      } else if (sessionTokenHeader) {
+        adapted.headers.cookie = `fsh_admin_session=${sessionTokenHeader}`;
       }
       const failure = service.authorize(adapted);
       if (failure) return send(failure.status, { message: failure.message });
@@ -206,7 +211,19 @@ export class HubObject implements Fetcher {
 export default {
   fetch(request: Request, env: Env) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/')) return env.HUB.getByName('primary').fetch(request);
+    if (url.pathname.startsWith('/api/')) {
+      const newRequest = new Request(request);
+      const cookie = request.headers.get('Cookie');
+      if (cookie) {
+        const match = cookie.match(/fsh_admin_session=([^;]+)/);
+        if (match) {
+          newRequest.headers.set('X-Session-Token', match[1]);
+        }
+        newRequest.headers.set('Cookie', cookie);
+        newRequest.headers.set('X-Forwarded-Cookie', cookie);
+      }
+      return env.HUB.getByName('primary').fetch(newRequest);
+    }
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) url.pathname = '/';
     if (url.pathname === '/login') return env.ASSETS.fetch(new Request(url, request));
     return env.ASSETS.fetch(new Request(url, request));
