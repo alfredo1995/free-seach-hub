@@ -2,7 +2,7 @@
 
 ## Etapa 3 · 11 de dezembro de 2026
 
-O [Hub foi publicado em produção](https://free-search-hub.alfredogomes1995.workers.dev) no Worker `fa8ba408-169a-4f4a-9421-63b4ce1e13cc`. A opção **Criar conta** vincula um projeto a uma chave individual, configura a descoberta e mostra sua produtividade. O painel administrativo permite editar os consumidores, ajustar cotas, pausar, reativar e excluir o acesso preservando os registros históricos.
+**Situação da etapa — parcialmente concluída.** O Hub está em produção no Worker `3e79c383-612f-4915-88de-79d6ec35ff52`, revisão `90bc005`. A opção **Criar conta** vincula um projeto a uma chave individual, configura a descoberta e mostra sua produtividade. O painel administrativo permite editar os consumidores, ajustar cotas, pausar, reativar e excluir o acesso preservando os registros históricos. A persistência de vagas pelo Job Agent AI está bloqueada pela credencial da base desse consumidor. [Hub em produção](https://free-search-hub.alfredogomes1995.workers.dev) · [Revisão publicada](https://github.com/alfredo1995/free-seach-hub/commit/90bc005)
 
 ### Descoberta e produtividade
 
@@ -21,6 +21,8 @@ O histórico detalhado continua limitado a 5.000 pesquisas. Os agregados de pesq
 | Resultados aceitos pelos consumidores em produção | — | 4, todos do Senha Freeroll Poker |
 
 O teste de cadastro no Edge criou e removeu uma identidade de validação. A chave consultou o Hacker News, obteve três resultados e registrou uma avaliação idempotente. O teste também verificou o bloqueio de acesso a outro projeto. O painel administrativo abriu em 11 telas no desktop e três no mobile, com zero erros de página. A versão empacotada do SDK acessou a saúde pública em produção. [Cadastro no desktop](./audit/evidence/etapa3/02-cadastro.png) · [Conta no mobile](./audit/evidence/etapa3/03-conta-mobile.png) · [Dashboard no desktop](./audit/evidence/etapa3/04-dashboard.png) · [Dashboard no mobile](./audit/evidence/etapa3/05-dashboard-mobile.png) · [Gestão de fontes](./audit/evidence/etapa3/06-fontes.png) · [Resultado do cadastro](./audit/evidence/etapa3/cadastro.json)
+
+O painel de provedores mostra a taxa de sucesso e os fatores medidos que influenciam a prioridade. O Edge conferiu a renderização da taxa e dos motivos retornados para o Parallel na API de produção. [Produtividade por provedor no Edge](./audit/evidence/etapa3/07-produtividade-provedores.png) · [Validação da taxa e dos motivos](./audit/evidence/etapa3/painel-provedores.json)
 
 O reteste confirmou Firecrawl, Parallel, RSS, Atom, Sitemap, LangSearch, SocialCrawl e Hacker News. Context.dev permaneceu em cooldown. Exa respondeu 403. DuckDuckGo apresentou um desafio automatizado e You.com respondeu 429. As chaves cuja cobrança não pôde ser verificada permaneceram bloqueadas. [Resultados individuais e configuração do agendamento](./audit/evidence/etapa3/verificacoes.json)
 
