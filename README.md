@@ -18,7 +18,7 @@ Abra [http://localhost:3000](http://localhost:3000) para executar no computador.
 
 `POST /api/search` aceita uma chave de consumo no cabeçalho `Authorization: Bearer …`. Sem provedor explícito, a rota usa a categoria solicitada em `options.category` (`search`, `scraping`, `crawling` ou `discovery`). Uma consulta com `options.sourceUrls` usa descoberta por padrão. A ordem efetiva considera a prioridade configurada, os resultados úteis, a latência, as falhas e a franquia restante. A execução filtra provedores pelo custo verificado, disponibilidade, cooldown e circuit breaker. O painel mostra o plano atual e registra as tentativas da busca.
 
-O modo HTTP usa os endpoints gratuitos sem chave de Context.dev, Exa, Parallel e You.com. Também usa DuckDuckGo, RSS, Atom, Sitemap e a modalidade verificada do Firecrawl. Tavily exige confirmação verificável de PAYGO com limite zero e saldo suficiente. A declaração local e as cotas do Hub são configurações operacionais e não alteram o faturamento do fornecedor.
+O modo HTTP consulta os perfis públicos de Context.dev, Exa, Parallel e You.com, além de DuckDuckGo, RSS, Atom, Sitemap e Hacker News. LangSearch usa a chave existente no plano Free, com uma cota local de até 33 chamadas diárias. Firecrawl, Tavily e SocialCrawl verificam a franquia externa antes de uma busca autenticada. O SocialCrawl exige saldo, recarga desativada e ausência de cartão. O painel mostra as unidades informadas pelo provedor e as tentativas contadas pelo Hub. [Política dos provedores](./PROVIDERS.md)
 
 No Cloudflare, Workers serve os arquivos estáticos e encaminha a API para um Durable Object com SQLite. O objeto coordena cotas, histórico, cache, configuração e descoberta. Um Cron Trigger verifica projetos vencidos a cada minuto. Os handlers da API são compartilhados com o servidor Fastify local. O plano Free inclui 100 mil requisições diárias de Worker, 5 milhões de leituras e 100 mil gravações diárias de linhas de Durable Object, com limites compartilhados pela conta. [Limites do Workers](https://developers.cloudflare.com/workers/platform/limits/) · [Cobrança de Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 
@@ -48,9 +48,11 @@ O Discovery Engine de `SENHA FREEROLL POKER` também consome a biblioteca. Os co
 
 ## Provedores
 
-O Hub registra **21 provedores**, com adaptadores de pesquisa web, scraping, crawling e descoberta. O catálogo de endpoints e credenciais está em [PROVIDERS.md](./PROVIDERS.md). O painel mostra o estado observado, as cotas locais e os saldos de conta disponíveis.
+O Hub tem **26 adaptadores** de pesquisa web, scraping, crawling e descoberta. O catálogo também mostra a entrada APISH, que aguarda um adaptador. O painel usa as tentativas persistidas, a disponibilidade observada, as cotas locais e os saldos externos disponíveis. [Catálogo de provedores](./PROVIDERS.md)
 
 RSS, Atom e Sitemap são acionados por fonte. Uma pesquisa web automática usa os provedores elegíveis para o tipo de consulta.
+
+O Discovery Engine alterna consultas definidas e geradas por projeto. A cada ciclo agendado, executa até uma consulta web e uma semente, verifica a disponibilidade das URLs candidatas e revalida fontes existentes quando vencidas. Projetos com geração automática também podem incorporar feeds e sitemaps anunciados nas páginas descobertas. `consumerId` vincula os resultados do projeto às métricas da chave desse consumidor. `searchProvider` permite selecionar um índice especializado como `hackernews`. O dashboard usa o horário de Brasília e apresenta a produtividade diária, semanal e mensal a partir do histórico persistido.
 
 ### Detalhes dos provedores com chave
 

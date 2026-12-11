@@ -25,26 +25,6 @@ function json(data: object, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
 }
 
-function parseCookies(cookieHeader: string | null): Record<string, string> {
-  const cookies: Record<string, string> = {};
-  if (!cookieHeader) return cookies;
-  for (const part of cookieHeader.split(';')) {
-    const [name, ...rest] = part.split('=');
-    if (name && rest.length) {
-      cookies[name.trim()] = rest.join('=').trim();
-    }
-  }
-  return cookies;
-}
-
-function setSessionCookieHeaders(headers: Headers, token: string, maxAge: number) {
-  headers.append('Set-Cookie', `fsh_admin_session=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`);
-}
-
-function clearSessionCookieHeaders(headers: Headers) {
-  headers.append('Set-Cookie', 'fsh_admin_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
-}
-
 export class HubObject implements Fetcher {
   private readonly storage: WorkerStorage;
   private service?: ReturnType<typeof createHubService>;
@@ -132,19 +112,10 @@ export class HubObject implements Fetcher {
       if (this.rateLimited(remoteAddress)) return send(429, { message: 'Limite de requisições atingido' });
       const match = this.matchRoute(service.routes, url, request.method);
       routePath = match?.route.path;
-      let cookieHeader = request.headers.get('Cookie');
-      if (!cookieHeader) cookieHeader = request.headers.get('X-Forwarded-Cookie');
-      const sessionTokenHeader = request.headers.get('X-Session-Token');
-      const cookies = parseCookies(cookieHeader);
       const adapted: HubRequest = {
         path: routePath ?? url.pathname, method: request.method, remoteAddress,
         headers: Object.fromEntries(request.headers), query: Object.fromEntries(url.searchParams), params: match?.params ?? {},
       };
-      if (cookies.fsh_admin_session) {
-        adapted.headers.cookie = `fsh_admin_session=${cookies.fsh_admin_session}`;
-      } else if (sessionTokenHeader) {
-        adapted.headers.cookie = `fsh_admin_session=${sessionTokenHeader}`;
-      }
       const failure = service.authorize(adapted);
       if (failure) return send(failure.status, { message: failure.message });
       if (!match) return send(404, { message: 'Rota inexistente' });
@@ -157,37 +128,14 @@ export class HubObject implements Fetcher {
         catch { return send(400, { message: 'Corpo JSON inválido' }); }
       }
       let status = 200;
-      const replyHeaders = new Headers();
-      const replyCookies: string[] = [];
+      let sent: object | undefined;
       const reply = {
         code(value: number) { status = value; return reply; },
-        send(_payload: unknown) { return reply; },
-        setCookie(name: string, value: string, options: { httpOnly: boolean; secure: boolean; sameSite: 'lax' | 'strict' | 'none'; path: string; maxAge: number }) {
-          const cookie = `${name}=${value}; HttpOnly; Secure; SameSite=${options.sameSite}; Path=${options.path}; Max-Age=${options.maxAge}`;
-          replyCookies.push(cookie);
-          return reply;
-        },
-        clearCookie(name: string, options: { path: string }) {
-          const cookie = `${name}=; HttpOnly; Secure; SameSite=Lax; Path=${options.path}; Max-Age=0`;
-          replyCookies.push(cookie);
-          return reply;
-        },
-        header(name: string, value: string) { replyHeaders.set(name, value); return reply; },
+        send(payload: object) { sent = payload; return reply; },
+        header(name: string, value: string) { headers.set(name, value); return reply; },
       };
       const data = await match.route.handle(adapted, reply);
-      if (replyCookies.length) {
-        for (const cookie of replyCookies) {
-          headers.append('Set-Cookie', cookie);
-        }
-      }
-      if (adapted.path === '/api/admin/login' && data && typeof data === 'object' && 'authenticated' in data && data.authenticated) {
-        const sessionToken = (data as { sessionToken?: string }).sessionToken;
-        if (sessionToken) setSessionCookieHeaders(headers, sessionToken, 8 * 60 * 60);
-      }
-      if (adapted.path === '/api/admin/logout') {
-        clearSessionCookieHeaders(headers);
-      }
-      return send(status, data as object | undefined);
+      return send(status, sent ?? data as object | undefined);
     } catch (error) {
       const { status, payload } = apiError(error, { id: randomUUID(), method: request.method, route: routePath });
       return send(status, payload);
@@ -212,17 +160,7 @@ export default {
   fetch(request: Request, env: Env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
-      const newRequest = new Request(request);
-      const cookie = request.headers.get('Cookie');
-      if (cookie) {
-        const match = cookie.match(/fsh_admin_session=([^;]+)/);
-        if (match) {
-          newRequest.headers.set('X-Session-Token', match[1]);
-        }
-        newRequest.headers.set('Cookie', cookie);
-        newRequest.headers.set('X-Forwarded-Cookie', cookie);
-      }
-      return env.HUB.getByName('primary').fetch(newRequest);
+      return env.HUB.getByName('primary').fetch(request);
     }
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) url.pathname = '/';
     if (url.pathname === '/login') return env.ASSETS.fetch(new Request(url, request));

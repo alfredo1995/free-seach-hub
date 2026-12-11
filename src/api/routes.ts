@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { SearchEngine } from '@/core/search-engine';
 import { errorMessage, SearchExecutionError } from '@/core/operations';
 import { DiscoveryEngine, discoveryProjectSchema } from '@/discovery/engine';
+import { discoveryProductivity } from '@/discovery/productivity';
 import { resolveAppConfig } from '@/config';
 import { getLogger } from '@/utils/logger';
 import type { AppConfig } from '@/types';
@@ -82,8 +83,6 @@ export type HubMethod = 'GET' | 'POST' | 'PUT' | 'PATCH';
 interface HubReply {
   code(status: number): HubReply;
   send(payload: unknown): HubReply;
-  setCookie(name: string, value: string, options: { httpOnly: boolean; secure: boolean; sameSite: 'lax' | 'strict' | 'none'; path: string; maxAge: number }): HubReply;
-  clearCookie(name: string, options: { path: string }): HubReply;
   header(name: string, value: string): HubReply;
 }
 type HubHandler = (request: HubRequest, reply: HubReply) => unknown;
@@ -134,14 +133,14 @@ function recordLoginAttempt(ip: string, success: boolean) {
   }
 }
 
-function getSessionSecret(): string {
+function getSessionSecret(adminKey?: string): string {
   const secret = process.env.SESSION_SECRET;
   if (secret && secret.length >= 32) {
     return secret;
   }
-  const adminApiKey = process.env.ADMIN_API_KEY || process.env.FREE_SEARCH_HUB_ADMIN_API_KEY;
-  if (!adminApiKey || adminApiKey.length < 32) {
-    throw new Error('SESSION_SECRET or ADMIN_API_KEY (min 32 chars) must be set for session signing');
+  const adminApiKey = process.env.ADMIN_API_KEY || process.env.FREE_SEARCH_HUB_ADMIN_API_KEY || adminKey;
+  if (!adminApiKey) {
+    throw new Error('Chave administrativa ausente');
   }
   return createHash('sha256').update(adminApiKey + 'session-signing').digest('hex');
 }
@@ -155,16 +154,16 @@ function getAdminCredentials(): { username: string; password: string } {
   return { username, password };
 }
 
-function signSession(data: object): string {
-  const secret = getSessionSecret();
+function signSession(data: object, adminKey?: string): string {
+  const secret = getSessionSecret(adminKey);
   const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
   const signature = createHash('sha256').update(payload + '.' + secret).digest('base64url');
   return payload + '.' + signature;
 }
 
-function verifySession(token: string): { username: string; exp: number } | null {
+function verifySession(token: string, adminKey?: string): { username: string; exp: number } | null {
   try {
-    const secret = getSessionSecret();
+    const secret = getSessionSecret(adminKey);
     const [payload, signature] = token.split('.');
     if (!payload || !signature) return null;
     const expected = createHash('sha256').update(payload + '.' + secret).digest('base64url');
@@ -198,17 +197,7 @@ function getClientIp(request: HubRequest): string {
 }
 
 function setSessionCookie(reply: HubReply, token: string, maxAge: number) {
-  reply.setCookie(SESSION_COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: 'lax',
-    path: '/',
-    maxAge,
-  });
-}
-
-function clearSessionCookie(reply: HubReply) {
-  reply.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+  reply.header('Set-Cookie', `${SESSION_COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`);
 }
 
 export async function createHubService(config?: Partial<AppConfig>, options: ServiceOptions = {}) {
@@ -239,18 +228,19 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     const cookies = parseCookies(request.headers.cookie);
     const sessionToken = cookies[SESSION_COOKIE_NAME];
     if (sessionToken) {
-      const session = verifySession(sessionToken);
+      const session = verifySession(sessionToken, admin());
       if (session) {
         request.session = session;
-        if (path.startsWith('/api/admin/') || path === '/api/admin/session' || path === '/api/history' || path === '/api/logs' || (request.method !== 'GET' && path.startsWith('/api/providers/'))) return;
+        return;
       }
     }
 
-    // Allow /api/admin/session GET/POST to pass through without auth (handler checks request.session or x-hub-local)
-    if (path === '/api/admin/session' && (request.method === 'GET' || request.method === 'POST')) return;
-
     const auth = request.headers.authorization;
     const provided = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : undefined;
+    if (path === '/api/admin/session') {
+      if (equal(provided, admin())) request.session = { username: 'Administrador', exp: 0 };
+      return;
+    }
     const privileged = path.startsWith('/api/admin/') || ['/api/history', '/api/logs'].includes(path)
       || (request.method !== 'GET' && path.startsWith('/api/providers/'));
     if (equal(provided, admin()) || (!privileged && equal(provided, key()))) return;
@@ -284,11 +274,10 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     let success = false;
     try {
       const credentials = getAdminCredentials();
-      if (timingSafeEqual(Buffer.from(input.username), Buffer.from(credentials.username)) &&
-          timingSafeEqual(Buffer.from(input.password), Buffer.from(credentials.password))) {
+      if (equal(input.username, credentials.username) && equal(input.password, credentials.password)) {
         success = true;
         const sessionData = { username: credentials.username, exp: Date.now() + SESSION_TTL_SECONDS * 1000 };
-        const signedToken = signSession(sessionData);
+        const signedToken = signSession(sessionData, admin());
         setSessionCookie(reply, signedToken, SESSION_TTL_SECONDS);
         return { authenticated: true, username: credentials.username, sessionToken: signedToken };
       }
@@ -299,7 +288,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   });
 
   server.post('/api/admin/logout', async (_request, reply) => {
-    clearSessionCookie(reply);
+    setSessionCookie(reply, '', 0);
     return { success: true };
   });
 
@@ -310,7 +299,13 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     return { authenticated: false };
   });
 
-  server.post('/api/admin/session', async request => {
+  server.post('/api/admin/session', async (request, reply) => {
+    const auth = request.headers.authorization;
+    if (typeof auth === 'string' && auth.startsWith('Bearer ') && equal(auth.slice(7), admin())) {
+      const username = 'Administrador';
+      setSessionCookie(reply, signSession({ username, exp: Date.now() + SESSION_TTL_SECONDS * 1000 }, admin()), SESSION_TTL_SECONDS);
+      return { authenticated: true, username };
+    }
     if (!request.headers['x-hub-local'] || !localBrowser(request) || app.server.nodeEnv === 'production' || app.server.adminApiKey) {
       throw httpError('Entre com a chave administrativa', 403);
     }
@@ -401,7 +396,10 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   });
   server.get('/api/admin/dashboard', async () => {
     const providers = await hub.getProvidersStatus();
-    return { providers, metrics: await hub.getMetrics(), health: await hub.healthCheck(providers) };
+    return {
+      providers, metrics: await hub.getMetrics(), health: await hub.healthCheck(providers),
+      productivity: discoveryProductivity(discovery, hub.searchHistory(), hub.managedSettings().consumers ?? []),
+    };
   });
   server.get('/api/admin/fallback', async request => {
     const { category } = z.object({ category: categories.default('search') }).parse(request.query);

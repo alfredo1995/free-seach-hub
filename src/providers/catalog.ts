@@ -24,11 +24,12 @@ export const providerCatalog: Readonly<Record<string, Definition>> = {
   rss: ['discovery', 'none', 'https://www.rssboard.org/rss-specification'],
   atom: ['discovery', 'none', 'https://www.rfc-editor.org/rfc/rfc4287'],
   sitemap: ['discovery', 'none', 'https://www.sitemaps.org/protocol.html'],
-  langsearch: ['search', 'required', 'https://api.langsearch.com/v1/web-search'],
+  langsearch: ['search', 'required', 'https://langsearch.com/pricing'],
   hasdata: ['scraping', 'required', 'https://api.hasdata.com/scrape/google/serp'],
   browserbase: ['search', 'required', 'https://api.browserbase.com/v1/search'],
-  socialcrawl: ['scraping', 'required', 'https://www.socialcrawl.dev/v1/'],
+  socialcrawl: ['scraping', 'required', 'https://www.socialcrawl.dev/docs/web'],
   apish: ['search', 'required', 'https://api.apish.io/'],
+  hackernews: ['search', 'none', 'https://hn.algolia.com/api'],
 };
 
 export function providerDefinition(name: string): Definition {

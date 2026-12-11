@@ -14,9 +14,11 @@ function makeConfig(name: string, overrides: Partial<ProviderConfig> = {}): Prov
 }
 
 describe('ProviderFactory', () => {
-  it('lists all 21 available providers', () => {
+  it('lists the 26 implemented providers', () => {
     const available = ProviderFactory.getAvailableProviders();
-    expect(available).toHaveLength(21);
+    expect(available).toHaveLength(26);
+    expect(available).toEqual(expect.arrayContaining(['langsearch', 'hasdata', 'browserbase', 'socialcrawl', 'hackernews']));
+    expect(available).not.toContain('apish');
     expect(available).toEqual(expect.arrayContaining([
       'brave',
       'tavily',

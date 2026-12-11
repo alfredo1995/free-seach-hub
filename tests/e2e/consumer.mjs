@@ -50,7 +50,7 @@ console.log(JSON.stringify({ http: first.status, provider: first.data.provider, 
 
 if (process.env.FSH_NPM_SMOKE === '1') {
   const hub = await import('free-search-hub');
-  assert.equal(hub.ProviderFactory.getAvailableProviders().length, 21);
+  assert.equal(hub.ProviderFactory.getAvailableProviders().length, 26);
   const database = join(await mkdtemp(join(tmpdir(), 'fsh-external-npm-')), 'external.db');
   const engine = await hub.createSearchEngine({
     server: { zeroCostOnly: true, logLevel: 'silent' }, databaseUrl: 'sqlite:' + database,

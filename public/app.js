@@ -3,12 +3,13 @@ const value = name => id(name).value.trim();
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]));
-const date = value => value ? new Date(value).toLocaleString('pt-BR') : '—';
+const date = value => value ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—';
 const list = (value, separator = ',') => value.split(separator).map(item => item.trim()).filter(Boolean);
 const label = {
   available: 'Disponível', disabled: 'Desabilitado', unconfigured: 'Não configurado', untested: 'Não testado',
   temporary_error: 'Temporariamente indisponível', quota_exhausted: 'Cota esgotada', circuit_open: 'Circuit breaker aberto',
   auth_error: 'Erro de autenticação', operational_error: 'Erro operacional', cost_blocked: 'Custo zero não confirmado',
+  unimplemented: 'Sem adaptador', stale: 'Verificação vencida', unavailable: 'Indisponível', unchecked: 'Aguardando verificação',
   search: 'Pesquisa web', scraping: 'Scraping', crawling: 'Crawling', discovery: 'Descoberta',
   required: 'Chave obrigatória', optional: 'Chave opcional', none: 'Sem chave',
   limited: 'Limitada', unknown: 'Desconhecida', unlimited: 'Sem cota de créditos do Hub', exhausted: 'Esgotada',
@@ -32,7 +33,6 @@ const external = (url, title) => {
 };
 
 class AdminPanel {
-  adminKey = '';
   consumerKey = '';
   view = '';
   providers = [];
@@ -41,14 +41,13 @@ class AdminPanel {
   fallbackChanged = false;
   filters = { history: { page: 1 }, logs: { page: 1 }, sources: { page: 1 }, runs: { page: 1 } };
   adminUser = '';
-  sessionChecked = false;
 
   async init() {
     this.bind();
     this.requestedView = location.hash.slice(1) || 'dashboard';
     await this.checkSession();
     setInterval(() => {
-      if (this.adminKey && !document.hidden && id('pageError').hidden && !this.dialogAction &&
+      if (this.adminUser && !document.hidden && id('pageError').hidden && !this.dialogAction &&
           ['dashboard', 'providers', 'quotas', 'history', 'logs', 'sources', 'runs'].includes(this.view)) {
         void this.loadView();
       }
@@ -57,7 +56,11 @@ class AdminPanel {
 
   async checkSession() {
     try {
-      const session = await this.api('/admin/session');
+      let session = await this.api('/admin/session');
+      if (!session.authenticated && ['localhost', '127.0.0.1'].includes(location.hostname)) {
+        const local = await this.api('/admin/session', { method: 'POST', headers: { 'x-hub-local': '1' } });
+        session = await this.api('/admin/session', { method: 'POST', headers: { Authorization: 'Bearer ' + local.adminApiKey } });
+      }
       if (session.authenticated) {
         this.adminUser = session.username;
         this.updateUserInfo();
@@ -91,53 +94,10 @@ class AdminPanel {
     try {
       await this.api('/admin/logout', { method: 'POST' });
     } finally {
-      this.adminKey = '';
       this.adminUser = '';
       this.consumerKey = '';
       this.redirectToLogin();
     }
-  }
-
-  async openSession() {
-    let failure;
-    try {
-      await this.connect();
-    } catch (error) {
-      failure = error;
-    }
-    if (failure) {
-      await this.navigate('settings');
-      this.report(failure);
-      return;
-    }
-    await this.navigate(this.adminKey ? this.requestedView : 'settings');
-    if (id('statusText').textContent === 'Consultando') void this.loadHealth();
-    if (this.adminKey && this.view !== 'settings') void this.loadSettings().catch(() => {});
-  }
-
-  async connect() {
-    const session = await this.api('/admin/session');
-    if (!session?.authenticated) throw new Error('Sessão não autenticada');
-    this.adminUser = session.username;
-    this.updateUserInfo();
-  }
-
-  async verifySession(key) {
-    const session = await this.api('/admin/session', { headers: { Authorization: 'Bearer ' + key } });
-    if (session?.authenticated !== true) throw new Error('Resposta inválida ao verificar a sessão administrativa.');
-  }
-
-  storedKey(storage) {
-    try { return window[storage].getItem('fsh_admin_key'); } catch { return null; }
-  }
-
-  remember(key) {
-    this.adminKey = key;
-    try { sessionStorage.setItem('fsh_admin_key', key); } catch { /* Keep the key in memory. */ }
-    try {
-      localStorage.removeItem('fsh_admin_key');
-      localStorage.removeItem('fsh_api_key');
-    } catch { /* Storage may be blocked by the browser. */ }
   }
 
   async api(path, { method = 'GET', body, headers = {}, timeout = 15000 } = {}) {
@@ -183,7 +143,7 @@ class AdminPanel {
       if (event.key === 'Escape' && id('sidebar').classList.contains('open')) this.toggleNavigation(false, true);
     });
     id('copyKeyBtn').onclick = () => this.handle(async () => {
-      if (!this.consumerKey && this.adminKey) await this.loadSettings();
+      if (!this.consumerKey) await this.loadSettings();
       if (!this.consumerKey) throw new Error('Entre com a chave administrativa');
       await navigator.clipboard.writeText(this.consumerKey);
       this.toast('Chave de consumo copiada');
@@ -245,6 +205,7 @@ class AdminPanel {
       } finally { button.disabled = false; }
     });
     for (const route of Object.keys(this.filters)) this.bindFilters(route);
+    id('productivityPeriod').onchange = () => this.renderProductivity();
   }
 
   async navigate(view) {
@@ -321,27 +282,56 @@ class AdminPanel {
   }
 
   async dashboard() {
-    const { providers, health, metrics } = await this.api('/admin/dashboard');
+    const { providers, health, metrics, productivity } = await this.api('/admin/dashboard');
     this.systemHealth(health);
+    this.productivity = productivity;
+    this.renderProductivity();
     text('metricTotalSearches', metrics.totalSearches);
+    text('metricSearchesToday', productivity.today.searches);
+    text('metricSourcesToday', productivity.today.newSources);
+    text('metricSourcesTotal', productivity.totalSources);
+    text('metricProviders', health.healthyProviders + ' / ' + providers.filter(row => row.integrated).length);
+    text('metricNextRun', date(productivity.nextRun));
     text('metricSuccessRate', metrics.totalSearches ? (100 * metrics.successfulSearches / metrics.totalSearches).toFixed(1) + '%' : '—');
-    text('metricAvgLatency', metrics.totalSearches ? Math.round(metrics.averageLatencyMs) + ' ms' : '—');
-    text('metricFallbacks', metrics.fallbacks);
-    text('dashboardTotals', providers.length + ' provedores · ' + metrics.providerAttempts + ' tentativas · ' +
-      metrics.cachedSearches + ' respostas em cache · ' + metrics.emptySearches + ' pesquisas sem resultados');
-    const rows = group => group.map(row => '<div class="provider-item"><strong>' + esc(row.name) +
-      '</strong><small>' + esc(label[row.category]) + '</small>' + tag(row.status) + '</div>').join('') || '<p class="help-text">Nenhum provedor neste grupo.</p>';
-    const available = providers.filter(row => row.status === 'available');
-    const remaining = providers.filter(row => row.status !== 'available');
-    text('availableProvidersCount', available.length);
-    text('unavailableProvidersCount', remaining.length);
-    html('availableProvidersList', rows(available));
-    html('unavailableProvidersList', rows(remaining));
-    this.renderQuotas('quotasSummary', providers.filter(row => row.quota.state === 'limited' || row.quota.state === 'exhausted'));
-    const errors = providers.filter(row => row.observation?.lastError).sort((a, b) =>
-      b.observation.timestamp.localeCompare(a.observation.timestamp)).slice(0, 5);
-    html('recentErrorsList', errors.map(row => '<p><strong>' + esc(row.name) + '</strong> ' + esc(row.observation.lastError) + '</p>').join('') ||
-      '<p class="help-text">Sem erros registrados.</p>');
+    text('dashboardTotals', metrics.providerAttempts + ' tentativas · ' + metrics.cachedSearches + ' respostas em cache · ' +
+      metrics.fallbacks + ' fallbacks · horário de Brasília');
+    html('dashboardProjects', productivity.projects.map(row => '<tr><td><strong>' + esc(row.label) + '</strong><br><small>' +
+      esc(row.id) + '</small></td><td>' + row.searches + '</td><td>' + row.newSources + '</td><td>' + row.totalSources +
+      '</td><td>' + date(row.lastRun) + '</td><td>' + date(row.nextRun) + '</td></tr>').join('') ||
+      '<tr><td colspan="6">Nenhum projeto registrado.</td></tr>');
+    html('dashboardProviders', [...providers].sort((a, b) => Number(b.healthy) - Number(a.healthy) || a.name.localeCompare(b.name)).map(row => {
+      const stats = metrics.providerBreakdown[row.name];
+      const usage = productivity.usageByProvider[row.name];
+      const account = row.quota.account;
+      const local = [row.quota.daily, row.quota.monthly].map((quota, index) => quota?.limit == null ? '' :
+        quota.used + ' / ' + quota.limit + (index === 0 ? ' hoje' : ' no mês')).filter(Boolean);
+      if (account?.remaining != null) local.push(account.remaining + ' créditos disponíveis');
+      if (usage?.tokens) local.push(usage.tokens.toLocaleString('pt-BR') + ' tokens hoje');
+      if (usage?.credits) local.push(usage.credits + ' créditos usados hoje');
+      return '<tr><td><strong>' + esc(row.name) + '</strong></td><td>' + tag(row.status) +
+        (row.reason ? '<small class="provider-reason">' + esc(row.reason) + '</small>' : '') + '</td><td>' +
+        (stats?.searches ?? 0) + '</td><td>' + (stats?.successes ?? 0) + '</td><td>' + (stats?.failures ?? 0) + '</td><td>' +
+        (productivity.sourcesByProvider[row.name] ?? 0) + '</td><td>' +
+        (stats ? Math.round(stats.avgLatencyMs) + ' ms' : '—') + '</td><td>' +
+        esc(local.join(' · ') || label[row.quota.state] || '—') + '</td><td>' + date(row.observation?.timestamp) + '</td></tr>';
+    }).join(''));
+  }
+
+  renderProductivity() {
+    if (!this.productivity) return;
+    const period = value('productivityPeriod');
+    const { hourly, daily } = this.productivity;
+    const rows = period === 'today' ? hourly : daily.slice(period === 'week' ? -7 : -30);
+    const peak = Math.max(1, ...rows.flatMap(row => [row.searches, row.newSources]));
+    const labelFor = row => period === 'today' ? row.date : row.date.slice(8) + '/' + row.date.slice(5, 7);
+    html('productivityChart', '<div class="productivity-bars" aria-hidden="true">' + rows.map(row => {
+      const title = labelFor(row) + ' · ' + row.searches + ' pesquisas · ' + row.newSources + ' fontes';
+      return '<div class="productivity-column" title="' + esc(title) + '"><div class="productivity-pair">' +
+        '<span style="height:' + (100 * row.searches / peak) + '%"></span>' +
+        '<span style="height:' + (100 * row.newSources / peak) + '%"></span></div><small>' + esc(labelFor(row)) + '</small></div>';
+    }).join('') + '</div>');
+    html('productivityValues', rows.map(row => '<tr><th scope="row">' + esc(labelFor(row)) + '</th><td>' +
+      row.searches + '</td><td>' + row.newSources + '</td></tr>').join(''));
   }
 
   quotaLine(quota) {
@@ -605,11 +595,13 @@ class AdminPanel {
       esc(row.url) + '</small><p>' + esc(row.project + ' · ' + row.type) + ' · ' +
       (row.kind === 'source' ? 'Fonte permanente' : 'Conteúdo') + ' · relevância ' + Math.round(row.score * 100) +
       '% · última descoberta ' + date(row.lastSeen) + '</p><small>' + (row.lastChecked
-        ? 'Verificada ' + date(row.lastChecked) + (row.monitoringError ? ' · ' + esc(row.monitoringError) : ' · acessível')
+        ? 'Verificada ' + date(row.lastChecked) + ' · ' + esc(label[row.availability] || 'Disponível') +
+          (row.monitoringError ? ' · ' + esc(row.monitoringError) : '')
         : 'Aguardando verificação') + (row.lastChanged ? ' · atualização detectada ' + date(row.lastChanged) : '') + '</small></article>';
     return '<article class="hub-entry"><strong>' + esc(row.project) + '</strong> ' + tag(row.status) + ' · ' + label[row.trigger] +
       '<p>' + date(row.started) + ' → ' + date(row.ended) + ' · ' + row.found + ' encontradas · ' + row.added +
-      ' novas</p>' + (row.monitored == null ? '' : '<p>' + row.monitored + ' verificadas · ' + row.monitoringFailures + ' falhas</p>') +
+      ' novas' + (row.domainsAdded == null ? '' : ' · ' + row.domainsAdded + ' domínios inéditos') + '</p>' +
+      (row.monitored == null ? '' : '<p>' + row.monitored + ' verificadas · ' + row.monitoringFailures + ' falhas</p>') +
       (row.generatedQueries?.length ? '<p>Consulta gerada · ' + esc(row.generatedQueries.join(', ')) + '</p>' : '') +
       '<small>' + esc(row.id) + '</small>' + row.errors.map(error => '<p>' + esc(error) + '</p>').join('') + '</article>';
   }
@@ -633,6 +625,7 @@ class AdminPanel {
       projectQueries: row.queries.join('\n'), projectSeeds: row.seeds.map(seed => seed.type + ' ' + seed.url).join('\n'),
       projectKeywords: row.keywords.join(', '), projectDomains: row.domains.join(', '),
       projectRelevance: row.minRelevance, projectLanguage: row.language,
+      projectConsumer: row.consumerId, projectSearchProvider: row.searchProvider,
     })) id(field).value = content ?? '';
     id('projectAutoQueries').checked = row.autoQueries === true;
     id('projectTopic').focus();
@@ -649,6 +642,7 @@ class AdminPanel {
       intervalMinutes: Number(value('projectInterval')) || null, maxResults: Number(value('projectMax')),
       keywords: list(value('projectKeywords')), domains: list(value('projectDomains')),
       minRelevance: Number(value('projectRelevance')), language: value('projectLanguage') || undefined,
+      consumerId: value('projectConsumer') || undefined, searchProvider: value('projectSearchProvider') || undefined,
     } });
     await this.loadProjects();
     this.toast('Projeto salvo');

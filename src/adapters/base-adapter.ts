@@ -84,6 +84,7 @@ export abstract class BaseProviderAdapter implements ProviderAdapter {
       params,
       headers: { ...this.config.customHeaders, ...customHeaders },
       timeout: this.config.timeoutMs,
+      ...(this.config.verifyFreeAccount ? { maxRedirects: 0, fetchOptions: { redirect: 'error' } } : {}),
     };
 
     let lastError: Error | undefined;

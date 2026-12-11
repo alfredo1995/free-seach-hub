@@ -94,6 +94,7 @@ export interface SearchResponse {
   page: number;
   perPage: number;
   fromCache: boolean;
+  usage?: Record<string, unknown>;
   execution?: import('@/core/operations').SearchExecution;
 }
 

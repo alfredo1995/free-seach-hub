@@ -57,6 +57,16 @@ describe('Hub HTTP com rede externa e proteção de custo', () => {
     expect(res.json().results.length, res.body).toBeGreaterThan(0);
   });
 
+  it('pesquisa histórias públicas pela API do Hacker News', async () => {
+    const res = await server.inject({
+      method: 'POST', url: '/api/search', headers: { authorization: `Bearer ${key}` },
+      payload: { query: 'TypeScript', options: { provider: 'hackernews', maxResults: 3 } },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().execution).toMatchObject({ provider: 'hackernews', status: 'success', fromCache: false });
+    expect(res.json().results.every((row: { url: string }) => /^https?:\/\//.test(row.url))).toBe(true);
+  });
+
   it('descobre fontes públicas e mantém a deduplicação entre execuções', async () => {
     const headers = { authorization: `Bearer ${key}` };
     const saved = await server.inject({ method: 'PUT', url: '/api/discovery/projects', headers, payload: {
@@ -71,5 +81,11 @@ describe('Hub HTTP com rede externa e proteção de custo', () => {
     const sources = await server.inject({ method: 'GET', url: '/api/discovery/sources?project=real-nodejs', headers });
     expect(sources.json().total).toBe(3);
     expect(sources.json().items.some((source: { lastChecked?: string }) => source.lastChecked)).toBe(true);
+    expect(sources.json().items[0]).toMatchObject({ provider: 'rss', availability: 'available' });
+    const dashboard = await server.inject({ url: '/api/admin/dashboard', headers: { authorization: 'Bearer integration-admin' } });
+    expect(dashboard.json().productivity).toMatchObject({
+      totalSources: 3, sourcesByProvider: { rss: 3 },
+      projects: expect.arrayContaining([expect.objectContaining({ id: 'real-nodejs', searches: 2, newSources: 3 })]),
+    });
   });
 });

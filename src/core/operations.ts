@@ -6,6 +6,7 @@ export interface ProviderAttempt {
   status: 'success' | 'empty' | 'error' | 'skipped';
   reason?: string;
   latencyMs?: number;
+  usefulResults?: number;
 }
 
 export interface SearchExecution {
@@ -24,6 +25,7 @@ export interface SearchExecution {
   fallbacks: number;
   error?: string;
   attempts: ProviderAttempt[];
+  usage?: Record<string, unknown>;
 }
 
 export interface ProviderObservation {
@@ -38,6 +40,9 @@ export interface ProviderObservation {
   executions: number;
   successes: number;
   usefulSearches?: number;
+  usefulResults?: number;
+  consecutiveFailures?: number;
+  lastUsefulAt?: string;
   averageLatencyMs: number;
 }
 

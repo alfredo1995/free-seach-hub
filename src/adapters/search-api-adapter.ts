@@ -33,6 +33,7 @@ export abstract class SearchApiAdapter extends BaseProviderAdapter {
       page: 1,
       perPage: maxResults,
       fromCache: false,
+      ...(payload.usage ? { usage: payload.usage } : {}),
     };
   }
 

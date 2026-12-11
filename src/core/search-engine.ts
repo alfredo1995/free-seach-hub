@@ -16,7 +16,11 @@ import {
 } from './operations';
 
 const observationKey = (name: string) => `hub:observation:${name}`;
+const integratedProviders = new Set(ProviderFactory.getAvailableProviders());
 const keylessProviders = new Set(['contextdev', 'exa', 'parallel', 'youcom']);
+const verifiedProviders = ['firecrawl', 'tavily', 'langsearch', 'socialcrawl'];
+const defaultDailyLimits: Readonly<Record<string, number>> = { youcom: 100, langsearch: 33, socialcrawl: 5, hackernews: 100 };
+type DiscoveryYield = Readonly<Record<string, number>>;
 const costReasons: Record<string, string> = {
   brave: 'Falta confirmar a política de cobrança da chave e a permissão de retenção de resultados',
   tavily: 'A conta precisa confirmar limite PAYGO zero e plano Researcher',
@@ -29,6 +33,9 @@ const costReasons: Record<string, string> = {
   linkup: 'Falta verificar a renovação dos créditos grátis e o bloqueio de cobrança',
   searchapi: 'O saldo informado não comprova franquia mensal ou teto zero',
   serper: 'Os créditos de entrada exigem verificação de saldo e de recarga',
+  browserbase: 'A franquia existe, mas o plano e a cobrança de excedente desta chave precisam de confirmação',
+  hasdata: 'Os créditos de teste precisam de verificação de cobrança e renovação',
+  apish: 'Entrada de catálogo sem adaptador HTTP',
 };
 
 export class SearchEngine {
@@ -94,10 +101,11 @@ export class SearchEngine {
     const overrides = this.settings.providers?.[name];
     const priority = this.managed ? this.configuredPriority[name]! : provider.priority;
     const configured = { ...provider, priority, ...overrides, name };
+    const ceiling = this.config.server.zeroCostOnly ? defaultDailyLimits[name] : undefined;
     return {
       ...configured,
       ...(this.config.server.zeroCostOnly ? { maxRetries: 0 } : {}),
-      ...(this.config.server.zeroCostOnly && name === 'youcom' ? { dailyQuota: Math.min(configured.dailyQuota || 100, 100) } : {}),
+      ...(ceiling ? { dailyQuota: Math.min(configured.dailyQuota ?? ceiling, ceiling) } : {}),
     };
   }
 
@@ -107,14 +115,13 @@ export class SearchEngine {
     try {
       const stored = this.providerConfig(name);
       const source = providerDefinition(name)[0] === 'discovery' ? this.config.discovery : undefined;
+      if (name === 'apish') return;
       const config = {
         ...stored, userAgent: source?.userAgent, respectRobotsTxt: source?.respectRobotsTxt,
-        ...(this.config.server.zeroCostOnly && name === 'firecrawl'
+        ...(this.config.server.zeroCostOnly && verifiedProviders.includes(name)
           ? { verifyFreeAccount: true, baseUrl: undefined, customHeaders: undefined } : {}),
-        ...(this.config.server.zeroCostOnly && keylessProviders.has(name)
+        ...(this.config.server.zeroCostOnly && (keylessProviders.has(name) || name === 'hackernews')
           ? { apiKey: undefined, baseUrl: undefined, customHeaders: undefined } : {}),
-        ...(this.config.server.zeroCostOnly && name === 'tavily'
-          ? { verifyFreeAccount: true, baseUrl: undefined, customHeaders: undefined } : {}),
       };
       const provider = ProviderFactory.createProvider(name, config);
       if (!provider.validateConfig()) return;
@@ -131,7 +138,7 @@ export class SearchEngine {
     if (!this.config.server.zeroCostOnly) return true;
     const [, authentication] = providerDefinition(config.name);
     if (authentication === 'none' || keylessProviders.has(config.name)) return true;
-    if (config.name === 'firecrawl') return true;
+    if (['firecrawl', 'langsearch', 'socialcrawl'].includes(config.name)) return true;
     // Tavily's adapter checks the billing policy and balance again before each search.
     return config.name === 'tavily' && this.accountUsage.get(config.name)?.freePlan === true;
   }
@@ -140,7 +147,7 @@ export class SearchEngine {
     if (!Object.hasOwn(this.config.providers, name)) return 'Provedor inexistente';
     const config = this.providerConfig(name);
     if (!config.enabled) return 'Desabilitado';
-    if (!this.configured.has(name)) return 'Configuração obrigatória ausente';
+    if (!this.configured.has(name)) return name === 'apish' ? costReasons.apish : 'Configuração obrigatória ausente';
     if (!this.safeToCall(config)) return costReasons[name] ?? 'Limite de cobrança zero da conta sem confirmação pela API';
     const category = providerDefinition(name)[0];
     const hasSource = Boolean(query.options?.sourceUrls?.length || query.options?.includeDomains?.length);
@@ -148,10 +155,15 @@ export class SearchEngine {
     if (this.managed && !query.options?.provider && category !== requestedCategory) return 'Categoria incompatível com a consulta';
     if (category === 'discovery' && !hasSource) return 'Informe a URL ou o domínio da fonte';
     if (this.managed && name === 'apify' && !query.options?.provider) return 'Actor Apify requer seleção individual';
+    if (this.managed && name === 'hackernews' && !query.options?.provider) return 'Índice Hacker News requer seleção individual';
     const previousError = this.observations.get(name)?.error ?? '';
     if (this.managed && !query.options?.provider) {
-      if (/Authentication failed|\b401\b|\b403\b/i.test(previousError)) return 'Falha de autenticação. Verifique a configuração no teste manual.';
-      if (/\b402\b|quota exceeded/i.test(previousError)) return 'Franquia do provedor esgotada. Teste após a renovação.';
+      const observation = this.observations.get(name);
+      const elapsed = Date.now() - Date.parse(observation?.timestamp ?? '');
+      if (elapsed < 3600000 && !keylessProviders.has(name) && /Authentication failed|\b401\b|\b403\b/i.test(previousError)) {
+        return 'Falha de autenticação. Reavaliação em até uma hora.';
+      }
+      if (elapsed < 3600000 && /\b402\b|quota exceeded/i.test(previousError)) return 'Franquia externa temporariamente esgotada';
     }
     const until = this.observations.get(name)?.cooldownUntil ?? 0;
     if (until > Date.now()) return `Aguarde até ${new Date(until).toISOString()}`;
@@ -172,7 +184,7 @@ export class SearchEngine {
     );
   }
 
-  async fallbackPlan(query: SearchQuery) {
+  async fallbackPlan(query: SearchQuery, discoveryYield?: DiscoveryYield) {
     await this.initialize();
     const order = this.fallbackOrder();
     const entries = await Promise.all(order.map(async (name, index) => {
@@ -182,17 +194,22 @@ export class SearchEngine {
       const reason = this.blocked(name, query)
         ?? (!this.providerManager.isCircuitAvailable(name) ? 'Circuit breaker aberto' : undefined)
         ?? (quota.isExhausted ? 'Cota local esgotada' : undefined);
-      const remaining = Number.isFinite(quota.limit) ? quota.remaining / quota.limit : 1;
+      const remaining = Math.min(...[quota.daily, quota.monthly].map(period => period?.limit ? (period.remaining ?? 0) / period.limit : 1));
       const attempts = observation?.executions ?? 0;
       const successes = observation?.successes ?? 0;
       const failures = (attempts - successes) / (attempts + 3);
       const empty = (successes - (observation?.usefulSearches ?? successes)) / (attempts + 3);
       const latency = Math.min((observation?.averageLatencyMs ?? 0) / 1000, 5) * attempts / (attempts + 3);
-      const metered = config.name === 'firecrawl' || config.name === 'tavily';
-      const score = index + 12 * failures + 8 * empty + latency + 3 * (1 - remaining) + Number(metered);
-      return { name, reason, score };
+      const metered = ['firecrawl', 'tavily', 'socialcrawl'].includes(name);
+      const useful = Math.min((observation?.usefulResults ?? 0) / (attempts + 3), 8);
+      const novelty = Math.min(discoveryYield?.[name] ?? 0, 2);
+      const streak = Math.min(observation?.consecutiveFailures ?? 0, 5);
+      return { name, reason, preference: index, adjustment: 12 * failures + 8 * empty + latency
+        + 3 * (1 - remaining) + Number(metered) + 2 * streak - useful / 2 - 4 * novelty };
     }));
-    const eligible = entries.filter(entry => !entry.reason).sort((a, b) => a.score - b.score);
+    const eligible = entries.filter(entry => !entry.reason);
+    const scores = new Map(eligible.map((entry, index) => [entry.name, index + entry.adjustment]));
+    eligible.sort((a, b) => scores.get(a.name)! - scores.get(b.name)! || a.preference - b.preference);
     const ranked = eligible.map(entry => entry.name);
     return {
       order,
@@ -212,7 +229,7 @@ export class SearchEngine {
     return 'cache:search:v2:' + createHash('sha256').update(JSON.stringify(values)).digest('hex');
   }
 
-  async search(query: SearchQuery, attribution?: { consumer?: string; project?: string }): Promise<SearchResponse> {
+  async search(query: SearchQuery, attribution?: { consumer?: string; project?: string }, discoveryYield?: DiscoveryYield): Promise<SearchResponse> {
     await this.initialize();
     const start = Date.now();
     const { query: original, options } = query;
@@ -231,12 +248,11 @@ export class SearchEngine {
         response = { ...cached, query: original, fromCache: true };
         execution.beforeDeduplication = cached.execution?.beforeDeduplication ?? cached.results.length;
       } else {
-        const order = selected ? [selected] : this.managed ? (await this.fallbackPlan(query)).candidates : this.fallbackOrder();
-        const counts = new Map<string, number>();
+        const order = selected ? [selected] : this.managed ? (await this.fallbackPlan(query, discoveryYield)).candidates : this.fallbackOrder();
+        const observed = new Map<string, { raw: number; useful: number; usage?: SearchResponse['usage'] }>();
         const outcome = await this.providerManager.executeWithFallback(
           async provider => {
             const raw = await provider.search(query);
-            counts.set(provider.name, raw.results.length);
             const valid = raw.results.filter(result => {
               try {
                 const url = new URL(result.url);
@@ -244,20 +260,23 @@ export class SearchEngine {
               } catch { return false; }
             });
             const normalized = this.resultNormalizer.normalize(valid, provider.name, options);
-            return this.deduplicationEngine.deduplicate(normalized).slice(0, options?.maxResults ?? 10);
+            const results = this.deduplicationEngine.deduplicate(normalized).slice(0, options?.maxResults ?? 10);
+            observed.set(provider.name, { raw: raw.results.length, useful: results.length, usage: raw.usage });
+            return results;
           },
           order,
           selected ? 1 : this.config.fallback.maxFallbacks,
           execution.attempts,
           name => this.blocked(name, query),
           Boolean(this.config.server.zeroCostOnly),
-          attempt => this.observe(attempt, counts.get(attempt.provider) ?? 0),
+          attempt => this.observe(attempt, observed.get(attempt.provider)?.useful ?? 0),
           results => this.managed && !selected && results.length === 0
         );
-        execution.beforeDeduplication = counts.get(outcome.provider) ?? 0;
+        execution.beforeDeduplication = observed.get(outcome.provider)?.raw ?? 0;
+        execution.usage = observed.get(outcome.provider)?.usage;
         response = {
           results: outcome.result, provider: outcome.provider, query: original, tookMs: 0,
-          totalResults: outcome.result.length, page: 1, perPage: options?.maxResults ?? 10, fromCache: false,
+          totalResults: outcome.result.length, page: 1, perPage: options?.maxResults ?? 10, fromCache: false, usage: execution.usage,
         };
       }
     } catch (error) {
@@ -301,10 +320,14 @@ export class SearchEngine {
     const success = attempt.status === 'success' || attempt.status === 'empty';
     const latency = attempt.latencyMs ?? 0;
     const retryAfter = Number(/retry after (\d+)ms/i.exec(attempt.reason ?? '')?.[1] ?? 0);
-    const failuresAreTemporary = /429|\b5\d\d\b|timeout|econn|network|timed out/i.test(attempt.reason ?? '');
+    const failuresAreTemporary = /429|\b5\d\d\b|timeout|econn|network|timed out/i.test(attempt.reason ?? '')
+      || keylessProviders.has(attempt.provider) && /\b403\b|perfil gratuito/.test(attempt.reason ?? '');
+    const consecutiveFailures = success ? 0 : (previous?.consecutiveFailures ?? 0) + 1;
     const cooldown = failuresAreTemporary && this.config.server.zeroCostOnly
-      ? Math.max(this.config.fallback.cooldownMs, this.config.fallback.respectRetryAfter ? retryAfter : 0)
+      ? Math.max(Math.min(3600000, this.config.fallback.cooldownMs * 2 ** Math.min(consecutiveFailures - 1, 7)),
+        this.config.fallback.respectRetryAfter && Number.isFinite(retryAfter) ? retryAfter : 0)
       : 0;
+    if (success) attempt.usefulResults = count;
     const executions = (previous?.executions ?? 0) + 1;
     const record: ProviderObservation = {
       timestamp, success, results: success ? count : undefined, latencyMs: latency, error: attempt.reason,
@@ -313,6 +336,8 @@ export class SearchEngine {
       cooldownUntil: cooldown ? Date.now() + cooldown : undefined,
       executions, successes: (previous?.successes ?? 0) + Number(success),
       usefulSearches: (previous?.usefulSearches ?? previous?.successes ?? 0) + Number(attempt.status === 'success'),
+      usefulResults: (previous?.usefulResults ?? 0) + count,
+      consecutiveFailures, lastUsefulAt: count ? timestamp : previous?.lastUsefulAt,
       averageLatencyMs: ((previous?.averageLatencyMs ?? 0) * (executions - 1) + latency) / executions,
     };
     this.observations.set(attempt.provider, record);
@@ -325,6 +350,7 @@ export class SearchEngine {
       const config = this.providerConfig(name);
       const [category, authentication, documentation] = providerDefinition(name);
       const configured = this.configured.has(name);
+      const integrated = configured || integratedProviders.has(name);
       const quota = await this.quotaManager.getQuotaStatus(name, config);
       const observation = this.observations.get(name);
       const circuitBreaker = this.providerManager.getCircuitBreakerState(name) ?? 'unknown';
@@ -333,31 +359,34 @@ export class SearchEngine {
         && this.providerManager.isCircuitAvailable(name);
       let status = 'untested';
       if (!config.enabled) status = 'disabled';
+      else if (!integrated) status = 'unimplemented';
       else if (!configured) status = 'unconfigured';
       else if (!this.safeToCall(config)) status = 'cost_blocked';
       else if (quota.isExhausted) status = 'quota_exhausted';
       else if (circuitBreaker === 'open' && !this.providerManager.isCircuitAvailable(name)) status = 'circuit_open';
       else if (cooldown) status = 'temporary_error';
-      else if (observation?.success) status = 'available';
+      else if (observation?.success && (observation.lastUsefulAt || observation.results)) status = 'available';
+      else if (observation?.success) status = 'empty';
       else if (/Authentication failed|\b401\b|\b403\b/i.test(observation?.error ?? '')) status = 'auth_error';
       else if (/\b402\b|quota exceeded/i.test(observation?.error ?? '')) status = 'quota_exhausted';
       else if (observation) status = /429|\b5\d\d\b|timeout|econn|network|timed out/i.test(observation.error ?? '') ? 'temporary_error' : 'operational_error';
       const quotaState = !configured ? 'unconfigured' : status === 'quota_exhausted' ? 'exhausted'
         : Number.isFinite(quota.limit) ? 'limited' : authentication === 'none' ? 'unlimited' : 'unknown';
-      const reason = status === 'cost_blocked' ? costReasons[name] ?? 'Limite de cobrança zero da conta sem confirmação pela API'
+      const reason = status === 'unimplemented' ? costReasons[name]
+        : status === 'cost_blocked' ? costReasons[name] ?? 'Limite de cobrança zero da conta sem confirmação pela API'
         : status === 'unconfigured' ? 'Credencial ou configuração obrigatória ausente'
           : status === 'quota_exhausted' ? quota.isExhausted ? 'Cota local esgotada' : 'Franquia do provedor esgotada'
             : status === 'disabled' ? 'Desabilitado nas configurações'
               : cooldown ? `Aguarde até ${new Date(observation!.cooldownUntil!).toISOString()}`
                 : observation?.error;
       return {
-        name, category, authentication, documentation, status, configured, eligible, hasCredential: Boolean(config.apiKey),
+        name, category, authentication, documentation, status, integrated, configured, eligible, hasCredential: Boolean(config.apiKey),
         priority: config.priority, enabled: config.enabled, healthy: status === 'available', circuitBreaker,
         quota: { ...quota, state: quotaState, account: this.accountUsage.get(name) }, observation, reason, freeOnly: Boolean(config.freeOnly),
         canReadAccount: supportedAccountUsage.some(provider => provider === name) && Boolean(config.apiKey),
         actorId: name === 'apify' ? config.actorId : undefined,
         accessMode: this.config.server.zeroCostOnly
-          ? ['firecrawl', 'tavily'].includes(name) ? 'verified-free' : keylessProviders.has(name) ? 'keyless-free' : undefined
+          ? verifiedProviders.includes(name) ? 'verified-free' : keylessProviders.has(name) ? 'keyless-free' : undefined
           : undefined,
       };
     }));

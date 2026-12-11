@@ -8,6 +8,8 @@ import { normalizeSourceUrl } from '@/discovery/engine';
 import { FirecrawlSearchProvider } from '@/adapters/firecrawl-adapter';
 import { TavilySearchProvider } from '@/adapters/tavily-adapter';
 import { YouComSearchProvider } from '@/adapters/youcom-adapter';
+import { LangSearchProvider } from '@/adapters/langsearch-adapter';
+import { SocialCrawlProvider } from '@/adapters/socialcrawl-adapter';
 import axios from 'axios';
 import type { AppConfig, ProviderConfig, SearchQuery } from '@/types';
 
@@ -76,6 +78,10 @@ describe('HTTP e operação persistente do Hub', () => {
     expect(verified.statusCode).toBe(200);
     expect(verified.json()).toEqual({ authenticated: true, username: 'admin' });
     expect(verified.headers['cache-control']).toBe('no-store');
+    expect((await server.inject({ url: '/api/discovery/projects', headers: { cookie } })).statusCode).toBe(200);
+    const exchange = await server.inject({ method: 'POST', url, headers: { authorization: 'Bearer ' + config.server!.adminApiKey } });
+    expect(exchange.statusCode).toBe(200);
+    expect(extractSessionCookie(exchange.headers['set-cookie'])).toBeDefined();
     // Logout
     const logout = await server.inject({ method: 'POST', url: '/api/admin/logout', headers: { cookie } });
     expect(logout.statusCode).toBe(200);
@@ -87,6 +93,37 @@ describe('HTTP e operação persistente do Hub', () => {
     for (const asset of ['/app.js', '/styles.css', '/login.html']) {
       expect((await server.inject({ url: asset })).headers['cache-control']).toBe('no-cache');
     }
+  });
+
+  it('registra os tokens do LangSearch e pede somente os snippets', async () => {
+    const adapter = new LangSearchProvider();
+    adapter.updateConfig({ ...provider('langsearch', 1), apiKey: 'example-langsearch-key' });
+    const outgoing = vi.spyOn(adapter['client'], 'request').mockResolvedValue({ data: {
+      code: 200, data: { webPages: { value: [{ name: 'Node', url: 'https://nodejs.org', snippet: 'Docs' }] } },
+      usage: { input_tokens: 3, output_tokens: 25 },
+    } });
+    const result = await adapter.search({ query: 'Node.js', options: { maxResults: 3 } });
+    expect(result).toMatchObject({ usage: { tokens: 28 }, results: [{ url: 'https://nodejs.org', snippet: 'Docs' }] });
+    expect(outgoing).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ contents: { text: false }, count: 3 }) }));
+  });
+
+  it('bloqueia a pesquisa SocialCrawl sem comprovar recarga desligada e saldo', async () => {
+    const adapter = new SocialCrawlProvider();
+    adapter.updateConfig({ ...provider('socialcrawl', 1), apiKey: 'example-socialcrawl-key', verifyFreeAccount: true });
+    const outgoing = vi.spyOn(adapter['client'], 'request');
+    const balance = vi.spyOn(axios, 'get');
+    balance.mockResolvedValue({ data: { data: { balance: 80, auto_recharge: { enabled: false, has_card: true } } } });
+    await expect(adapter.search({ query: 'Node.js' })).rejects.toThrow('sem bloqueio');
+    balance.mockResolvedValue({ data: { data: { balance: 1, auto_recharge: { enabled: false, has_card: false } } } });
+    await expect(adapter.search({ query: 'Node.js' })).rejects.toThrow('402');
+    expect(outgoing).not.toHaveBeenCalled();
+    balance.mockResolvedValue({ data: { data: { balance: 80, auto_recharge: { enabled: false, has_card: false } } } });
+    outgoing.mockResolvedValue({ data: {
+      data: { items: [{ page: { title: 'Node', url: 'https://nodejs.org', description: 'Docs' } }] }, credits_used: 2,
+    } });
+    expect(await adapter.search({ query: 'Node.js', options: { maxResults: 50 } }))
+      .toMatchObject({ usage: { credits: 2 }, results: [{ url: 'https://nodejs.org' }] });
+    expect(outgoing).toHaveBeenCalledWith(expect.objectContaining({ url: '/v1/web/search', params: expect.objectContaining({ limit: 10 }) }));
   });
 
   it('mantém inventário, autorização, fallback, cache e histórico coerentes após reiniciar', async () => {

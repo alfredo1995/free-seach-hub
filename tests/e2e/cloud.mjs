@@ -43,7 +43,7 @@ if (process.env.FSH_CHECK_RESTART !== '1') {
 assert.equal((await request('/')).status, 200);
 assert.equal((await request('/api/admin/dashboard')).status, 401);
 const dashboard = await get('/api/admin/dashboard');
-assert.equal(dashboard.providers.length, 21);
+assert.equal(dashboard.providers.filter(provider => provider.integrated).length, 26);
 const runs = await get('/api/discovery/runs?project=' + id);
 const run = runs.items[0];
 assert.equal(run.trigger, 'scheduled');

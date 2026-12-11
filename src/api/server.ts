@@ -3,7 +3,6 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
-import fastifyCookie from '@fastify/cookie';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
@@ -32,14 +31,13 @@ function adapt(request: FastifyRequest): HubRequest {
 export async function createServer(config?: Partial<AppConfig>): Promise<FastifyInstance> {
   const service = await createHubService(config);
   const server = Fastify({ logger: false, bodyLimit: 262144 });
-  const consumers = new WeakMap<FastifyRequest, string>();
+  const identities = new WeakMap<FastifyRequest, Pick<HubRequest, 'consumer' | 'session'>>();
   server.addHook('onClose', service.close);
   await server.register(helmet, { contentSecurityPolicy: {
     directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:'], styleSrc: ["'self'", "'unsafe-inline'"] },
   } });
   await server.register(cors, { origin: (origin, cb) => cb(null, Boolean(origin && service.origins().includes(origin))) });
   await server.register(rateLimit, { max: 100, timeWindow: '1 minute' });
-  await server.register(fastifyCookie, { secret: process.env.SESSION_SECRET, hook: 'onRequest' });
   await server.register(fastifyStatic, {
     root: publicDir,
     setHeaders: response => response.setHeader('Cache-Control', 'no-cache'),
@@ -48,25 +46,9 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
     const adapted = adapt(request);
     if (!adapted.path.startsWith('/api/')) return;
     reply.header('Cache-Control', 'no-store');
-    const cookies = request.cookies;
-    if (cookies && cookies.fsh_admin_session) {
-      adapted.headers.cookie = `fsh_admin_session=${cookies.fsh_admin_session}`;
-    } else if (request.headers.cookie && !adapted.headers.cookie) {
-      const cookieHeader = Array.isArray(request.headers.cookie) ? request.headers.cookie.join('; ') : request.headers.cookie;
-      const match = cookieHeader.match(/fsh_admin_session=([^;]+)/);
-      if (match) {
-        adapted.headers.cookie = `fsh_admin_session=${match[1]}`;
-      }
-    }
     const failure = service.authorize(adapted);
     if (failure) return reply.code(failure.status).send({ message: failure.message });
-    if (adapted.consumer) {
-      consumers.set(request, adapted.consumer);
-      (request as unknown as Record<string, unknown>).adminConsumer = adapted.consumer;
-    }
-    if (adapted.session) {
-      (request as unknown as Record<string, unknown>).adminSession = adapted.session;
-    }
+    if (adapted.consumer || adapted.session) identities.set(request, { consumer: adapted.consumer, session: adapted.session });
   });
   for (const route of ['/', '/admin', '/admin/*', '/login']) {
     server.get(route, (_request, reply) => {
@@ -81,15 +63,7 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
       method: route.method,
       url: route.path,
       handler: async (request, reply) => {
-        const adapted = adapt(request);
-        const reqRecord = request as unknown as Record<string, unknown>;
-        if (reqRecord.adminSession) {
-          adapted.session = reqRecord.adminSession as { username: string; exp: number };
-        }
-        if (reqRecord.adminConsumer) {
-          adapted.consumer = reqRecord.adminConsumer as string;
-        }
-        return route.handle(adapted, reply);
+        return route.handle({ ...adapt(request), ...identities.get(request) }, reply);
       },
     });
   }

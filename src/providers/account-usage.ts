@@ -68,8 +68,9 @@ const usageEndpoints = {
   linkup: 'https://api.linkup.so/v1/usage',
   serper: 'https://google.serper.dev/usage',
   youcom: 'https://api.you.com/v1/usage',
+  socialcrawl: 'https://www.socialcrawl.dev/v1/credits/balance',
 };
-export const supportedAccountUsage = ['firecrawl', 'tavily', 'scraperapi', 'scrapingbee', 'searchapi', 'brave', 'jina', 'zenrows', 'apify', 'zyte', 'linkup', 'serper', 'youcom'] as const;
+export const supportedAccountUsage = ['firecrawl', 'tavily', 'scraperapi', 'scrapingbee', 'searchapi', 'brave', 'jina', 'zenrows', 'apify', 'zyte', 'linkup', 'serper', 'youcom', 'socialcrawl'] as const;
 export type AccountProvider = typeof supportedAccountUsage[number];
 
 export async function readAccountUsage(provider: AccountProvider, credential: string, timeout = 10000) {
@@ -80,6 +81,8 @@ export async function readAccountUsage(provider: AccountProvider, credential: st
 
   if (provider === 'scraperapi') {
     params.api_key = credential;
+  } else if (provider === 'socialcrawl') {
+    headers['x-api-key'] = credential;
   } else if (provider === 'apify') {
     headers.Authorization = `Bearer ${credential}`;
   } else if (provider === 'zyte') {
@@ -101,6 +104,13 @@ export async function readAccountUsage(provider: AccountProvider, credential: st
 
   const common = { checkedAt: new Date().toISOString(), resetAt: null as string | null, freePlan: false };
 
+  if (provider === 'socialcrawl') {
+    const { data: account } = z.object({
+      data: z.object({ balance: z.number().nonnegative(), auto_recharge: z.object({ enabled: z.boolean(), has_card: z.boolean() }) }),
+    }).parse(data);
+    return { ...common, used: null, limit: null, remaining: account.balance,
+      freePlan: !account.auto_recharge.enabled && !account.auto_recharge.has_card };
+  }
   if (provider === 'firecrawl') {
     const metadata = firecrawl.parse(data).data;
     const { remainingCredits, planCredits, billingPeriodStart, billingPeriodEnd } = metadata;

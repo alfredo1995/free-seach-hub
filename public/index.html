@@ -130,95 +130,70 @@
       <!-- View: Dashboard -->
       <section class="view active" id="view-dashboard" data-view="dashboard">
         <div class="metrics-grid">
-          <div class="metric-card">
-            <div class="metric-icon">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-              </svg>
-            </div>
-            <div class="metric-info">
-              <span class="metric-value" id="metricTotalSearches">—</span>
-              <span class="metric-label">Pesquisas Realizadas</span>
-            </div>
+          <div class="metric-card"><div class="metric-info">
+            <span class="metric-value" id="metricSearchesToday">—</span><span class="metric-label">Pesquisas hoje</span>
+          </div></div>
+          <div class="metric-card"><div class="metric-info">
+            <span class="metric-value" id="metricSourcesToday">—</span><span class="metric-label">Fontes novas hoje</span>
+          </div></div>
+          <div class="metric-card"><div class="metric-info">
+            <span class="metric-value" id="metricSourcesTotal">—</span><span class="metric-label">Total de fontes</span>
+          </div></div>
+          <div class="metric-card"><div class="metric-info">
+            <span class="metric-value" id="metricProviders">—</span><span class="metric-label">Provedores operacionais / integrados</span>
+          </div></div>
+          <div class="metric-card"><div class="metric-info">
+            <span class="metric-value" id="metricSuccessRate">—</span><span class="metric-label">Taxa de sucesso no histórico</span>
+          </div></div>
+          <div class="metric-card"><div class="metric-info">
+            <span class="metric-value metric-schedule" id="metricNextRun">—</span><span class="metric-label">Próxima execução automática</span>
+          </div></div>
+        </div>
+        <p class="help-text dashboard-history"><span id="metricTotalSearches">—</span> pesquisas no histórico · <span id="dashboardTotals"></span></p>
+
+        <div class="card dashboard-card">
+          <div class="card-header chart-header">
+            <h2>Produtividade</h2>
+            <label for="productivityPeriod">Período
+              <select id="productivityPeriod">
+                <option value="today">Hoje</option>
+                <option value="week">Últimos 7 dias</option>
+                <option value="month">Últimos 30 dias</option>
+              </select>
+            </label>
           </div>
-          <div class="metric-card">
-            <div class="metric-icon success">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                <polyline points="22 4 12 14.01 9 11.01"></polyline>
-              </svg>
-            </div>
-            <div class="metric-info">
-              <span class="metric-value" id="metricSuccessRate">—</span>
-              <span class="metric-label">Taxa de Sucesso</span>
-            </div>
+          <div class="productivity-legend">
+            <span class="legend-searches">Pesquisas</span><span class="legend-sources">Fontes novas</span>
           </div>
-          <div class="metric-card">
-            <div class="metric-icon warning">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="8" x2="12" y2="12"></line>
-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
-              </svg>
+          <div class="productivity-scroll" id="productivityChart"></div>
+          <details class="productivity-details">
+            <summary>Ver valores por período</summary>
+            <div class="table-container">
+              <table class="data-table"><thead><tr><th scope="col">Período</th><th scope="col">Pesquisas</th><th scope="col">Fontes novas</th></tr></thead>
+                <tbody id="productivityValues"></tbody>
+              </table>
             </div>
-            <div class="metric-info">
-              <span class="metric-value" id="metricAvgLatency">—</span>
-              <span class="metric-label">Tempo Médio de Resposta</span>
-            </div>
-          </div>
-          <div class="metric-card">
-            <div class="metric-icon info">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="13 17 18 12 13 7"></polyline>
-                <polyline points="6 17 11 12 6 7"></polyline>
-              </svg>
-            </div>
-            <div class="metric-info">
-              <span class="metric-value" id="metricFallbacks">—</span>
-              <span class="metric-label">Fallbacks Executados</span>
-            </div>
+          </details>
+        </div>
+
+        <div class="card dashboard-card">
+          <div class="card-header"><h2>Projetos consumidores</h2></div>
+          <div class="table-container" tabindex="0" aria-label="Dados de projetos consumidores">
+            <table class="data-table"><thead><tr>
+              <th scope="col">Projeto</th><th scope="col">Pesquisas hoje</th><th scope="col">Fontes novas hoje</th>
+              <th scope="col">Total de fontes</th><th scope="col">Última execução</th><th scope="col">Próxima execução</th>
+            </tr></thead><tbody id="dashboardProjects"></tbody></table>
           </div>
         </div>
 
-        <p class="help-text" id="dashboardTotals"></p>
-        <div class="dashboard-grid">
-          <div class="card">
-            <div class="card-header">
-              <h2>Provedores Disponíveis</h2>
-              <span class="badge" id="availableProvidersCount">—</span>
-            </div>
-            <div class="providers-list" id="availableProvidersList">
-              <div class="loading">Carregando...</div>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <h2>Demais estados</h2>
-              <span class="badge danger" id="unavailableProvidersCount">—</span>
-            </div>
-            <div class="providers-list" id="unavailableProvidersList">
-              <div class="loading">Carregando...</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="dashboard-grid">
-          <div class="card">
-            <div class="card-header">
-              <h2>Cotas Consumidas</h2>
-            </div>
-            <div class="quotas-summary" id="quotasSummary">
-              <div class="loading">Carregando...</div>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-header">
-              <h2>Erros Recentes</h2>
-            </div>
-            <div class="errors-list" id="recentErrorsList">
-              <div class="loading">Carregando...</div>
-            </div>
+        <div class="card dashboard-card">
+          <div class="card-header"><h2>Provedores e cotas gratuitas</h2></div>
+          <div class="table-container" tabindex="0" aria-label="Operação dos provedores">
+            <table class="data-table"><thead><tr>
+              <th scope="col">Provedor</th><th scope="col">Status</th><th scope="col">Pesquisas</th>
+              <th scope="col">Sucessos</th><th scope="col">Falhas</th><th scope="col">Fontes novas</th>
+              <th scope="col">Latência média</th><th scope="col">Cota</th><th scope="col">Última execução</th>
+            </tr></thead><tbody id="dashboardProviders"></tbody></table>
           </div>
         </div>
       </section>
@@ -500,6 +475,8 @@
                 <div class="form-group"><label for="projectDomains">Domínios permitidos separados por vírgulas</label><input id="projectDomains"></div>
                 <div class="form-group"><label for="projectRelevance">Relevância mínima (0 a 1)</label><input id="projectRelevance" type="number" min="0" max="1" step="0.01" value="0"></div>
                 <div class="form-group"><label for="projectLanguage">Idioma</label><input id="projectLanguage" placeholder="pt-BR"></div>
+                <div class="form-group"><label for="projectConsumer">Identificador do consumidor</label><input id="projectConsumer" pattern="[a-z0-9][a-z0-9-]{0,63}"></div>
+                <div class="form-group"><label for="projectSearchProvider">Provedor de busca específico</label><input id="projectSearchProvider" pattern="[a-z0-9][a-z0-9-]{0,63}" placeholder="Seleção automática"></div>
               </div>
               <button class="btn btn-primary" id="saveProject">Salvar projeto</button>
               <button class="btn btn-secondary" type="reset">Novo</button>
