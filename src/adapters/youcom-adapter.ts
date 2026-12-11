@@ -19,13 +19,15 @@ interface YouComSearchResponse {
 
 export class YouComSearchProvider extends SearchApiAdapter {
   readonly displayName = 'You.com';
+  override readonly requiresApiKey = false;
 
   constructor() {
-    super('youcom', 'https://ydc-index.io');
+    super('youcom', 'https://api.you.com');
   }
 
   protected override async executeSearch(query: SearchQuery, config: ProviderConfig): Promise<SearchApiPayload> {
     const { query: q, options } = query;
+    if (!config.apiKey) return this.searchFreeProfile(query);
     const payload: Record<string, unknown> = {
       query: q,
       count: Math.min(options?.maxResults || 10, 100),
@@ -47,6 +49,24 @@ export class YouComSearchProvider extends SearchApiAdapter {
     });
 
     return { rawResults: data.results?.web || [] };
+  }
+
+  private async searchFreeProfile({ query, options }: SearchQuery): Promise<SearchApiPayload> {
+    const filters = [
+      options?.language ? 'lang:' + options.language.split('-')[0] : '',
+      options?.region ? 'loc:' + options.region.split('-')[0] : '',
+      ...(options?.includeDomains ?? []).map(domain => 'site:' + domain),
+      ...(options?.excludeDomains ?? []).map(domain => '-site:' + domain),
+    ].filter(Boolean);
+    const text = [...query.trim().split(/\s+/), ...filters].slice(0, 50).join(' ').slice(0, 400);
+    const days = options?.recencyDays;
+    const { structured, content } = await this.callMcpTool('https://api.you.com/mcp?profile=free', 'you-search', {
+      query: text, count: Math.min(options?.maxResults || 10, 100),
+      ...(days ? { freshness: days <= 1 ? 'day' : days <= 7 ? 'week' : days <= 30 ? 'month' : 'year' } : {}),
+    });
+    const result = (structured ?? (content ? JSON.parse(content) : undefined)) as YouComSearchResponse | undefined;
+    if (!Array.isArray(result?.results?.web)) throw new Error('You.com retornou uma resposta de busca inválida');
+    return { rawResults: result.results.web };
   }
 
   private normalizeLanguage(language?: string): string | undefined {

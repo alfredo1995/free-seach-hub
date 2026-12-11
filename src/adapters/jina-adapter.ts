@@ -20,7 +20,7 @@ interface JinaResult {
 
 export class JinaSearchProvider extends BaseProviderAdapter {
   readonly displayName = 'Jina AI Search';
-  readonly requiresApiKey = false;
+  readonly requiresApiKey = true;
   readonly freeTierLimits = { monthly: 10000, daily: 333 };
 
   constructor() {
@@ -41,7 +41,7 @@ export class JinaSearchProvider extends BaseProviderAdapter {
     } : undefined;
 
     const startTime = Date.now();
-    const data = await this.makeRequest<JinaSearchResponse>('get', '/search', undefined, params, headers);
+    const data = await this.makeRequest<JinaSearchResponse>('get', '/', undefined, params, headers);
     const tookMs = Date.now() - startTime;
 
     const results = this.normalizeResults(data.data);
@@ -78,7 +78,7 @@ export class JinaSearchProvider extends BaseProviderAdapter {
   override async healthCheck(config: ProviderConfig): Promise<ProviderHealthStatus> {
     const startTime = Date.now();
     try {
-      await this.makeRequest('get', '/search', undefined, { q: 'test', num: '1' }, config.apiKey ? {
+      await this.makeRequest('get', '/', undefined, { q: 'test', num: '1' }, config.apiKey ? {
         'Authorization': `Bearer ${config.apiKey}`,
       } : undefined);
       return {

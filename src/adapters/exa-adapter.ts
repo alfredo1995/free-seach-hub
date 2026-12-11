@@ -41,7 +41,7 @@ interface ExaResult {
 
 export class ExaSearchProvider extends BaseProviderAdapter {
   readonly displayName = 'Exa Search';
-  readonly requiresApiKey = true;
+  readonly requiresApiKey = false;
   readonly freeTierLimits = { monthly: 1000, daily: 33 };
 
   constructor() {
@@ -70,7 +70,9 @@ export class ExaSearchProvider extends BaseProviderAdapter {
     };
 
     const startTime = Date.now();
-    const data = await this.makeRequest<ExaSearchResponse>('post', '/search', payload, undefined, headers);
+    const data = this.config.apiKey
+      ? await this.makeRequest<ExaSearchResponse>('post', '/search', payload, undefined, headers)
+      : { results: await this.searchFree(query) };
     const tookMs = Date.now() - startTime;
 
     const results = this.normalizeResults(data.results);
@@ -86,6 +88,26 @@ export class ExaSearchProvider extends BaseProviderAdapter {
       perPage: options?.maxResults || 10,
       fromCache: false,
     };
+  }
+
+  private async searchFree({ query, options }: SearchQuery): Promise<ExaResult[]> {
+    const domains = options?.includeDomains?.join(', ');
+    const exclusions = options?.excludeDomains?.join(', ');
+    const objective = [
+      query, domains ? `Prefer sources on ${domains}.` : '', exclusions ? `Exclude sources on ${exclusions}.` : '',
+      options?.recencyDays ? `Prefer sources published within ${options.recencyDays} days.` : '',
+      options?.language ? `Prefer sources in ${options.language}.` : '',
+    ].filter(Boolean).join(' ');
+    const { content } = await this.callMcpTool('https://mcp.exa.ai/mcp', 'web_search_exa', {
+      query, objective, numResults: Math.min(options?.maxResults || 10, 10),
+    });
+    return content.split(/\r?\n---\r?\n+(?=Title:)/).flatMap(section => {
+      const title = /^Title:\s*(.+)$/m.exec(section)?.[1]?.trim();
+      const url = /^URL:\s*(https?:\/\/\S+)\s*$/m.exec(section)?.[1];
+      const published = /^Published:\s*(\d{4}-\d{2}-\d{2}[^\r\n]*)$/m.exec(section)?.[1];
+      const text = section.split(/^Highlights:\s*$/m)[1]?.trim().slice(0, 500) ?? '';
+      return title && url ? [{ title, url, text, publishedDate: published, score: 0 }] : [];
+    });
   }
 
   override normalizeResults(rawResults: unknown[]): SearchResult[] {
@@ -112,7 +134,8 @@ export class ExaSearchProvider extends BaseProviderAdapter {
   override async healthCheck(config: ProviderConfig): Promise<ProviderHealthStatus> {
     const startTime = Date.now();
     try {
-      await this.makeRequest('post', '/search', {
+      if (!config.apiKey) await this.searchFree({ query: 'Node.js documentation', options: { maxResults: 1 } });
+      else await this.makeRequest('post', '/search', {
         query: 'test',
         numResults: 1,
       }, undefined, {

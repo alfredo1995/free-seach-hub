@@ -11,6 +11,12 @@ import type {
 import type { ProviderAdapter } from '@/providers/types';
 import { getLogger } from '@/utils/logger';
 
+interface McpToolResponse {
+  id?: number;
+  error?: { code: number; message?: string };
+  result?: { isError?: boolean; structuredContent?: unknown; content?: Array<{ type: string; text?: string }> };
+}
+
 export abstract class BaseProviderAdapter implements ProviderAdapter {
   public readonly providerName: string;
   protected readonly logger: ReturnType<typeof getLogger>;
@@ -47,6 +53,22 @@ export abstract class BaseProviderAdapter implements ProviderAdapter {
   abstract getQuotaStatus(config: ProviderConfig): Promise<ProviderQuotaStatus>;
   abstract normalizeResults(rawResults: unknown[]): SearchResult[];
   abstract validateResult(result: SearchResult): boolean;
+
+  protected async callMcpTool(url: string, name: string, args: Record<string, unknown>) {
+    const response = await this.makeRequest<string | McpToolResponse>('post', url, {
+      jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args },
+    }, undefined, { Accept: 'application/json, text/event-stream' });
+    const message = typeof response === 'string' ? response.split(/\r?\n\r?\n/).flatMap(event => {
+      const data = event.split(/\r?\n/).filter(line => line.startsWith('data:')).map(line => line.slice(5).trim()).join('\n');
+      return data ? [JSON.parse(data) as McpToolResponse] : [];
+    }).find(event => event.id === 1) : response;
+    const content = message?.result?.content?.filter(item => item.type === 'text').map(item => item.text ?? '').join('\n') ?? '';
+    if (!message?.result || message.result.isError || message.error) {
+      if (/429|rate limit|too many requests/i.test(message?.error?.message ?? content)) throw new Error('Rate limited (429)');
+      throw new Error(`${this.providerName} recusou a consulta no perfil gratuito`);
+    }
+    return { structured: message.result.structuredContent, content };
+  }
 
   protected async makeRequest<T>(
     method: 'get' | 'post',

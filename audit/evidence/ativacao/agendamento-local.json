@@ -1,0 +1,9 @@
+{
+  "scheduler": "Execução local real com horário vencido na base temporária",
+  "trigger": "scheduled",
+  "status": "success",
+  "started": "2026-12-11T02:24:28.128Z",
+  "found": 4,
+  "added": 4,
+  "afterRestart": 4
+}

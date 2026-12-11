@@ -1,5 +1,6 @@
 import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { BaseProviderAdapter } from './base-adapter';
+import { readAccountUsage } from '@/providers/account-usage';
 
 interface TavilySearchRequest {
   query: string;
@@ -46,6 +47,12 @@ export class TavilySearchProvider extends BaseProviderAdapter {
 
   override async search(query: SearchQuery): Promise<SearchResponse> {
     const { query: q, options } = query;
+    if (this.config.verifyFreeAccount) {
+      if (!this.config.apiKey) throw new Error('Credencial Tavily ausente');
+      const account = await readAccountUsage('tavily', this.config.apiKey, this.config.timeoutMs);
+      if (!account.freePlan) throw new Error('Limite PAYGO zero da Tavily sem confirmação');
+      if (account.remaining < 1) throw new Error('Quota exceeded (402)');
+    }
     const payload: TavilySearchRequest = {
       query: q,
       search_depth: 'basic',

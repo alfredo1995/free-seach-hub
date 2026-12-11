@@ -64,13 +64,13 @@ describe('ProviderFactory', () => {
     expect(p.validateConfig()).toBe(false);
   });
 
-  it('creates an Exa provider that fails validateConfig without API key', () => {
+  it('creates an Exa provider that can use the free profile without API key', () => {
     const p = ProviderFactory.createProvider('exa', makeConfig('exa'));
-    expect(p.validateConfig()).toBe(false);
+    expect(p.validateConfig()).toBe(true);
   });
 
   it('creates providers that do not require API keys', () => {
-    for (const name of ['jina', 'contextdev', 'duckduckgo', 'rss', 'atom', 'sitemap']) {
+    for (const name of ['contextdev', 'duckduckgo', 'rss', 'atom', 'sitemap', 'youcom', 'parallel']) {
       const p = ProviderFactory.createProvider(name, makeConfig(name));
       expect(p.requiresApiKey).toBe(false);
       expect(p.validateConfig()).toBe(true);
@@ -78,7 +78,7 @@ describe('ProviderFactory', () => {
   });
 
   it('creates API providers that fail validateConfig without API key', () => {
-    for (const name of ['scraperapi', 'scrapingbee', 'zenrows', 'zyte', 'linkup', 'searchapi', 'serper', 'youcom', 'parallel', 'crawl4ai']) {
+    for (const name of ['jina', 'scraperapi', 'scrapingbee', 'zenrows', 'zyte', 'linkup', 'searchapi', 'serper', 'crawl4ai']) {
       const p = ProviderFactory.createProvider(name, makeConfig(name));
       expect(p.requiresApiKey).toBe(true);
       expect(p.validateConfig()).toBe(false);

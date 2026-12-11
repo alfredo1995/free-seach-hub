@@ -15,6 +15,18 @@ npm.cmd start
 
 Abra [http://localhost:3000](http://localhost:3000). O painel gerencia provedores, cotas, buscas, histórico e projetos de descoberta. Consulte o [guia de operação](./OPERACAO.md) e o [relatório da última validação](./PROJECT_STATUS.md).
 
+### Serviço HTTP e hospedagem
+
+`POST /api/search` aceita a chave de consumo no cabeçalho `Authorization: Bearer …`. Sem provedor explícito, a rota prioriza provedores operacionais na categoria solicitada em `options.category` (`search`, `scraping`, `crawling` ou `discovery`). Uma consulta com `options.sourceUrls` usa descoberta por padrão. O fallback verifica cotas locais, cooldown e disponibilidade antes de chamar o próximo provedor. A ordem configurada no painel é respeitada entre provedores da mesma categoria e disponibilidade.
+
+O modo HTTP usa os endpoints gratuitos sem chave de Context.dev, Exa, Parallel e You.com. Também usa DuckDuckGo, RSS, Atom, Sitemap e a modalidade verificada do Firecrawl. Tavily exige confirmação verificável de PAYGO com limite zero e saldo suficiente. A declaração local e as cotas do Hub são configurações operacionais e não alteram o faturamento do fornecedor.
+
+Para hospedar com os dados atuais, use **uma instância Node.js contínua com disco persistente** e um proxy HTTPS. Execute `npm ci`, `npm run build` e `npm start` na instância, sob um supervisor de processos com reinício automático. Configure privadamente `NODE_ENV=production`, `HOST=127.0.0.1`, `PORT=3000` e encaminhe o HTTPS do proxy à porta 3000. Em produção, entre no painel com a chave administrativa existente.
+
+- Para migrar uma base JSON, copie o arquivo de estado de uma instância parada para o volume persistente e defina `DATABASE_URL=json:/var/lib/free-search-hub/free-search-hub.json`. Preserve também o `.env` e as chaves existentes em arquivos privados ou no gerenciador de segredos do host. Se a base de origem for SQLite, transporte a base fechada e use `sqlite:/var/lib/free-search-hub/free-search-hub.db`.
+- O mesmo processo executa o temporizador do Discovery Engine, com intervalos configuráveis a partir de cinco minutos. Mantenha uma única instância usando esse volume e mantenha o processo ativo entre as requisições.
+- Valide `GET /api/health`, uma chamada autenticada a `POST /api/search`, a leitura das fontes após reinício e uma execução do Discovery com gatilho `scheduled`. A disponibilidade da nuvem desta revisão está registrada no [PROJECT_STATUS.md](./PROJECT_STATUS.md).
+
 ## O que é
 
 **Free Search Hub** é uma biblioteca TypeScript e serviço HTTP que permite a aplicações externas pesquisar na web por meio de múltiplos provedores simultaneamente. É desacoplado de qualquer consumidor específico e pode ser usado como:

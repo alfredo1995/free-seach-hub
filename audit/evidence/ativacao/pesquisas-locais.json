@@ -1,0 +1,365 @@
+{
+  "api": "http://localhost:3000/api",
+  "providers": [
+    {
+      "provider": "duckduckgo",
+      "http": 200,
+      "results": [
+        {
+          "title": "All | Node.js v26.14.0 Documentation",
+          "url": "https://nodejs.org/api/all.html"
+        },
+        {
+          "title": "About this documentation | Node.js v26.15.0 Documentation",
+          "url": "https://nodejs.org/api/documentation.html"
+        },
+        {
+          "title": "About this documentation | Node.js 26.14.0 Documentation",
+          "url": "https://beta.docs.nodejs.org/"
+        }
+      ],
+      "tookMs": 878
+    },
+    {
+      "provider": "firecrawl",
+      "http": 200,
+      "results": [
+        {
+          "title": "Node.js API documentation",
+          "url": "https://nodejs.org/docs/latest/api/"
+        },
+        {
+          "title": "Learn Node.js",
+          "url": "https://nodejs.org/learn"
+        },
+        {
+          "title": "Introduction to Node.js",
+          "url": "https://nodejs.org/learn/getting-started/introduction-to-nodejs"
+        }
+      ],
+      "tookMs": 2295
+    },
+    {
+      "provider": "contextdev",
+      "http": 200,
+      "results": [
+        {
+          "title": "Node.js v26.15.0 Documentation",
+          "url": "https://nodejs.org/api/index.html"
+        },
+        {
+          "title": "About this documentation | Node.js v26.14.0 Documentation",
+          "url": "https://nodejs.org/api/documentation.html"
+        },
+        {
+          "title": "Node.js v26.15.0 Documentation",
+          "url": "https://nodejs.org/api/all.html"
+        }
+      ],
+      "tookMs": 1983
+    },
+    {
+      "provider": "exa",
+      "http": 200,
+      "results": [
+        {
+          "title": "Index | Node.js v26.14.0 Documentation",
+          "url": "https://nodejs.org/api/index.html"
+        },
+        {
+          "title": "About this documentation | Node.js v26.14.0 Documentation",
+          "url": "https://nodejs.org/api/documentation.html"
+        },
+        {
+          "title": "Node.js — Run JavaScript Everywhere",
+          "url": "https://nodejs.org/en"
+        }
+      ],
+      "tookMs": 867
+    },
+    {
+      "provider": "youcom",
+      "http": 200,
+      "results": [
+        {
+          "title": "About this documentation",
+          "url": "https://beta.docs.nodejs.org/documentation.html"
+        },
+        {
+          "title": "Node.js",
+          "url": "https://nodejs.org/en/about/"
+        },
+        {
+          "title": "Node.js v12.17.0 Documentation",
+          "url": "https://mirror.iscas.ac.cn/nodejs-release/v12.17.0/docs/api/all.html"
+        }
+      ],
+      "tookMs": 1459
+    },
+    {
+      "provider": "parallel",
+      "http": 200,
+      "results": [
+        {
+          "title": "About this documentation | Node.js v26.10.0 Documentation",
+          "url": "http://nodejs.org/docs/latest/api/documentation.html"
+        },
+        {
+          "title": "Index | Node.js v26.9.0 Documentation",
+          "url": "http://nodejs.org/docs/latest/api"
+        },
+        {
+          "title": "About this documentation | Node.js v26.13.1 Documentation",
+          "url": "https://nodejs.org/api/documentation.html"
+        }
+      ],
+      "tookMs": 944
+    },
+    {
+      "provider": "rss",
+      "http": 200,
+      "results": [
+        {
+          "title": "Cosella: Sales Closer",
+          "url": "https://weworkremotely.com/remote-jobs/cosella-sales-closer?utm_source=rss&utm_medium=feed&utm_campaign=remote-sales-and-marketing-jobs"
+        },
+        {
+          "title": "Folio: Telehealth Therapist (Remote, Maryland license)",
+          "url": "https://weworkremotely.com/remote-jobs/folio-telehealth-therapist-remote-maryland-license?utm_source=rss&utm_medium=feed&utm_campaign=all-other-remote-jobs"
+        },
+        {
+          "title": "Maverick Trading: Remote Stock & Options Trader: Firm-Funded Account + Coaching (Profit Share)",
+          "url": "https://weworkremotely.com/remote-jobs/maverick-trading-remote-stock-options-trader-firm-funded-account-coaching-profit-share?utm_source=rss&utm_medium=feed&utm_campaign=remote-management-and-finance-jobs"
+        }
+      ],
+      "tookMs": 386
+    },
+    {
+      "provider": "atom",
+      "http": 200,
+      "results": [
+        {
+          "title": "Go Turns 17",
+          "url": "https://go.dev/blog/17years"
+        },
+        {
+          "title": "A new Go API for JSON",
+          "url": "https://go.dev/blog/jsonv2"
+        },
+        {
+          "title": "Our Response To The eMudhra Key Disclosure Incident",
+          "url": "https://go.dev/blog/emudhra-incident"
+        }
+      ],
+      "tookMs": 1737
+    },
+    {
+      "provider": "sitemap",
+      "http": 200,
+      "results": [
+        {
+          "title": "alpha",
+          "url": "https://nodejs.org/en/download/alpha"
+        },
+        {
+          "title": "current",
+          "url": "https://nodejs.org/en/download/current"
+        },
+        {
+          "title": "download",
+          "url": "https://nodejs.org/en/download"
+        }
+      ],
+      "tookMs": 853
+    }
+  ],
+  "consumers": [
+    {
+      "consumer": "validacao-senha-freeroll-poker",
+      "searchStatus": 200,
+      "provider": "exa",
+      "results": [
+        {
+          "title": "Freerolls - Americas Cardroom",
+          "url": "https://www.acrpoker.eu/promotions/freerolls/"
+        },
+        {
+          "title": "Daily and Weekly Poker Tournaments - Regular Free Poker Tourneys",
+          "url": "https://www.pokerstars.com/poker/tournaments/weekly/"
+        },
+        {
+          "title": "Freeroll tournaments",
+          "url": "https://www.pokerstars.com/help/articles/finding-freerolls-fr/10918/"
+        },
+        {
+          "title": "Freeroll diario",
+          "url": "https://www.pokerstars.es/poker/promotions/daily-freerolls/"
+        }
+      ],
+      "discoveryStatus": "success",
+      "found": 73,
+      "stored": 12,
+      "examples": [
+        {
+          "title": "Freerolls - Americas Cardroom",
+          "url": "https://www.acrpoker.eu/promotions/freerolls/"
+        },
+        {
+          "title": "Daily and Weekly Poker Tournaments - Regular Free Poker Tourneys",
+          "url": "https://www.pokerstars.com/poker/tournaments/weekly/"
+        },
+        {
+          "title": "Freeroll tournaments",
+          "url": "https://www.pokerstars.com/help/articles/finding-freerolls-fr/10918/"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "consumer": "validacao-job-agent-ai",
+      "searchStatus": 200,
+      "provider": "exa",
+      "results": [
+        {
+          "title": "We Work Remotely | Remote Node.js Jobs",
+          "url": "https://weworkremotely.com/remote-jobs-node-js"
+        },
+        {
+          "title": "We Work Remotely | Remote TypeScript Jobs",
+          "url": "https://weworkremotely.com/remote-jobs-typescript"
+        },
+        {
+          "title": "Remote Senior Full-stack Engineer (React/Node) (Backend-Focused) - Real Estate - Dominican Republic/Remote at Truelogic Software",
+          "url": "https://weworkremotely.com/remote-jobs/truelogic-software-senior-full-stack-engineer-react-node-backend-focused-real-estate-dominican-republic-remote"
+        },
+        {
+          "title": "Remote Senior Backend Engineer, Places at Raya",
+          "url": "https://weworkremotely.com/remote-jobs/raya-senior-backend-engineer-places"
+        }
+      ],
+      "discoveryStatus": "success",
+      "found": 22,
+      "stored": 12,
+      "examples": [
+        {
+          "title": "We Work Remotely | Remote Node.js Jobs",
+          "url": "https://weworkremotely.com/remote-jobs-node-js"
+        },
+        {
+          "title": "We Work Remotely | Remote TypeScript Jobs",
+          "url": "https://weworkremotely.com/remote-jobs-typescript"
+        },
+        {
+          "title": "Remote Senior Backend Engineer, Places at Raya",
+          "url": "https://weworkremotely.com/remote-jobs/raya-senior-backend-engineer-places"
+        }
+      ],
+      "errors": []
+    }
+  ],
+  "inventory": [
+    {
+      "name": "brave",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API"
+    },
+    {
+      "name": "tavily",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API",
+      "accessMode": "verified-free"
+    },
+    {
+      "name": "exa",
+      "status": "available",
+      "accessMode": "keyless-free"
+    },
+    {
+      "name": "jina",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API"
+    },
+    {
+      "name": "scraperapi",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API"
+    },
+    {
+      "name": "scrapingbee",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API"
+    },
+    {
+      "name": "zenrows",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API"
+    },
+    {
+      "name": "apify",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API"
+    },
+    {
+      "name": "zyte",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API"
+    },
+    {
+      "name": "firecrawl",
+      "status": "available",
+      "accessMode": "verified-free"
+    },
+    {
+      "name": "contextdev",
+      "status": "available",
+      "accessMode": "keyless-free"
+    },
+    {
+      "name": "linkup",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API"
+    },
+    {
+      "name": "searchapi",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API"
+    },
+    {
+      "name": "serper",
+      "status": "cost_blocked",
+      "reason": "Limite de cobrança zero da conta sem confirmação pela API"
+    },
+    {
+      "name": "youcom",
+      "status": "available",
+      "accessMode": "keyless-free"
+    },
+    {
+      "name": "parallel",
+      "status": "available",
+      "accessMode": "keyless-free"
+    },
+    {
+      "name": "crawl4ai",
+      "status": "unconfigured",
+      "reason": "Credencial ou configuração obrigatória ausente"
+    },
+    {
+      "name": "duckduckgo",
+      "status": "available"
+    },
+    {
+      "name": "rss",
+      "status": "available"
+    },
+    {
+      "name": "atom",
+      "status": "available"
+    },
+    {
+      "name": "sitemap",
+      "status": "available"
+    }
+  ],
+  "searches": 63
+}

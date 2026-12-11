@@ -5,6 +5,7 @@ export interface SearchQuery {
 
 export interface SearchOptions {
   provider?: string;
+  category?: 'search' | 'scraping' | 'crawling' | 'discovery';
   bypassCache?: boolean;
   sourceUrls?: string[];
   maxResults?: number;

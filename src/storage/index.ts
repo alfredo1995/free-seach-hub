@@ -3,6 +3,7 @@ import { JsonStorageManager } from './json-storage';
 
 export interface StorageOptions {
   path: string;
+  format?: 'json';
 }
 
 export interface StorageBackend {
@@ -542,19 +543,20 @@ export async function createStorage(options: StorageOptions): Promise<StorageBac
 }
 
 export async function openStorage(options: StorageOptions): Promise<StorageBackend> {
-  try {
-    const sqliteStorage = new SQLiteStorageManager(options);
-    await sqliteStorage.initialize();
-    getLogger().info({ type: 'sqlite' }, 'Storage backend selected');
-    return sqliteStorage;
-  } catch (error) {
-    getLogger().warn({ error: (error as Error).message }, 'SQLite storage unavailable, falling back to JSON storage');
-    
-    const jsonStorage = new JsonStorageManager(options);
-    await jsonStorage.initialize();
-    getLogger().info({ type: 'json' }, 'Storage backend selected');
-    return jsonStorage;
+  if (options.format !== 'json') {
+    try {
+      const sqliteStorage = new SQLiteStorageManager(options);
+      await sqliteStorage.initialize();
+      getLogger().info({ type: 'sqlite' }, 'Storage backend selected');
+      return sqliteStorage;
+    } catch (error) {
+      getLogger().warn({ error: (error as Error).message }, 'SQLite storage unavailable, falling back to JSON storage');
+    }
   }
+  const jsonStorage = new JsonStorageManager(options);
+  await jsonStorage.initialize();
+  getLogger().info({ type: 'json' }, 'Storage backend selected');
+  return jsonStorage;
 }
 
 export function getStorage(): StorageBackend | null {

@@ -16,6 +16,7 @@ interface ParallelSearchResponse {
 
 export class ParallelSearchProvider extends SearchApiAdapter {
   readonly displayName = 'Parallel';
+  override readonly requiresApiKey = false;
 
   constructor() {
     super('parallel', 'https://api.parallel.ai');
@@ -23,6 +24,21 @@ export class ParallelSearchProvider extends SearchApiAdapter {
 
   protected override async executeSearch(query: SearchQuery, config: ProviderConfig): Promise<SearchApiPayload> {
     const { query: q, options } = query;
+    if (!config.apiKey) {
+      const objective = [
+        q,
+        options?.includeDomains?.length ? 'Prefer ' + options.includeDomains.join(', ') : '',
+        options?.excludeDomains?.length ? 'Exclude ' + options.excludeDomains.join(', ') : '',
+        options?.recencyDays ? `Prefer sources published within ${options.recencyDays} days` : '',
+        options?.language ? 'Prefer sources in ' + options.language : '',
+      ].filter(Boolean).join('. ');
+      const { content, structured } = await this.callMcpTool('https://mcp.parallel.ai/mcp', 'web_search', {
+        objective, search_queries: [q],
+      });
+      const result = (structured ?? (content ? JSON.parse(content) : undefined)) as ParallelSearchResponse | undefined;
+      if (!Array.isArray(result?.results)) throw new Error('Parallel retornou uma resposta de busca inválida');
+      return { rawResults: result.results };
+    }
     const payload: Record<string, unknown> = {
       objective: `Find relevant web sources for the query: ${q}`,
       search_queries: [q],

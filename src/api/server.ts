@@ -28,6 +28,7 @@ const searchInput = z.object({
   provider: slug.optional(),
   options: z.object({
     provider: slug.optional(),
+    category: z.enum(['search', 'scraping', 'crawling', 'discovery']).optional(),
     bypassCache: z.boolean().optional(),
     sourceUrls: z.array(z.string().url().max(2000)).max(10).optional(),
     maxResults: z.coerce.number().int().min(1).max(50).default(10),
@@ -42,7 +43,8 @@ const searchInput = z.object({
 }).transform(({ query, options, provider }) => ({
   query, options: { ...options, provider: options.provider ?? provider, recencyDays: options.recencyDays ?? daysByRange[options.timeRange ?? 'all'] },
 }))
-  .refine(({ query, options }) => query.trim() || sourceTypes.includes(options.provider ?? ''), 'Informe a consulta');
+  .refine(({ query, options }) => query.trim() || sourceTypes.includes(options.provider ?? '')
+    || (!options.provider && options.sourceUrls?.length), 'Informe a consulta ou a URL da fonte');
 
 const pageInput = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -112,7 +114,7 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
   });
 
   for (const route of ['/', '/admin', '/admin/*']) {
-    server.get(route, (_request, reply) => reply.sendFile('index.html'));
+    server.get(route, (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile('index.html'));
   }
   server.post('/api/admin/session', async request => {
     if (!request.headers['x-hub-local'] || !localBrowser(request) || app.server.nodeEnv === 'production' || app.server.adminApiKey) {
@@ -230,7 +232,7 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
     if (error instanceof z.ZodError) return reply.code(400).send({ message: 'Dados inválidos', issues: error.issues });
     if (error instanceof SearchExecutionError) return reply.code(503).send({ message: error.message, execution: error.execution });
     const status = error.statusCode && error.statusCode < 500 ? error.statusCode : 500;
-    if (status === 500) logger.error({ error: errorMessage(error), method: request.method }, 'Unhandled error');
+    if (status === 500) logger.error({ error: errorMessage(error), method: request.method, route: request.routeOptions.url }, 'Unhandled error');
     return reply.code(status).send({ message: status === 500 ? 'Erro interno do Hub' : error.message });
   });
   return server;

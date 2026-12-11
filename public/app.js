@@ -32,7 +32,7 @@ const external = (url, title) => {
 };
 
 class AdminPanel {
-  adminKey = sessionStorage.getItem('fsh_admin_key') || localStorage.getItem('fsh_admin_key') || '';
+  adminKey = '';
   consumerKey = '';
   view = '';
   providers = [];
@@ -43,44 +43,91 @@ class AdminPanel {
 
   async init() {
     this.bind();
-    try {
-      if (this.adminKey) await this.loadSettings();
-    } catch { this.adminKey = ''; }
-    if (!this.adminKey && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-      try {
-        const session = await this.api('/admin/session', { method: 'POST', headers: { 'X-Hub-Local': '1' } });
-        this.remember(session.adminApiKey);
-        await this.loadSettings();
-      } catch { /* The settings view accepts an existing administrative key. */ }
-    }
-    await this.navigate(this.adminKey ? location.hash.slice(1) || 'dashboard' : 'settings');
-    this.refresh = setInterval(() => {
-      if (['dashboard', 'providers', 'quotas', 'history', 'logs', 'sources', 'runs'].includes(this.view) && !this.dialogAction) {
-        void this.load().catch(error => this.report(error));
+    this.requestedView = location.hash.slice(1) || 'dashboard';
+    await this.openSession();
+    setInterval(() => {
+      if (this.adminKey && ['dashboard', 'providers', 'quotas', 'history', 'logs', 'sources', 'runs'].includes(this.view) && !this.dialogAction) {
+        void this.loadView();
       }
     }, 12000);
   }
 
-  remember(key) {
-    this.adminKey = key;
-    sessionStorage.setItem('fsh_admin_key', key);
-    localStorage.removeItem('fsh_admin_key');
-    localStorage.removeItem('fsh_api_key');
+  async openSession() {
+    let failure;
+    try {
+      await this.connect();
+    } catch (error) {
+      failure = error;
+    }
+    if (!this.adminKey && failure) {
+      await this.navigate('settings');
+      this.report(failure);
+      return;
+    }
+    await this.navigate(this.adminKey ? this.requestedView : 'settings');
+    if (id('statusText').textContent === 'Consultando') void this.loadHealth();
+    if (this.adminKey && this.view !== 'settings') void this.loadSettings().catch(() => {});
   }
 
-  async api(path, { method = 'GET', body, headers = {} } = {}) {
-    const response = await fetch('/api' + path, {
-      method,
-      headers: { ...(this.adminKey ? { Authorization: 'Bearer ' + this.adminKey } : {}),
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const data = await response.json();
-    if (!response.ok) {
-      const detail = data.issues?.map(row => row.path.join('.') + ' ' + row.message).join(' · ');
-      throw Object.assign(new Error(detail || data.message || 'HTTP ' + response.status), { data });
+  async connect() {
+    for (const candidate of new Set([this.storedKey('sessionStorage'), this.storedKey('localStorage')])) {
+      if (!candidate) continue;
+      this.adminKey = candidate;
+      try {
+        await this.loadSettings();
+        this.remember(candidate);
+        return;
+      } catch (error) {
+        if (![401, 403].includes(error.status)) throw error;
+        this.adminKey = '';
+      }
     }
-    return data;
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return;
+    const session = await this.api('/admin/session', { method: 'POST', headers: { 'X-Hub-Local': '1' } });
+    if (!session?.adminApiKey) throw new Error('A sessão local não retornou a chave administrativa.');
+    this.remember(session.adminApiKey);
+  }
+
+  storedKey(storage) {
+    try { return window[storage].getItem('fsh_admin_key'); } catch { return null; }
+  }
+
+  remember(key) {
+    this.adminKey = key;
+    try { sessionStorage.setItem('fsh_admin_key', key); } catch { /* Keep the key in memory. */ }
+    try {
+      localStorage.removeItem('fsh_admin_key');
+      localStorage.removeItem('fsh_api_key');
+    } catch { /* Storage may be blocked by the browser. */ }
+  }
+
+  async api(path, { method = 'GET', body, headers = {}, timeout = 15000 } = {}) {
+    const endpoint = '/api' + path.split('?')[0];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    try {
+      const response = await fetch('/api' + path, {
+        method, cache: 'no-store', signal: controller.signal,
+        headers: { ...(this.adminKey ? { Authorization: 'Bearer ' + this.adminKey } : {}),
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
+      if (!response.ok) {
+        const detail = data?.issues?.map(row => row.path.join('.') + ' ' + row.message).join(' · ');
+        const message = detail || data?.message || 'Resposta inesperada do servidor';
+        throw Object.assign(new Error(message + ' (HTTP ' + response.status + ', ' + endpoint + ').'), { data, status: response.status });
+      }
+      if (data === null) throw new Error('Resposta fora do formato JSON (' + endpoint + ').');
+      return data;
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('O servidor demorou para responder (' + endpoint + '). Tente novamente.');
+      if (error instanceof TypeError) throw new Error('Não foi possível conectar ao Hub (' + endpoint + '). Verifique se o servidor está em execução.');
+      if (error instanceof SyntaxError) throw new Error('O Hub retornou JSON inválido (' + endpoint + ').');
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   bind() {
@@ -94,6 +141,7 @@ class AdminPanel {
     });
     id('sidebarToggle').onclick = () => id('sidebar').classList.toggle('open');
     id('copyKeyBtn').onclick = () => this.handle(async () => {
+      if (!this.consumerKey && this.adminKey) await this.loadSettings();
       if (!this.consumerKey) throw new Error('Entre com a chave administrativa');
       await navigator.clipboard.writeText(this.consumerKey);
       this.toast('Chave de consumo copiada');
@@ -140,12 +188,20 @@ class AdminPanel {
       else void this.handle(async () => {
         button.disabled = true;
         try {
-          const run = await this.api('/discovery/projects/' + button.dataset.project + '/run', { method: 'POST' });
+          const run = await this.api('/discovery/projects/' + button.dataset.project + '/run', { method: 'POST', timeout: 120000 });
           this.toast(label[run.status] + ' · ' + run.added + ' novas fontes');
           await this.navigate('runs');
         } finally { button.disabled = false; }
       });
     };
+    id('retryView').onclick = () => this.handle(async () => {
+      const button = id('retryView');
+      button.disabled = true;
+      try {
+        if (this.adminKey) await this.loadView();
+        else await this.openSession();
+      } finally { button.disabled = false; }
+    });
     for (const route of Object.keys(this.filters)) this.bindFilters(route);
   }
 
@@ -158,39 +214,68 @@ class AdminPanel {
     id('sidebar').classList.remove('open');
     text('pageTitle', active.textContent.trim());
     id('pageError').hidden = true;
-    await this.handle(() => this.load());
+    await this.loadView();
   }
 
-  async load() {
-    if (this.view === 'settings') {
+  async loadView() {
+    const view = this.view;
+    const panel = id('view-' + view);
+    if (panel.getAttribute('aria-busy') === 'true') return;
+    panel.setAttribute('aria-busy', 'true');
+    try {
+      await this.load(view);
+      if (this.view === view) id('pageError').hidden = true;
+    } catch (error) {
+      if (this.view === view) {
+        if ([401, 403].includes(error.status)) {
+          this.adminKey = '';
+          this.consumerKey = '';
+          if (view !== 'settings') this.requestedView = view;
+        }
+        this.report(error);
+      }
+    } finally {
+      panel.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  async load(view = this.view) {
+    if (view === 'settings') {
       if (this.adminKey) await this.loadSettings();
       await this.loadHealth();
       return;
     }
     if (!this.adminKey) throw new Error('Abra Configurações e entre com a chave administrativa');
-    if (this.view === 'dashboard') return this.dashboard();
-    if (this.view === 'discovery') return this.loadProjects();
-    if (this.filters[this.view]) return this.loadPage(this.view);
-    if (this.view === 'fallback') return this.loadFallback();
+    if (view === 'dashboard') return this.dashboard();
+    if (view === 'discovery') return this.loadProjects();
+    if (this.filters[view]) return this.loadPage(view);
+    if (view === 'fallback') return this.loadFallback();
     this.providers = (await this.api('/providers')).providers;
-    if (this.view === 'providers') this.renderProviders();
-    if (this.view === 'quotas') this.renderQuotas('quotasGrid', this.providers);
-    if (this.view === 'search-tester') this.renderSearchProviders();
+    if (view === 'providers') this.renderProviders();
+    if (view === 'quotas') this.renderQuotas('quotasGrid', this.providers);
+    if (view === 'search-tester') this.renderSearchProviders();
   }
 
   async loadHealth() {
-    try { this.connection(await this.api('/health')); }
-    catch { this.connection({ status: 'unhealthy' }); }
+    try { this.systemHealth(await this.api('/health')); }
+    catch (error) { this.systemHealth(error.data?.status ? error.data : { status: 'unhealthy' }); }
   }
 
   connection({ status }) {
     id('statusIndicator').className = 'status-indicator ' + status;
-    text('statusText', { healthy: 'Operacional', degraded: 'Degradado', unhealthy: 'Indisponível' }[status]);
+    text('statusText', { healthy: 'Operacional', degraded: 'Degradado', unhealthy: 'Indisponível' }[status] ?? 'Estado desconhecido');
+  }
+
+  systemHealth(health) {
+    this.connection(health);
+    if (Number.isInteger(health.providers)) {
+      text('systemInfo', health.providers + ' provedores cadastrados · ' + health.healthyProviders + ' disponíveis');
+    }
   }
 
   async dashboard() {
     const { providers, health, metrics } = await this.api('/admin/dashboard');
-    this.connection(health);
+    this.systemHealth(health);
     text('metricTotalSearches', metrics.totalSearches);
     text('metricSuccessRate', metrics.totalSearches ? (100 * metrics.successfulSearches / metrics.totalSearches).toFixed(1) + '%' : '—');
     text('metricAvgLatency', metrics.totalSearches ? Math.round(metrics.averageLatencyMs) + ' ms' : '—');
@@ -213,8 +298,10 @@ class AdminPanel {
   }
 
   quotaLine(quota) {
-    const amount = period => period?.limit == null ? String(period?.used ?? 0) : period.used + ' / ' + period.limit;
-    return label[quota.state] + ' · Dia ' + amount(quota.daily) + ' · Mês ' + amount(quota.monthly);
+    const remaining = [];
+    if (quota.daily?.limit != null) remaining.push(quota.daily.remaining + ' de ' + quota.daily.limit + ' hoje');
+    if (quota.monthly?.limit != null) remaining.push(quota.monthly.remaining + ' de ' + quota.monthly.limit + ' no mês');
+    return remaining.length ? remaining.join(' · ') + ' restantes' : label[quota.state];
   }
 
   renderProviders() {
@@ -222,11 +309,12 @@ class AdminPanel {
       const attrs = ' data-provider="' + esc(row.name) + '"';
       const status = row.observation;
       return '<tr><td><strong>' + esc(row.name) + '</strong><br>' + external(row.documentation, 'Documentação oficial') +
-        '</td><td>' + tag(row.status) + '<br><small>' + esc(label[row.circuitBreaker] ?? '') +
+        '</td><td>' + tag(row.status) + '<br><small>' + esc(row.reason || label[row.circuitBreaker] || '') +
         '</small></td><td>' + esc(label[row.category]) + '<br><small>' + esc(label[row.authentication]) +
-        (row.hasCredential ? ' · salva' : '') + '</small></td><td>' + row.priority + '</td><td>' +
+        (row.accessMode === 'keyless-free' ? ' · acesso gratuito sem chave' : row.hasCredential ? ' · salva' : '') +
+        '</small></td><td>' + row.priority + '</td><td>' +
         esc(this.quotaLine(row.quota)) + '</td><td><small>Sucesso: ' + date(status?.lastSuccess) + '</small>' +
-        (status?.lastError ? '<br><small>' + esc(status.lastError) + '</small>' : '') +
+        (status?.lastError && status.lastError !== row.reason ? '<br><small>' + esc(status.lastError) + '</small>' : '') +
         '</td><td><div class="hub-actions">' + action('Configurar', attrs + ' data-action="edit"') +
         action(row.enabled ? 'Desabilitar' : 'Habilitar', attrs + ' data-action="' + (row.enabled ? 'disable' : 'enable') + '"') +
         action('Testar conexão', attrs + ' data-action="test"' + (row.eligible ? '' : ' disabled')) +
@@ -237,6 +325,7 @@ class AdminPanel {
   renderQuotas(target, providers) {
     html(target, providers.map(row => '<article class="quota-card"><strong>' + esc(row.name) + '</strong> ' + tag(row.status) +
       '<p>' + esc(this.quotaLine(row.quota)) + '</p>' +
+      (row.reason ? '<p>' + esc(row.reason) + '</p>' : '') +
       (row.quota.account ? '<p>Conta: ' + row.quota.account.remaining + (row.quota.account.limit == null ? '' : ' de ' + row.quota.account.limit) + ' créditos · consulta ' +
         date(row.quota.account.checkedAt) + (row.quota.account.resetAt ? ' · renovação ' + date(row.quota.account.resetAt) : '') + '</p>' : '') +
       [row.quota.daily, row.quota.monthly].map(period => period?.limit == null ? '' :
@@ -343,7 +432,7 @@ class AdminPanel {
       maxResults: Number(value('searchMaxResults')),
     };
     try {
-      const response = await this.api(endpoint, { method: 'POST', body: { query: value(fallback ? 'fallbackTestQuery' : 'searchQuery'), options } });
+      const response = await this.api(endpoint, { method: 'POST', timeout: 120000, body: { query: value(fallback ? 'fallbackTestQuery' : 'searchQuery'), options } });
       if (fallback) {
         show('fallbackTestResults', true);
         html('fallbackTestResults', '<p>' + esc(response.provider) + ' · ' + response.results.length + ' resultados</p>' + this.trace(response.execution));
@@ -374,12 +463,20 @@ class AdminPanel {
   }
 
   renderFallback() {
-    html('fallbackOrderList', this.fallbackOrder.map((name, index) => {
+    const rows = this.fallbackOrder.map((name, index) => {
       const row = this.providers.find(provider => provider.name === name);
-      return '<div class="fallback-item"><strong>' + (index + 1) + '. ' + esc(name) + '</strong> ' +
-        tag(row.status) + ' ' + action('Subir', 'data-index="' + index + '" data-step="-1"' + (index ? '' : ' disabled')) +
-        action('Descer', 'data-index="' + index + '" data-step="1"' + (index === this.fallbackOrder.length - 1 ? ' disabled' : '')) + '</div>';
-    }).join('') + action('Salvar ordem', 'id="saveFallbackOrder"' + (this.fallbackChanged ? '' : ' disabled')));
+      return '<tr class="fallback-item"><td>' + (index + 1) + '</td><td><strong>' + esc(name) + '</strong></td><td>' +
+        esc(label[row?.category]) + '</td><td>' + tag(row?.status ?? 'unconfigured') +
+        (row?.reason ? '<small class="provider-reason">' + esc(row.reason) + '</small>' : '') + '</td><td>' +
+        (row ? esc(this.quotaLine(row.quota)) : '—') + '</td><td><div class="hub-actions">' +
+        action('Subir', 'data-index="' + index + '" data-step="-1"' + (index ? '' : ' disabled')) +
+        action('Descer', 'data-index="' + index + '" data-step="1"' + (index === this.fallbackOrder.length - 1 ? ' disabled' : '')) +
+        '</div></td></tr>';
+    }).join('');
+    html('fallbackOrderList', '<div class="table-container"><table class="data-table"><thead><tr><th scope="col">Ordem</th>' +
+      '<th scope="col">Provedor</th><th scope="col">Categoria</th><th scope="col">Disponibilidade</th>' +
+      '<th scope="col">Cota local</th><th scope="col">Ações</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      action('Salvar ordem', 'id="saveFallbackOrder"' + (this.fallbackChanged ? '' : ' disabled')));
     id('fallbackOrderList').onclick = event => {
       const button = event.target.closest('button');
       if (!button) return;
@@ -397,6 +494,7 @@ class AdminPanel {
       [this.fallbackOrder[i], this.fallbackOrder[j]] = [this.fallbackOrder[j], this.fallbackOrder[i]];
       this.fallbackChanged = true;
       this.renderFallback();
+      id('fallbackOrderList').querySelector('[data-index="' + j + '"][data-step="' + button.dataset.step + '"]:enabled')?.focus();
     };
   }
 
@@ -494,13 +592,14 @@ class AdminPanel {
 
   async loadSettings() {
     const settings = await this.api('/admin/settings');
+    if (typeof settings?.apiKey !== 'string' || typeof settings.adminApiKey !== 'string' || !Array.isArray(settings.allowedOrigins)) {
+      throw new Error('Configurações incompletas na resposta do Hub (/api/admin/settings).');
+    }
     this.consumerKey = settings.apiKey;
     id('adminApiKey').value = settings.adminApiKey;
     id('apiKey').value = settings.apiKey;
     id('allowedOrigins').value = settings.allowedOrigins.join(', ');
     text('keyValue', '••••••••' + settings.apiKey.slice(-4));
-    const health = await this.api('/health').catch(() => null);
-    text('systemInfo', health ? health.providers + ' provedores cadastrados · ' + health.healthyProviders + ' disponíveis' : 'Consulte o estado do servidor');
   }
 
   async saveKeys() {
@@ -509,7 +608,11 @@ class AdminPanel {
     if (!this.adminKey) {
       this.adminKey = adminApiKey;
       try { await this.loadSettings(); } catch (error) { this.adminKey = ''; throw error; }
+      this.remember(adminApiKey);
+      await this.navigate(this.requestedView);
+      return;
     } else {
+      if (!this.consumerKey) throw new Error('Carregue as configurações antes de alterar as chaves.');
       const body = {};
       if (adminApiKey !== this.adminKey) body.adminApiKey = adminApiKey;
       if (apiKey !== this.consumerKey) body.apiKey = apiKey;
@@ -521,7 +624,7 @@ class AdminPanel {
   }
 
   report(error) {
-    text('pageError', error.message);
+    text('pageErrorMessage', error.message);
     id('pageError').hidden = false;
   }
 

@@ -52,7 +52,7 @@ export async function readAccountUsage(provider: AccountProvider, credential: st
     const account = tavily.parse(data).account;
     return { ...common, used: account.plan_usage, limit: account.plan_limit,
       remaining: Math.max(0, account.plan_limit - account.plan_usage),
-      freePlan: account.current_plan === 'Researcher' && account.paygo_limit === 0 };
+      freePlan: account.current_plan === 'Researcher' && account.paygo_limit === 0 && account.paygo_usage === 0 };
   }
   if (provider === 'scraperapi') {
     const usage = z.object({ requestCount: z.number(), requestLimit: z.number() }).parse(data);

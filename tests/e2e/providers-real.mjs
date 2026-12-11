@@ -16,6 +16,9 @@ for (const [name, query, options] of [
   ['duckduckgo', 'Node.js documentation', { language: 'en', region: 'US' }],
   ['duckduckgo', 'documentação Node.js', { language: 'pt', region: 'BR' }],
   ['contextdev', 'Node.js documentation', {}],
+  ['exa', 'Node.js documentation', {}],
+  ['youcom', 'Node.js documentation', {}],
+  ['parallel', 'Node.js documentation', {}],
   ['rss', '', { sourceUrls: ['https://nodejs.org/en/feed/blog.xml'] }],
   ['atom', '', { sourceUrls: ['https://go.dev/blog/feed.atom'] }],
   ['sitemap', '', { sourceUrls: ['https://nodejs.org/sitemap.xml'] }],
@@ -42,7 +45,7 @@ const statusProbes = [
   ['scrapingbee', 'https://app.scrapingbee.com/api/v1/usage', 'SCRAPINGBEE_API_KEY', 'bearer'],
   ['searchapi', 'https://www.searchapi.io/api/v1/me', 'SEARCHAPI_API_KEY', 'bearer'],
   ['apify', 'https://api.apify.com/v2/actors/' + encodeURIComponent((process.env.APIFY_ACTOR_ID ?? '').replace('/', '~')), 'APIFY_API_TOKEN', 'bearer'],
-  ['jina-anonimo', 'https://s.jina.ai/search?q=Node.js+documentation', null, 'public'],
+  ['jina-anonimo', 'https://s.jina.ai/?q=Node.js+documentation', null, 'public'],
 ];
 for (const [name, endpoint, variable, mode] of statusProbes) {
   const key = variable ? process.env[variable] : undefined;
@@ -66,6 +69,6 @@ const metrics = await fetch(url('/metrics'), { headers }).then(response => respo
 const report = { providers: providers.map(({ name, status, enabled, hasCredential, category }) => ({
   name, status, enabled, hasCredential, category, searches: results[name] ?? [], account: accounts[name],
 })), publicJina: accounts['jina-anonimo'], metrics };
-await writeFile('audit/evidence/provedores.json', JSON.stringify(report, null, 2) + '\n');
+await writeFile(process.env.FSH_PROVIDER_REPORT ?? 'audit/evidence/provedores.json', JSON.stringify(report, null, 2) + '\n');
 console.log(JSON.stringify({ searches: results, accounts, totals: metrics.totalSearches }, null, 2));
 process.exitCode = Object.values(results).some(rows => rows.some(row => row.http !== 200 || !row.count)) ? 1 : 0;

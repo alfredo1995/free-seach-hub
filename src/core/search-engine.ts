@@ -16,6 +16,7 @@ import {
 } from './operations';
 
 const observationKey = (name: string) => `hub:observation:${name}`;
+const keylessProviders = new Set(['contextdev', 'exa', 'parallel', 'youcom']);
 
 export class SearchEngine {
   private readonly logger = getLogger().child({ component: 'search-engine' });
@@ -55,7 +56,11 @@ export class SearchEngine {
   }
 
   private async load(): Promise<void> {
-    this.storage = await openStorage({ path: this.config.databaseUrl.replace(/^sqlite:/, '') });
+    const { databaseUrl } = this.config;
+    this.storage = await openStorage({
+      path: databaseUrl.replace(/^(sqlite|json):/, ''),
+      format: databaseUrl.startsWith('json:') ? 'json' : undefined,
+    });
     this.quotaManager = new QuotaManager(this.storage, this.config.quotaResetDay);
     this.providerManager.setDependencies(this.quotaManager, this.storage);
     if (this.config.metrics.enabled) await this.storage.cleanupMetrics(this.config.metrics.retentionDays);
@@ -74,9 +79,11 @@ export class SearchEngine {
     const provider = this.config.providers[name]!;
     const overrides = this.settings.providers?.[name];
     const priority = this.managed ? this.configuredPriority[name]! : provider.priority;
+    const configured = { ...provider, priority, ...overrides, name };
     return {
-      ...provider, priority, ...overrides, name,
+      ...configured,
       ...(this.config.server.zeroCostOnly ? { maxRetries: 0 } : {}),
+      ...(this.config.server.zeroCostOnly && name === 'youcom' ? { dailyQuota: Math.min(configured.dailyQuota || 100, 100) } : {}),
     };
   }
 
@@ -90,8 +97,10 @@ export class SearchEngine {
         ...stored, userAgent: source?.userAgent, respectRobotsTxt: source?.respectRobotsTxt,
         ...(this.config.server.zeroCostOnly && name === 'firecrawl'
           ? { verifyFreeAccount: true, baseUrl: undefined, customHeaders: undefined } : {}),
-        ...(this.config.server.zeroCostOnly && name === 'contextdev' && !stored.freeOnly
+        ...(this.config.server.zeroCostOnly && keylessProviders.has(name)
           ? { apiKey: undefined, baseUrl: undefined, customHeaders: undefined } : {}),
+        ...(this.config.server.zeroCostOnly && name === 'tavily'
+          ? { verifyFreeAccount: true, baseUrl: undefined, customHeaders: undefined } : {}),
       };
       const provider = ProviderFactory.createProvider(name, config);
       if (!provider.validateConfig()) return;
@@ -109,9 +118,8 @@ export class SearchEngine {
     const [, authentication] = providerDefinition(config.name);
     if (authentication === 'none') return true;
     if (config.name === 'firecrawl') return true;
-    if (config.name === 'contextdev' && !config.freeOnly) return true;
-    if (config.name === 'jina' && !config.apiKey) return true;
-    return config.freeOnly === true && Boolean(config.monthlyQuota || config.dailyQuota);
+    if (config.name === 'tavily') return this.accountUsage.get('tavily')?.freePlan === true;
+    return keylessProviders.has(config.name);
   }
 
   private blocked(name: string, query: SearchQuery): string | undefined {
@@ -119,16 +127,20 @@ export class SearchEngine {
     const config = this.providerConfig(name);
     if (!config.enabled) return 'Desabilitado';
     if (!this.configured.has(name)) return 'Configuração obrigatória ausente';
-    if (!this.safeToCall(config)) return 'Custo zero ainda não confirmado para a conta';
+    if (!this.safeToCall(config)) return 'A API não confirma um limite de cobrança de zero para esta conta';
     const category = providerDefinition(name)[0];
     const hasSource = Boolean(query.options?.sourceUrls?.length || query.options?.includeDomains?.length);
-    if (category === 'discovery' && (!hasSource || !query.options?.provider)) return 'Selecione o provedor e informe a fonte';
+    const requestedCategory = query.options?.category ?? (query.options?.sourceUrls?.length ? 'discovery' : 'search');
+    if (this.managed && !query.options?.provider && category !== requestedCategory) return 'Categoria incompatível com a consulta';
+    if (category === 'discovery' && !hasSource) return 'Informe a URL ou o domínio da fonte';
     if (this.managed && name === 'apify' && !query.options?.provider) return 'Actor Apify requer seleção individual';
-    if (this.managed && this.observations.get(name)?.error?.startsWith('Authentication failed') && !query.options?.provider) {
-      return 'Erro de autentica??o. Verifique a credencial ou teste manualmente.';
+    const previousError = this.observations.get(name)?.error ?? '';
+    if (this.managed && !query.options?.provider) {
+      if (/Authentication failed|\b401\b|\b403\b/i.test(previousError)) return 'Falha de autenticação. Verifique a configuração no teste manual.';
+      if (/\b402\b|quota exceeded/i.test(previousError)) return 'Franquia do provedor esgotada. Teste após a renovação.';
     }
     const until = this.observations.get(name)?.cooldownUntil ?? 0;
-    if (until > Date.now()) return `Cooldown at? ${new Date(until).toISOString()}`;
+    if (until > Date.now()) return `Aguarde até ${new Date(until).toISOString()}`;
     return undefined;
   }
 
@@ -152,6 +164,7 @@ export class SearchEngine {
       options?.safeSearch ?? true, options?.timeRange, options?.recencyDays,
       [...(options?.includeDomains ?? [])].sort(), [...(options?.excludeDomains ?? [])].sort(),
     ];
+    if (options?.category && options.category !== 'search') values.push(options.category);
     return 'cache:search:v2:' + createHash('sha256').update(JSON.stringify(values)).digest('hex');
   }
 
@@ -174,6 +187,9 @@ export class SearchEngine {
         execution.beforeDeduplication = cached.execution?.beforeDeduplication ?? cached.results.length;
       } else {
         const order = selected ? [selected] : this.fallbackOrder();
+        if (!selected && this.managed) {
+          order.sort((a, b) => Number(this.observations.get(b)?.success ?? false) - Number(this.observations.get(a)?.success ?? false));
+        }
         const counts = new Map<string, number>();
         const outcome = await this.providerManager.executeWithFallback(
           async provider => {
@@ -269,26 +285,36 @@ export class SearchEngine {
       const quota = await this.quotaManager.getQuotaStatus(name, config);
       const observation = this.observations.get(name);
       const circuitBreaker = this.providerManager.getCircuitBreakerState(name) ?? 'unknown';
-      const eligible = config.enabled && configured && this.safeToCall(config);
+      const cooldown = Boolean(observation?.cooldownUntil && observation.cooldownUntil > Date.now());
+      const eligible = config.enabled && configured && this.safeToCall(config) && !quota.isExhausted && !cooldown;
       let status = 'untested';
       if (!config.enabled) status = 'disabled';
       else if (!configured) status = 'unconfigured';
       else if (!this.safeToCall(config)) status = 'cost_blocked';
       else if (quota.isExhausted) status = 'quota_exhausted';
       else if (circuitBreaker === 'open' && !this.providerManager.isCircuitAvailable(name)) status = 'circuit_open';
+      else if (cooldown) status = 'temporary_error';
       else if (observation?.success) status = 'available';
       else if (/Authentication failed|\b401\b|\b403\b/i.test(observation?.error ?? '')) status = 'auth_error';
       else if (/\b402\b|quota exceeded/i.test(observation?.error ?? '')) status = 'quota_exhausted';
       else if (observation) status = /429|\b5\d\d\b|timeout|econn|network|timed out/i.test(observation.error ?? '') ? 'temporary_error' : 'operational_error';
       const quotaState = !configured ? 'unconfigured' : status === 'quota_exhausted' ? 'exhausted'
         : Number.isFinite(quota.limit) ? 'limited' : authentication === 'none' ? 'unlimited' : 'unknown';
+      const reason = status === 'cost_blocked' ? 'Limite de cobrança zero da conta sem confirmação pela API'
+        : status === 'unconfigured' ? 'Credencial ou configuração obrigatória ausente'
+          : status === 'quota_exhausted' ? quota.isExhausted ? 'Cota local esgotada' : 'Franquia do provedor esgotada'
+            : status === 'disabled' ? 'Desabilitado nas configurações'
+              : cooldown ? `Aguarde até ${new Date(observation!.cooldownUntil!).toISOString()}`
+                : observation?.error;
       return {
         name, category, authentication, documentation, status, configured, eligible, hasCredential: Boolean(config.apiKey),
         priority: config.priority, enabled: config.enabled, healthy: status === 'available', circuitBreaker,
-        quota: { ...quota, state: quotaState, account: this.accountUsage.get(name) }, observation, freeOnly: Boolean(config.freeOnly),
+        quota: { ...quota, state: quotaState, account: this.accountUsage.get(name) }, observation, reason, freeOnly: Boolean(config.freeOnly),
         canReadAccount: supportedAccountUsage.some(provider => provider === name) && Boolean(config.apiKey),
         actorId: name === 'apify' ? config.actorId : undefined,
-        accessMode: name === 'firecrawl' && this.config.server.zeroCostOnly ? 'verified-free' : undefined,
+        accessMode: this.config.server.zeroCostOnly
+          ? ['firecrawl', 'tavily'].includes(name) ? 'verified-free' : keylessProviders.has(name) ? 'keyless-free' : undefined
+          : undefined,
       };
     }));
   }

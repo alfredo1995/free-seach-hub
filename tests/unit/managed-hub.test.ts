@@ -6,6 +6,8 @@ import { createServer } from '@/api/server';
 import { ProviderFactory } from '@/providers/factory';
 import { normalizeSourceUrl } from '@/discovery/engine';
 import { FirecrawlSearchProvider } from '@/adapters/firecrawl-adapter';
+import { TavilySearchProvider } from '@/adapters/tavily-adapter';
+import { YouComSearchProvider } from '@/adapters/youcom-adapter';
 import axios from 'axios';
 import type { AppConfig, ProviderConfig, SearchQuery } from '@/types';
 
@@ -121,6 +123,58 @@ describe('HTTP e operação persistente do Hub', () => {
     expect(attempted).toHaveBeenCalledTimes(1);
     const row = (await server.inject({ url: '/api/providers/quotas', headers: consumer })).json().quotas[0];
     expect(row).toMatchObject({ state: 'exhausted', daily: { used: 1, remaining: 0 }, monthly: { used: 1, remaining: 3 } });
+  });
+
+  it('usa somente a categoria solicitada e mantém o bloqueio de custo com a declaração local', async () => {
+    const factory = ProviderFactory.createProvider.bind(ProviderFactory);
+    const attempted: string[] = [];
+    vi.spyOn(ProviderFactory, 'createProvider').mockImplementation((name, cfg) => {
+      const adapter = factory(name, cfg);
+      adapter.search = async ({ query }) => {
+        attempted.push(name);
+        return {
+          provider: name, query, tookMs: 1, totalResults: 1, page: 1, perPage: 10, fromCache: false,
+          results: [{ id: name, title: 'Docs', url: 'https://example.org/docs', snippet: 'Docs', source: 'web', provider: name }],
+        };
+      };
+      return adapter;
+    });
+    config.providers = { ...providers, brave: { ...providers.brave, freeOnly: true } };
+    server = await createServer(config);
+    expect((await search('query')).json().provider).toBe('duckduckgo');
+    expect((await search('', { sourceUrls: ['https://example.org/feed.xml'] })).json().provider).toBe('rss');
+    expect((await search('query', { category: 'scraping' })).statusCode).toBe(503);
+    expect((await search('query', { provider: 'brave' })).statusCode).toBe(503);
+    expect(attempted).toEqual(['duckduckgo', 'rss']);
+  });
+
+  it('pesquisa no perfil gratuito do You.com sem autenticação e ignora eventos de notificação', async () => {
+    const adapter = new YouComSearchProvider();
+    adapter.updateConfig({ ...provider('youcom', 1), apiKey: undefined });
+    const data = { results: { web: [{ title: 'Docs', url: 'https://example.org/docs' }] } };
+    const outgoing = vi.spyOn(adapter['client'], 'request').mockResolvedValue({
+      data: 'event: message\ndata: {"method":"notifications/message"}\n\n' +
+        'event: message\ndata: ' + JSON.stringify({ id: 1, result: { content: [{ type: 'text', text: JSON.stringify(data) }] } }) + '\n\n',
+    });
+    expect((await adapter.search({ query: 'documentation' })).results).toHaveLength(1);
+    expect(outgoing).toHaveBeenCalledWith(expect.objectContaining({
+      url: 'https://api.you.com/mcp?profile=free', method: 'post',
+      headers: { Accept: 'application/json, text/event-stream' },
+    }));
+  });
+
+  it('exige confirmação explícita de PAYGO zero antes de pesquisar na Tavily', async () => {
+    const adapter = new TavilySearchProvider();
+    adapter.updateConfig({ ...provider('tavily', 1), apiKey: 'test-credential', verifyFreeAccount: true });
+    const account = { current_plan: 'Researcher', plan_usage: 2, plan_limit: 1000, paygo_usage: 0 };
+    vi.spyOn(axios, 'get')
+      .mockResolvedValueOnce({ data: { account: { ...account, paygo_limit: null } } })
+      .mockResolvedValueOnce({ data: { account: { ...account, paygo_limit: 0 } } });
+    const outgoing = vi.spyOn(adapter['client'], 'request').mockResolvedValue({ data: { results: [] } });
+    await expect(adapter.search({ query: 'documentation' })).rejects.toThrow('PAYGO zero');
+    expect(outgoing).not.toHaveBeenCalled();
+    await adapter.search({ query: 'documentation' });
+    expect(outgoing).toHaveBeenCalledOnce();
   });
 
   it('normaliza fontes de forma determinística e rejeita esquemas privados', () => {

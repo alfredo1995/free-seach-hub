@@ -208,15 +208,21 @@ body {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--success);
+  background: var(--text-muted);
 }
 
+.status-indicator.healthy { background: var(--success); }
 .status-indicator.disconnected {
   background: var(--danger);
 }
 
 .status-indicator.degraded { background: var(--warning); }
 .status-indicator.unhealthy { background: var(--danger); }
+.view:not([aria-busy="true"]) .loading { display: none; }
+#view-providers .data-table td, #view-fallback .data-table td { padding: .45rem .65rem; }
+#view-providers .hub-actions { min-width: 12rem; }
+#fallbackOrderList .table-container { margin-bottom: .65rem; }
+.provider-reason { display: block; margin-top: .2rem; color: var(--text-secondary); }
 .hub-content, .hub-form { padding: 1rem; }
 .hub-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
 .hub-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; padding: .75rem; }
