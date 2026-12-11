@@ -1,0 +1,34 @@
+{
+  "started": "2026-12-11T18:53:35.591Z",
+  "health": 200,
+  "eventStatus": 200,
+  "eventId": "01M9K78A2HGK3GZCC54061JQ0A",
+  "runsHttp": 200,
+  "updatedAt": "2026-12-11T18:58:05.197Z",
+  "runs": [
+    {
+      "id": "01M9K78A4SGWB582JDD0D9E8Z1",
+      "status": "Running",
+      "ended_at": null
+    }
+  ],
+  "latest": {
+    "checkedAt": "2026-12-11T19:01:21.220Z",
+    "status": "Failed",
+    "endedAt": "2026-12-11T18:58:54.764Z",
+    "appStatus": 200,
+    "appFields": [
+      "createdAt",
+      "functionCount",
+      "id",
+      "latestSync",
+      "method",
+      "name"
+    ]
+  },
+  "triggerFailure": {
+    "http": 200,
+    "matched": true,
+    "message": "Falha ao verificar vagas existentes: Unregistered API key"
+  }
+}

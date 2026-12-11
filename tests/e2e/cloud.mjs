@@ -44,11 +44,13 @@ assert.equal((await request('/')).status, 200);
 assert.equal((await request('/api/admin/dashboard')).status, 401);
 const dashboard = await get('/api/admin/dashboard');
 assert.equal(dashboard.providers.filter(provider => provider.integrated).length, 26);
+assert.ok(dashboard.metrics.aggregates.daily.some(row => row.searches > 0));
 const runs = await get('/api/discovery/runs?project=' + id);
 const run = runs.items[0];
 assert.equal(run.trigger, 'scheduled');
 assert.equal(run.status, 'success', JSON.stringify(run.errors));
 const sources = await get('/api/discovery/sources?project=' + id);
 assert.ok(sources.total > 0);
+assert.ok(sources.items.every(source => source.quality.score >= 0 && source.quality.score <= 100));
 console.log(JSON.stringify({ providers: dashboard.providers.length, importedSearchesAndNewRuns: dashboard.metrics.totalSearches,
   trigger: run.trigger, run: run.id, sources: sources.total, restart: process.env.FSH_CHECK_RESTART === '1' }));
