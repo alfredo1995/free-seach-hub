@@ -23,7 +23,7 @@ const errors = [];
 function capture(page, file) {
   return page.screenshot({
     path: join(output, file + '.png'), fullPage: true, animations: 'disabled',
-    mask: ['#projectKey', '#registerPassword', '#confirmPassword', '#ownerAdminKey', '#loginAdminKey'].map(id => page.locator(id)),
+    mask: ['#registerPassword', '#confirmPassword', '#ownerAdminKey', '#loginAdminKey'].map(id => page.locator(id)),
   });
 }
 
@@ -53,9 +53,11 @@ try {
   assert.equal(signed.status(), 201);
   await page.waitForURL('**/account');
   await page.locator('#accountTitle').filter({ hasText: project }).waitFor();
-  await page.locator('#generateKey').click();
-  await page.locator('#issuedKey').waitFor();
-  const key = await page.locator('#projectKey').inputValue();
+  assert.equal(await page.locator('#generateKey').count(), 0);
+  await page.locator('#accountSourcesSummary').filter({ hasText: /Nenhum projeto/ }).waitFor();
+  const issued = await request(desktop, '/account/key', 'POST', {});
+  assert.equal(issued.status(), 200, await issued.text());
+  const key = (await issued.json()).apiKey;
   assert.ok(key.startsWith('fsh_'));
   const access = await request(desktop, '/admin/dashboard');
   assert.ok([401, 403].includes(access.status()));

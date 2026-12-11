@@ -11,7 +11,11 @@
 <body>
   <main class="account-layout">
     <header class="account-heading">
-      <div><p class="account-brand">FREE SEARCH HUB</p><h1 id="accountTitle">Conta de projeto</h1></div>
+      <div>
+        <p class="account-brand">FREE SEARCH HUB</p>
+        <h1 id="accountTitle">Conta de projeto</h1>
+        <p class="help-text">Painel do projeto · ID <strong id="accountId">—</strong></p>
+      </div>
       <button type="button" class="btn btn-secondary" id="accountLogout">Sair</button>
     </header>
     <p id="accountStatus" role="status"></p>
@@ -20,20 +24,11 @@
       <div class="metric-card"><div><span id="accountProducts" class="metric-value">—</span><span class="metric-label">Pesquisas com resultados</span></div></div>
       <div class="metric-card"><div><span id="accountQuota" class="metric-value">—</span><span class="metric-label">Pesquisas grátis restantes hoje</span></div></div>
     </div>
-    <section class="card">
-      <div class="card-header"><h2>Chave de API</h2></div>
+    <section class="card" aria-labelledby="accountSourcesTitle">
+      <div class="card-header"><h2 id="accountSourcesTitle">Fontes descobertas</h2></div>
       <div class="card-body account-section">
-        <p>Identificador do projeto <strong id="accountId">—</strong></p>
-        <p>Use a chave no cabeçalho <code>Authorization: Bearer …</code> em <code>POST /api/search</code> ou <code>GET /api/metrics</code>.</p>
-        <div class="hub-actions"><button class="btn btn-primary" type="button" id="generateKey" disabled>Gerar chave</button></div>
-        <div id="issuedKey" class="account-issued-key" hidden>
-          <label for="projectKey">Guarde a chave em local seguro. Ela é exibida somente nesta emissão.</label>
-          <input type="password" id="projectKey" readonly autocomplete="off">
-          <div class="hub-actions">
-            <button class="btn btn-secondary" type="button" id="toggleProjectKey">Mostrar</button>
-            <button class="btn btn-secondary" type="button" id="copyProjectKey">Copiar</button>
-          </div>
-        </div>
+        <p id="accountSourcesSummary">Carregando as fontes do projeto…</p>
+        <ul id="accountSources"></ul>
       </div>
     </section>
     <section class="card" aria-labelledby="discoveryTitle">

@@ -1,5 +1,4 @@
 const id = name => document.getElementById(name);
-let hasKey = false;
 const projectForm = id('accountProject');
 const lists = ['categories', 'keywords', 'negativeKeywords', 'relatedTerms', 'languages', 'regions', 'preferredDomains', 'excludedDomains'];
 const dimensions = {
@@ -38,18 +37,56 @@ async function api(path, body, method = 'GET') {
   return data;
 }
 
+async function loadSources(projectId) {
+  const summary = id('accountSourcesSummary');
+  const list = id('accountSources');
+  list.replaceChildren();
+  if (!projectId) {
+    summary.textContent = 'Nenhum projeto de descoberta vinculado a esta conta ainda.';
+    return;
+  }
+  try {
+    const data = await api(`/api/sources?project=${encodeURIComponent(projectId)}&limit=10&sort=recent`);
+    summary.textContent = data.total
+      ? `${data.total} ${data.total === 1 ? 'fonte descoberta' : 'fontes descobertas'} · exibindo as mais recentes`
+      : 'Nenhuma fonte descoberta ainda para este projeto.';
+    for (const source of data.items) {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = source.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = source.title || source.url;
+      item.append(link);
+      const bits = [];
+      if (typeof source.quality?.score === 'number') bits.push(`score ${Math.round(source.quality.score)}`);
+      if (source.quality?.classification) bits.push(source.quality.classification);
+      if (source.lastSeen) bits.push(localDate(source.lastSeen));
+      if (bits.length) {
+        const meta = document.createElement('span');
+        meta.className = 'help-text';
+        meta.textContent = ` · ${bits.join(' · ')}`;
+        item.append(meta);
+      }
+      list.append(item);
+    }
+  } catch {
+    summary.textContent = 'Não foi possível carregar as fontes do projeto.';
+  }
+}
+
 async function loadAccount() {
   const account = await api('/api/account');
-  hasKey = account.hasKey;
   id('accountTitle').textContent = account.label;
   id('accountId').textContent = account.id;
   id('accountSearches').textContent = account.metrics.totalSearches;
   id('accountProducts').textContent = account.metrics.successfulSearches;
   id('accountQuota').textContent = account.quota.remaining;
-  id('generateKey').textContent = hasKey ? 'Gerar nova chave' : 'Gerar chave';
-  id('generateKey').disabled = false;
+  const quotaReset = account.quota.resetAt ? new Date(account.quota.resetAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—';
+  id('accountQuotaReset').textContent = account.quota.remaining > 0 ? `Renova em ${quotaReset}` : `Cota esgotada · Renova em ${quotaReset}`;
   const project = account.project;
   id('accountRun').disabled = !project || project.paused;
+  await loadSources(project?.id);
   if (!project) return;
   for (const field of lists) projectForm.elements[field].value = project[field]?.join(', ') ?? '';
   for (const dimension of Object.keys(dimensions)) {
@@ -65,36 +102,6 @@ async function loadAccount() {
   id('projectSchedule').textContent = project.nextRun ? 'Próxima execução ' + localDate(project.nextRun) : 'Execução manual ou pausada';
 }
 
-id('generateKey').onclick = async () => {
-  if (hasKey && !window.confirm('A chave anterior será desativada. Gerar outra chave?')) return;
-  id('generateKey').disabled = true;
-  status('');
-  try {
-    const result = await api('/api/account/key', { replace: hasKey }, 'POST');
-    id('projectKey').type = 'password';
-    id('projectKey').value = result.apiKey;
-    id('toggleProjectKey').textContent = 'Mostrar';
-    id('issuedKey').hidden = false;
-    hasKey = true;
-    id('generateKey').textContent = 'Gerar nova chave';
-  } catch (error) {
-    status(error.message);
-  } finally {
-    id('generateKey').disabled = false;
-  }
-};
-
-id('toggleProjectKey').onclick = () => {
-  const key = id('projectKey');
-  key.type = key.type === 'password' ? 'text' : 'password';
-  id('toggleProjectKey').textContent = key.type === 'password' ? 'Mostrar' : 'Ocultar';
-};
-id('copyProjectKey').onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(id('projectKey').value);
-    status('Chave copiada.');
-  } catch { status('Use Mostrar e copie a chave manualmente.'); }
-};
 id('accountLogout').onclick = async () => {
   try {
     await api('/api/admin/logout', undefined, 'POST');
