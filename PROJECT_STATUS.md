@@ -1,5 +1,45 @@
 # Estado operacional do FREE SEARCH HUB
 
+## Etapa 4 · 11 de dezembro de 2026
+
+O [Consumo Global](https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-overview) está em produção no Worker `6db1386f-f6f7-491c-8aae-0e0d91bf5467`, revisão [`96e8eb8`](https://github.com/alfredo1995/free-seach-hub/commit/96e8eb8). O auxiliar de telemetria usa a versão `8269c2dc-fa95-4377-8bfb-04cf4f717cad` e recebe chamadas somente por service binding. O painel reúne cotas, saldos, origem, renovações, histórico, projeções, alertas, custos registrados e otimização. O [guia do Usage Monitor](./USAGE_MONITOR.md) contém as oito URLs do painel, o contrato da API e a configuração do SDK.
+
+### Inventário e cobertura
+
+O inventário inclui 55 registros de serviços, entre eles os 27 registros de provedores do Hub e as integrações candidatas. A verificação cruzou código, dependências, workflows e configuração versionada em quatro checkouts e consultou os metadados de 58 repositórios públicos do proprietário. Os projetos cadastrados são FREE SEARCH HUB, JOB AGENT AI e SENHA FREEROLL POKER. O código do Cline contém `apps/cline-hub`. A verificação ficou sem evidência de um projeto AI HUB distinto em produção. [Inventário dos checkouts](./audit/evidence/etapa4/inventario.json) · [Inventário público do GitHub](./audit/evidence/etapa4/inventario-github.json)
+
+A conta principal já usava as 64 variáveis e segredos do Workers Free. O auxiliar privado recebe um segredo com as credenciais já disponíveis de leitura de saldo do ScrapingBee e SearchAPI. Os segredos existentes e as chaves de operação dos consumidores foram preservados. A API de assinaturas da Cloudflare retornou HTTP 200 com lista vazia após a publicação. A API de uso faturável retornou HTTP 403. A etapa usa Workers Free, o Durable Object e o Cron existentes. O valor mensal global permanece indisponível enquanto as fontes de cobrança estiverem incompletas. [Verificação de assinaturas](./audit/evidence/etapa4/cloudflare-billing.json)
+
+### Leituras de produção
+
+A medição registrou 27 serviços operacionais com cobertura parcial e 28 sem telemetria utilizável. Nenhum serviço tinha cota observada próxima do limite ou esgotada naquele momento. A evidência registra origem, unidade, horário e estado de cada série, inclusive os 27 provedores de busca e descoberta. [Medição consolidada](./audit/evidence/etapa4/producao.json)
+
+| Conta ou projeto | Consumo | Disponível | Renovação conhecida |
+| --- | ---: | ---: | --- |
+| FIRECRAWL | 164 créditos | 836 de 1.000 | 10/01/2027 às 07:12 BRT (10:12 UTC) |
+| Tavily | 2 créditos | 998 de 1.000 | A API de conta não informou a data |
+| ScraperAPI | 100 créditos | 4.900 de 5.000 | A API de conta não informou a data |
+| ScrapingBee | 28 créditos | 972 de 1.000 | A API informou uma data sem fuso |
+| SearchAPI | 0 no mês | 99 créditos | A API de conta não informou a data |
+| SocialCrawl | Indisponível | 94 créditos | Saldo pré-pago |
+| JOB AGENT AI no Hub | 5 pesquisas reservadas | 15 de 20 | Diária, 21:00 BRT (00:00 UTC) |
+| SENHA FREEROLL POKER no Hub | 4 pesquisas reservadas | 16 de 20 | Diária, 21:00 BRT (00:00 UTC) |
+
+Os saldos do ScrapingBee e SearchAPI foram coletados pelo Worker privado. O GitHub retornou 109 execuções de Actions para o repositório de poker no mês UTC e zero para os repositórios do Hub e Job Agent AI. O site de poker informou 669 torneios, 201 futuros e 664 fontes ativas. A consulta autorizada de Analytics da Cloudflare registrou 2.880 invocações na conta no dia UTC, das quais 2.301 no Hub e 579 no Worker de vagas. Esses dados de Analytics são de validação pontual. [Conferências nas APIs oficiais](./audit/evidence/etapa4/comparacoes-oficiais.json)
+
+### Validação e evidências
+
+Passaram 261 testes unitários e de regressão e oito de integração. As suítes cobrem pesquisa, descoberta, autenticação, isolamento, idempotência, persistência, renovações, alertas, projeções e cadastro. TypeScript, ESLint, build, empacotamento npm e dry-run dos dois Workers passaram. O tarball da versão `1.0.1` contém a exportação do Usage Monitor. A validação de produção retornou três resultados do Hacker News e encontrou 27 registros de provedores, seis projetos de descoberta e 139 fontes persistidas. [Regressão em produção](./audit/evidence/etapa4/regressao-producao.json)
+
+O Edge verificou as oito telas administrativas no desktop e no mobile. O teste de gravação cadastrou projeto, serviço e leitura em uma cópia isolada da base. [Desktop](./audit/evidence/etapa4/desktop-overview.png) · [Mobile](./audit/evidence/etapa4/mobile-overview.png) · [Verificação no Edge](./audit/evidence/etapa4/browser.json) · [Cadastro isolado](./audit/evidence/etapa4/cadastro-isolado.json)
+
+### Limitações operacionais
+
+- O adaptador de Analytics da Cloudflare funcionou em uma consulta de validação com a sessão local autorizada. A coleta contínua de Workers Analytics requer um token dedicado. A sessão atual retornou 403 na leitura de permissões de provisionamento. Durable Objects, KV, D1, R2 e Pages ainda dependem de fontes próprias no painel.
+- O acesso de desenvolvimento disponível para a Vercel retornou HTTP 403 na API de deploys. A coleta de Supabase requer acesso de leitura da Management API. O endpoint público do Job Agent indica configuração de integrações. A medição de consumo do Supabase, Inngest e Groq ainda depende de fontes autorizadas ou eventos enviados pelo projeto.
+- OpenRouter tem adaptador de leitura de chave, sem credencial autorizada para a coleta contínua. As demais APIs de IA e agentes de desenvolvimento aparecem no inventário com a cobertura disponível. Eventos autenticados permitem integrar telemetria por projeto. Cobranças dos provedores e assinaturas pessoais exigem confirmação das fontes de billing.
+- Os alertas ficam no painel. Telegram e webhook estão pendentes. A qualidade das previsões depende do histórico acumulado de cada série.
+
 ## Etapa 3 · 11 de dezembro de 2026
 
 **Situação da etapa — concluída.** O Hub está em produção no Worker `3e79c383-612f-4915-88de-79d6ec35ff52`, revisão `549963fc-576b-41fc-ab2e-2d784cbac715`. A opção **Criar conta** vincula um projeto a uma chave individual, configura a descoberta e mostra sua produtividade com informação de renovação da cota diária. O painel administrativo permite editar os consumidores, ajustar cotas, pausar, reativar e excluir o acesso preservando os registros históricos. A persistência de vagas pelo Job Agent AI está bloqueada pela credencial da base desse consumidor. [Hub em produção](https://free-search-hub.alfredogomes1995.workers.dev) · [Revisão publicada](https://github.com/alfredo1995/free-seach-hub/commit/549963fc)

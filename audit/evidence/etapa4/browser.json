@@ -1,0 +1,87 @@
+{
+  "checkedAt": "2026-12-11T23:42:09.925Z",
+  "delivered": [
+    {
+      "device": "desktop",
+      "view": "overview",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-overview"
+    },
+    {
+      "device": "desktop",
+      "view": "services",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-services"
+    },
+    {
+      "device": "desktop",
+      "view": "projects",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-projects"
+    },
+    {
+      "device": "desktop",
+      "view": "renewals",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-renewals"
+    },
+    {
+      "device": "desktop",
+      "view": "history",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-history"
+    },
+    {
+      "device": "desktop",
+      "view": "alerts",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-alerts"
+    },
+    {
+      "device": "desktop",
+      "view": "billing",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-billing"
+    },
+    {
+      "device": "desktop",
+      "view": "optimizer",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-optimizer"
+    },
+    {
+      "device": "mobile",
+      "view": "overview",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-overview"
+    },
+    {
+      "device": "mobile",
+      "view": "services",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-services"
+    },
+    {
+      "device": "mobile",
+      "view": "projects",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-projects"
+    },
+    {
+      "device": "mobile",
+      "view": "renewals",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-renewals"
+    },
+    {
+      "device": "mobile",
+      "view": "history",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-history"
+    },
+    {
+      "device": "mobile",
+      "view": "alerts",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-alerts"
+    },
+    {
+      "device": "mobile",
+      "view": "billing",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-billing"
+    },
+    {
+      "device": "mobile",
+      "view": "optimizer",
+      "url": "https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-optimizer"
+    }
+  ],
+  "pageErrors": 0,
+  "writeTest": false
+}

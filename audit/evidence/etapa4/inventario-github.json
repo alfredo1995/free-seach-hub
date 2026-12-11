@@ -1,0 +1,471 @@
+{
+  "collectedAt": "2026-12-11T23:40:56.654Z",
+  "source": "GitHub REST ? public repositories",
+  "total": 58,
+  "repositories": [
+    {
+      "name": "2D-Character-Customization",
+      "repository": "https://github.com/alfredo1995/2D-Character-Customization",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "2d-endless-runner",
+      "repository": "https://github.com/alfredo1995/2d-endless-runner",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "2D-water-physics",
+      "repository": "https://github.com/alfredo1995/2D-water-physics",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "3D-action-RPG",
+      "repository": "https://github.com/alfredo1995/3D-action-RPG",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "alfredo1995",
+      "repository": "https://github.com/alfredo1995/alfredo1995",
+      "language": null,
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "github-readme-stats.vercel.app"
+    },
+    {
+      "name": "angry-birds",
+      "repository": "https://github.com/alfredo1995/angry-birds",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "archer-with-bow-and-arrow",
+      "repository": "https://github.com/alfredo1995/archer-with-bow-and-arrow",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "asp-net-core",
+      "repository": "https://github.com/alfredo1995/asp-net-core",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "www.youtube.com"
+    },
+    {
+      "name": "beat-em-up",
+      "repository": "https://github.com/alfredo1995/beat-em-up",
+      "language": "ShaderLab",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "beat-up-2d",
+      "repository": "https://github.com/alfredo1995/beat-up-2d",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "Brasfoot",
+      "repository": "https://github.com/alfredo1995/Brasfoot",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "burger-making-cooking",
+      "repository": "https://github.com/alfredo1995/burger-making-cooking",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "Chess_IA",
+      "repository": "https://github.com/alfredo1995/Chess_IA",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "circle-collision-monogame",
+      "repository": "https://github.com/alfredo1995/circle-collision-monogame",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "cline",
+      "repository": "https://github.com/alfredo1995/cline",
+      "language": null,
+      "archived": false,
+      "fork": true,
+      "deploymentDomain": "cline.bot"
+    },
+    {
+      "name": "cooking-buguer-3d",
+      "repository": "https://github.com/alfredo1995/cooking-buguer-3d",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "cooking-hamburger",
+      "repository": "https://github.com/alfredo1995/cooking-hamburger",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "csharp",
+      "repository": "https://github.com/alfredo1995/csharp",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "cyber-fps",
+      "repository": "https://github.com/alfredo1995/cyber-fps",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "deadly-race",
+      "repository": "https://github.com/alfredo1995/deadly-race",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "dotween",
+      "repository": "https://github.com/alfredo1995/dotween",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "drag-and-drop",
+      "repository": "https://github.com/alfredo1995/drag-and-drop",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "www.youtube.com"
+    },
+    {
+      "name": "duck-hunt",
+      "repository": "https://github.com/alfredo1995/duck-hunt",
+      "language": "JavaScript",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "duck-hunt-godot",
+      "repository": "https://github.com/alfredo1995/duck-hunt-godot",
+      "language": "GDScript",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "endless-runner",
+      "repository": "https://github.com/alfredo1995/endless-runner",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "entity-framewok",
+      "repository": "https://github.com/alfredo1995/entity-framewok",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "ERP",
+      "repository": "https://github.com/alfredo1995/ERP",
+      "language": "PHP",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "fighter-mecanim-animation",
+      "repository": "https://github.com/alfredo1995/fighter-mecanim-animation",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "fighting",
+      "repository": "https://github.com/alfredo1995/fighting",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "fighting-multiplayer",
+      "repository": "https://github.com/alfredo1995/fighting-multiplayer",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "first-cow-shooter",
+      "repository": "https://github.com/alfredo1995/first-cow-shooter",
+      "language": "ShaderLab",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "first-person",
+      "repository": "https://github.com/alfredo1995/first-person",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "free-seach-hub",
+      "repository": "https://github.com/alfredo1995/free-seach-hub",
+      "language": "TypeScript",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "fruit-ninja",
+      "repository": "https://github.com/alfredo1995/fruit-ninja",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "goof-troop",
+      "repository": "https://github.com/alfredo1995/goof-troop",
+      "language": "ShaderLab",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "gpt-oss",
+      "repository": "https://github.com/alfredo1995/gpt-oss",
+      "language": null,
+      "archived": false,
+      "fork": true,
+      "deploymentDomain": "openai.com"
+    },
+    {
+      "name": "job-agent-ai",
+      "repository": "https://github.com/alfredo1995/job-agent-ai",
+      "language": "TypeScript",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "kilocode",
+      "repository": "https://github.com/alfredo1995/kilocode",
+      "language": null,
+      "archived": false,
+      "fork": true,
+      "deploymentDomain": "kilo.ai"
+    },
+    {
+      "name": "linkedin-auto-apply",
+      "repository": "https://github.com/alfredo1995/linkedin-auto-apply",
+      "language": "JavaScript",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "llama",
+      "repository": "https://github.com/alfredo1995/llama",
+      "language": null,
+      "archived": false,
+      "fork": true,
+      "deploymentDomain": null
+    },
+    {
+      "name": "metal-slug",
+      "repository": "https://github.com/alfredo1995/metal-slug",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "alfredo1995.itch.io"
+    },
+    {
+      "name": "metal-slug-remastered",
+      "repository": "https://github.com/alfredo1995/metal-slug-remastered",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "multiplayer-kart-racing",
+      "repository": "https://github.com/alfredo1995/multiplayer-kart-racing",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "MVC",
+      "repository": "https://github.com/alfredo1995/MVC",
+      "language": "JavaScript",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "www.youtube.com"
+    },
+    {
+      "name": "networking-board-game",
+      "repository": "https://github.com/alfredo1995/networking-board-game",
+      "language": "C++",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "object-pooling",
+      "repository": "https://github.com/alfredo1995/object-pooling",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "poker-multiplayer",
+      "repository": "https://github.com/alfredo1995/poker-multiplayer",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "poker-senha-freeroll",
+      "repository": "https://github.com/alfredo1995/poker-senha-freeroll",
+      "language": "TypeScript",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "senha-freeroll-poker.vercel.app"
+    },
+    {
+      "name": "puzzle-platforms-multiplayer",
+      "repository": "https://github.com/alfredo1995/puzzle-platforms-multiplayer",
+      "language": "C++",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "Qwen3",
+      "repository": "https://github.com/alfredo1995/Qwen3",
+      "language": null,
+      "archived": false,
+      "fork": true,
+      "deploymentDomain": null
+    },
+    {
+      "name": "recyclable-scroll-view-infinite",
+      "repository": "https://github.com/alfredo1995/recyclable-scroll-view-infinite",
+      "language": "ShaderLab",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "rescue-and-emergency",
+      "repository": "https://github.com/alfredo1995/rescue-and-emergency",
+      "language": "ShaderLab",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "REST",
+      "repository": "https://github.com/alfredo1995/REST",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "roguelike-survivor",
+      "repository": "https://github.com/alfredo1995/roguelike-survivor",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "rpg-low-poly",
+      "repository": "https://github.com/alfredo1995/rpg-low-poly",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "SPA",
+      "repository": "https://github.com/alfredo1995/SPA",
+      "language": "TypeScript",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    },
+    {
+      "name": "target-shooting",
+      "repository": "https://github.com/alfredo1995/target-shooting",
+      "language": "ShaderLab",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": "target-shooting-ashen.vercel.app"
+    },
+    {
+      "name": "Warships",
+      "repository": "https://github.com/alfredo1995/Warships",
+      "language": "C#",
+      "archived": false,
+      "fork": false,
+      "deploymentDomain": null
+    }
+  ]
+}

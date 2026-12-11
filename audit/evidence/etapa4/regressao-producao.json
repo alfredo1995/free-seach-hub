@@ -1,0 +1,19 @@
+{
+  "checkedAt": "2026-12-11T23:41:46.623Z",
+  "health": 200,
+  "providers": {
+    "http": 200,
+    "total": 27
+  },
+  "discovery": {
+    "http": 200,
+    "projects": 6,
+    "sourcesHttp": 200,
+    "sources": 139
+  },
+  "search": {
+    "http": 200,
+    "provider": "hackernews",
+    "results": 3
+  }
+}
