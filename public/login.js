@@ -4,39 +4,10 @@ const passwordInput = document.getElementById('password');
 const togglePassword = document.getElementById('togglePassword');
 const showRegister = document.getElementById('showRegister');
 const confirmation = document.getElementById('confirmPassword');
-const ownerAdminKeySection = document.getElementById('ownerAdminKeySection');
-const adminKeyLogin = document.getElementById('adminKeyLogin');
-const showConsumer = document.getElementById('showConsumer');
-const showOwner = document.getElementById('showOwner');
-let consumerAccess = location.pathname === '/consumer-login'
-  || new URLSearchParams(location.search).get('mode') === 'consumer';
 
 function displayError(element, message = '') {
   element.textContent = message;
   element.classList.toggle('visible', Boolean(message));
-}
-
-function setConsumerMode(on) {
-  consumerAccess = on;
-  ownerAdminKeySection.hidden = on;
-  adminKeyLogin.hidden = on;
-  showRegister.hidden = on;
-  showConsumer.hidden = on;
-  showOwner.hidden = !on;
-  document.getElementById('consumerHint').hidden = !on;
-  document.getElementById('loginTitle').textContent = on ? 'Acesso do consumidor' : 'Entrar no Hub';
-  loginForm.elements.username.placeholder = on ? 'Usuário do projeto (ex.: job-agent-ai)' : 'Digite seu usuário';
-  registerForm.hidden = true;
-  loginForm.hidden = false;
-  if (on) {
-    document.getElementById('ownerAdminKey').value = '';
-    displayError(document.getElementById('registerError'));
-    displayError(document.getElementById('errorMessage'));
-  } else {
-    showRegister.textContent = 'Criar conta';
-    showRegister.setAttribute('aria-expanded', 'false');
-  }
-  loginForm.elements.username.focus();
 }
 
 async function submit(endpoint, options) {
@@ -84,14 +55,10 @@ showRegister.addEventListener('click', () => {
   (registering ? registerForm.elements.project : loginForm.elements.username).focus();
 });
 
-showConsumer.addEventListener('click', () => setConsumerMode(true));
-showOwner.addEventListener('click', () => setConsumerMode(false));
-if (consumerAccess) setConsumerMode(true);
-
 loginForm.addEventListener('submit', event => {
   event.preventDefault();
   if (!loginForm.reportValidity()) return;
-  const ownerKey = consumerAccess ? '' : document.getElementById('ownerAdminKey').value.trim();
+  const ownerKey = document.getElementById('ownerAdminKey').value.trim();
   void submitCredentials(loginForm, document.getElementById('errorMessage'), '/api/login', {
     username: loginForm.elements.username.value.trim().toLowerCase(), password: passwordInput.value,
     adminKey: ownerKey || undefined,

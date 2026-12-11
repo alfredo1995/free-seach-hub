@@ -163,7 +163,7 @@ export default {
       return env.HUB.getByName('primary').fetch(request);
     }
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) url.pathname = '/';
-    if (url.pathname === '/consumer-login') { url.pathname = '/login'; url.searchParams.set('mode', 'consumer'); }
+    if (url.pathname === '/consumer-login') url.pathname = '/login';
     if (url.pathname === '/login') return env.ASSETS.fetch(new Request(url, request));
     return env.ASSETS.fetch(new Request(url, request));
   },
