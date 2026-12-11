@@ -71,6 +71,7 @@ interface DiscoveredSource {
   changes?: number;
   contentLength?: number;
   query?: string;
+  feedbackRef?: { searchId: string; url: string };
 }
 
 interface DiscoveryRun {
@@ -152,6 +153,7 @@ export class DiscoveryEngine {
   constructor(private readonly hub: SearchEngine, private readonly controls?: {
     active: (consumer: string) => boolean;
     reserve: (consumer: string) => Promise<boolean>;
+    resetAt: (consumer: string) => Promise<string>;
   }) {}
 
   async initialize(schedule = true): Promise<void> {
@@ -179,7 +181,12 @@ export class DiscoveryEngine {
     const due = this.state.projects
       .filter(project => this.isActive(project) && project.nextRun && Date.parse(project.nextRun) <= now)
       .sort((a, b) => a.nextRun!.localeCompare(b.nextRun!))[0];
-    if (due) return this.run(due.id, 'scheduled');
+    if (due) {
+      try { return await this.run(due.id, 'scheduled'); }
+      catch (error) {
+        if (!(error instanceof Error) || !('statusCode' in error) || error.statusCode !== 429) throw error;
+      }
+    }
   }
 
   private change<T>(mutate: (state: DiscoveryState) => T): Promise<T> {
@@ -196,7 +203,9 @@ export class DiscoveryEngine {
 
   projects() {
     const latest = new Map(this.state.runs.map(run => [run.project, run.ended ?? run.started]));
-    return this.state.projects.map(project => ({ ...project, lastRun: latest.get(project.id) }));
+    return this.state.projects.map(project => ({
+      ...project, nextRun: this.isActive(project) ? project.nextRun : undefined, lastRun: latest.get(project.id),
+    }));
   }
 
   private isActive(project: DiscoveryProject) {
@@ -292,9 +301,24 @@ export class DiscoveryEngine {
     }
     const productive = [...domainScores].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([host]) => host);
     const domains = [...new Set([...project.domains, ...productive])];
+    const keywords = [...project.keywords, ...project.relatedTerms ?? [], ...project.categories ?? []];
+    const words = new Map<string, number>();
+    for (const source of observed.filter(row => row.score >= 0.3).slice(-20)) {
+      for (const word of new Set(source.title.toLowerCase().match(/[\p{L}]{5,}/gu) ?? [])) {
+        if (!project.topic.toLowerCase().includes(word) && !['sobre', 'where', 'about', 'these', 'those', 'brasil'].includes(word)) {
+          words.set(word, (words.get(word) ?? 0) + 1);
+        }
+      }
+    }
+    const related = [...words].filter(([, count]) => count >= 2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([word]) => word);
+    const equivalents = [['remote', 'remoto'], ['jobs', 'vagas', 'vacancy'], ['developer', 'desenvolvedor'],
+      ['schedule', 'calendar', 'calendário'], ['updates', 'atualizações'], ['official', 'oficial']];
+    const objective: string[] = `${project.topic} ${keywords.join(' ')}`.toLowerCase().match(/[\p{L}]+/gu) ?? [];
+    const synonyms = equivalents.filter(group => group.some(word => objective.includes(word)))
+      .flatMap(group => group.filter(word => !objective.includes(word)));
     const open = [...new Set([
       project.topic,
-      ...[...project.keywords, ...(project.relatedTerms ?? []), ...(project.categories ?? [])].map(keyword => `${project.topic} ${keyword}`),
+      ...[...keywords, ...related, ...synonyms].map(keyword => `${project.topic} ${keyword}`),
       ...project.keywords.map(keyword => `${keyword} ${project.topic}`),
     ].map(query => query.slice(0, 500)))].filter(query => !project.queries.includes(query));
     const targeted = [...new Set([...(project.preferredDomains ?? []), ...domains])]
@@ -352,9 +376,10 @@ export class DiscoveryEngine {
   private async execute(project: ScheduledProject, trigger: DiscoveryRun['trigger']) {
     if (project.consumerId && this.controls && !await this.controls.reserve(project.consumerId)) {
       if (trigger === 'scheduled') {
+        const resetAt = await this.controls.resetAt(project.consumerId);
         await this.change(state => {
           const row = state.projects.find(entry => entry.id === project.id && entry.nextRun === project.nextRun);
-          if (row?.nextRun) row.nextRun = new Date(Date.now() + 3600000).toISOString();
+          if (row?.nextRun) row.nextRun = resetAt;
         });
       }
       throw Object.assign(new Error('Projeto sem cota de descoberta disponível'), { statusCode: 429 });
@@ -406,7 +431,8 @@ export class DiscoveryEngine {
     };
     const inScope = (url: string) => !project.excludedDomains?.some(domain => inDomain(url, domain))
       && (!project.domains.length || project.domains.some(domain => inDomain(url, domain)));
-    const add = (raw: string, title: string, type: string, snippet = '', base?: string, provider?: string, discoveredFrom?: string, query?: string) => {
+    const add = (raw: string, title: string, type: string, snippet = '', base?: string, provider?: string,
+      discoveredFrom?: string, query?: string, searchId?: string) => {
       try {
         const url = normalizeSourceUrl(raw, base);
         if (!inScope(url)) return;
@@ -422,6 +448,7 @@ export class DiscoveryEngine {
         if (!previous || score > previous.score) found.set(identity, {
           project: project.id, url, title: title.trim().slice(0, 300) || hostKey(url), type,
           kind: discoveredFrom ? 'source' : sourceKind(url, type), score, provider, discoveredFrom, query,
+          feedbackRef: searchId && project.consumerId ? { searchId, url: raw } : undefined,
           firstSeen: run.started, lastSeen: run.started,
         });
       } catch { /* Ignore non-public links in third-party documents. */ }
@@ -444,7 +471,9 @@ export class DiscoveryEngine {
         if (response.execution) run.searchIds.push(response.execution.id);
         if (!response.fromCache) run.providerSearches![response.provider] = (run.providerSearches![response.provider] ?? 0) + 1;
         outcome.received = response.results.length;
-        for (const result of response.results) add(result.url, result.title, 'web', result.snippet, undefined, response.provider, undefined, query);
+        for (const result of response.results) {
+          add(result.url, result.title, 'web', result.snippet, undefined, response.provider, undefined, query, response.execution?.id);
+        }
         completed++;
       } catch (error) {
         if (error instanceof SearchExecutionError) run.searchIds.push(error.execution.id);
@@ -473,7 +502,9 @@ export class DiscoveryEngine {
             query: '', options: { provider: seed.type, sourceUrls: [seed.url], maxResults: project.maxResults },
           }, attribution);
           if (response.execution) run.searchIds.push(response.execution.id);
-          for (const result of response.results) add(result.url, result.title, seed.type, result.snippet, undefined, response.provider);
+          for (const result of response.results) {
+            add(result.url, result.title, seed.type, result.snippet, undefined, response.provider, undefined, undefined, response.execution?.id);
+          }
         }
         completed++;
       } catch (error) {

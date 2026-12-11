@@ -19,8 +19,9 @@ export function discoveryProductivity(
   const byDate = new Map(daily.map(row => [row.date, row]));
   const hourly = Array.from({ length: 24 }, (_, index) => bucket(String(index).padStart(2, '0') + ':00'));
   const configuredProjects = discovery.projects();
+  const removed = new Set(consumers.filter(row => row.removedAt).map(row => row.id));
   const consumerLabels = new Map(consumers.map(row => [row.id, row.label]));
-  const projectRows = new Map(configuredProjects.map(project => [project.id, {
+  const projectRows = new Map(configuredProjects.filter(project => !project.consumerId || !removed.has(project.consumerId)).map(project => [project.id, {
     id: project.id, label: consumerLabels.get(project.consumerId ?? '') ?? project.topic,
     searches: 0, newSources: 0, totalSources: 0, relevantSources: 0, received: 0, accepted: 0, rejected: 0,
     lastRun: project.lastRun, nextRun: project.nextRun,
@@ -34,7 +35,8 @@ export function discoveryProductivity(
     const date = calendarDate(run.timestamp);
     const period = byDate.get(date);
     if (period) period.searches++;
-    const projectId = run.project ?? (run.consumer ? byConsumer.get(run.consumer) ?? run.consumer : undefined);
+    const projectId = run.consumer && removed.has(run.consumer) ? undefined
+      : run.project ?? (run.consumer ? byConsumer.get(run.consumer) ?? run.consumer : undefined);
     if (projectId && !projectRows.has(projectId)) {
       projectRows.set(projectId, { id: projectId, label: consumerLabels.get(projectId) ?? projectId,
         searches: 0, newSources: 0, totalSources: 0, relevantSources: 0, received: 0, accepted: 0, rejected: 0,
@@ -76,7 +78,7 @@ export function discoveryProductivity(
     if (project) project.newSources++;
   }
 
-  const feedback = discovery.feedback();
+  const feedback = discovery.feedback().filter(row => !removed.has(row.consumer));
   for (const event of feedback) {
     const key = feedbackAccepted(event.status) ? 'accepted' : 'rejected';
     const project = projectRows.get(event.project ?? event.consumer);

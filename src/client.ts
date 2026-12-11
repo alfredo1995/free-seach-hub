@@ -12,6 +12,7 @@ export interface HubSource {
   domain: string;
   quality: { score: number; classification: string };
   availability: string;
+  feedbackRef?: { searchId: string; url: string };
 }
 
 interface SourcesPage {

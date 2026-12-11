@@ -234,9 +234,14 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     const consumer = consumerById(id);
     return consumer?.password && !consumer.paused ? consumer : undefined;
   };
+  const reserveProjectUse = (id: string) => {
+    const consumer = consumerById(id);
+    return consumer?.password || consumer?.dailySearchLimit ? accounts.reserveSearch(id, consumer.dailySearchLimit) : Promise.resolve(true);
+  };
   const discovery = new DiscoveryEngine(hub, {
     active: id => !consumerById(id)?.paused,
-    reserve: async id => !projectAccount(id) || accounts.reserveSearch(id),
+    reserve: reserveProjectUse,
+    resetAt: async id => (await accounts.quota(id)).resetAt,
   });
   await discovery.initialize(options.scheduleDiscovery);
   const routes: HubRoute[] = [];
@@ -394,7 +399,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   });
   server.post('/api/search', async request => {
     const input = searchInput.parse(request.body);
-    if (request.consumer && projectAccount(request.consumer) && !await accounts.reserveSearch(request.consumer)) {
+    if (request.consumer && !await reserveProjectUse(request.consumer)) {
       throw httpError('Cota diária de pesquisas atingida. A cota é renovada às 00:00 UTC.', 429);
     }
     return hub.search(input, { consumer: request.consumer });
@@ -403,7 +408,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     const account = projectAccount(request.account!);
     if (!account) throw httpError('Conta de projeto inexistente', 404);
     const { id, label, tokenHash: existingHash } = account;
-    const [metrics, quota] = await Promise.all([hub.getMetrics(id), accounts.quota(id)]);
+    const [metrics, quota] = await Promise.all([hub.getMetrics(id), accounts.quota(id, account.dailySearchLimit)]);
     const project = discovery.projects().find(row => row.consumerId === id);
     return { id, label, hasKey: Boolean(existingHash), metrics, quota, project };
   });
@@ -540,7 +545,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   });
   server.get('/api/admin/consumers', async () => ({
     consumers: (hub.managedSettings().consumers ?? []).filter(row => !row.removedAt)
-      .map(({ id, label, createdAt, paused }) => ({ id, label, createdAt, paused: Boolean(paused) })),
+      .map(({ id, label, createdAt, paused, dailySearchLimit }) => ({ id, label, createdAt, paused: Boolean(paused), dailySearchLimit })),
   }));
   server.post('/api/admin/consumers', async request => {
     const input = z.object({ id: slug, label: z.string().trim().min(1).max(100) }).strict().parse(request.body);
@@ -555,7 +560,8 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   });
   server.patch('/api/admin/consumers/:id', async request => {
     const id = slug.parse(request.params.id);
-    const patch = z.object({ label: z.string().trim().min(1).max(100).optional(), paused: z.boolean().optional(), remove: z.literal(true).optional() })
+    const patch = z.object({ label: z.string().trim().min(1).max(100).optional(), paused: z.boolean().optional(),
+      remove: z.literal(true).optional(), dailySearchLimit: z.number().int().min(1).max(20).nullable().optional() })
       .strict().parse(request.body);
     await hub.updateSettings(saved => {
       const consumers = saved.consumers ?? [];
@@ -563,6 +569,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
       return { ...saved, consumers: consumers.map(row => row.id !== id ? row : {
         ...row, label: patch.label ?? row.label, paused: patch.remove ? true : patch.paused ?? row.paused,
         removedAt: patch.remove ? new Date().toISOString() : undefined,
+        dailySearchLimit: patch.dailySearchLimit === undefined ? row.dailySearchLimit : patch.dailySearchLimit ?? undefined,
       }) };
     });
     return { success: true };

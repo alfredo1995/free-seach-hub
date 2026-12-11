@@ -181,7 +181,11 @@ class AdminPanel {
       const name = button.dataset.consumer;
       const task = button.dataset.action;
       let body;
-      if (task === 'rename') {
+      if (task === 'quota') {
+        const input = window.prompt('Limite diário de buscas, de 1 a 20. Deixe em branco para usar o padrão.', button.dataset.limit ?? '');
+        if (input === null) return;
+        body = { dailySearchLimit: input.trim() ? Number(input) : null };
+      } else if (task === 'rename') {
         const nextLabel = window.prompt('Novo nome do consumidor', button.dataset.label);
         if (!nextLabel?.trim()) return;
         body = { label: nextLabel.trim() };
@@ -735,6 +739,7 @@ class AdminPanel {
       return '<li><strong>' + esc(row.label) + '</strong> · ' + esc(row.id) + ' · ' + (row.paused ? 'Pausado' : 'Ativo') +
         '<div class="hub-actions">' + action('Editar nome', attrs + ' data-action="rename" data-label="' + esc(row.label) + '"') +
         action(row.paused ? 'Reativar' : 'Pausar', attrs + ' data-action="' + (row.paused ? 'resume' : 'pause') + '"') +
+        action('Cota diária', attrs + ' data-action="quota" data-limit="' + esc(row.dailySearchLimit ?? '') + '"') +
         action('Excluir', attrs + ' data-action="remove"') + '</div></li>';
     }).join('') ||
       '<li>Nenhum consumidor com chave individual.</li>');

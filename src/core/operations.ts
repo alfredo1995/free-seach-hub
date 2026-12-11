@@ -68,6 +68,7 @@ export interface ManagedSettings {
     password?: { salt: string; hash: string };
     paused?: boolean;
     removedAt?: string;
+    dailySearchLimit?: number;
   }>;
 }
 

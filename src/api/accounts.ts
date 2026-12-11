@@ -94,18 +94,18 @@ export function createAccountControls(storage: StorageBackend) {
       signupTotal++;
       return true;
     },
-    async quota(id: string) {
+    async quota(id: string, limit = accountDailyLimit) {
       const { key, resetAt } = usageToday();
       const today = await dailyUsage(key);
       const used = accountUsage(today, id);
-      return { used, limit: accountDailyLimit, remaining: Math.min(accountDailyLimit - used, aggregateDailyLimit - today.total), resetAt };
+      return { used, limit, remaining: Math.max(0, Math.min(limit - used, aggregateDailyLimit - today.total)), resetAt };
     },
-    reserveSearch(id: string) {
+    reserveSearch(id: string, limit = accountDailyLimit) {
       const reservation = usageQueue.catch(() => undefined).then(async () => {
         const { key } = usageToday();
         const today = await dailyUsage(key);
         const used = accountUsage(today, id);
-        if (used >= accountDailyLimit || today.total >= aggregateDailyLimit) return false;
+        if (used >= limit || today.total >= aggregateDailyLimit) return false;
         today.total++;
         today.accounts[id] = used + 1;
         await storage.set(key, today, 48 * 3600);
