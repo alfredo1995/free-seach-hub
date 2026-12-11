@@ -75,6 +75,32 @@ async function loadSources(projectId) {
   }
 }
 
+async function loadProviders() {
+  const summary = id('accountProvidersSummary');
+  const list = id('accountProviders');
+  list.replaceChildren();
+  try {
+    const data = await api('/api/providers');
+    const providers = data.providers ?? [];
+    const available = providers.filter(provider => provider.eligible);
+    summary.textContent = providers.length
+      ? `${available.length} de ${providers.length} provedores disponíveis para sua conta`
+      : 'Nenhum provedor disponível para sua conta no momento.';
+    for (const provider of providers) {
+      const item = document.createElement('li');
+      const label = document.createElement('span');
+      label.textContent = provider.name + (provider.category ? ` · ${provider.category}` : '');
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + (provider.eligible ? 'success' : 'warning');
+      badge.textContent = provider.eligible ? 'Disponível' : 'Indisponível';
+      item.append(label, badge);
+      list.append(item);
+    }
+  } catch {
+    summary.textContent = 'Não foi possível carregar os provedores da sua conta.';
+  }
+}
+
 async function loadAccount() {
   const account = await api('/api/account');
   id('accountTitle').textContent = account.label;
@@ -86,7 +112,7 @@ async function loadAccount() {
   id('accountQuotaReset').textContent = account.quota.remaining > 0 ? `Renova em ${quotaReset}` : `Cota esgotada · Renova em ${quotaReset}`;
   const project = account.project;
   id('accountRun').disabled = !project || project.paused;
-  await loadSources(project?.id);
+  await Promise.all([loadSources(project?.id), loadProviders()]);
   if (!project) return;
   for (const field of lists) projectForm.elements[field].value = project[field]?.join(', ') ?? '';
   for (const dimension of Object.keys(dimensions)) {
@@ -100,6 +126,13 @@ async function loadAccount() {
   projectForm.elements.adaptiveSchedule.checked = Boolean(project.adaptiveSchedule);
   projectForm.elements.paused.checked = Boolean(project.paused);
   id('projectSchedule').textContent = project.nextRun ? 'Próxima execução ' + localDate(project.nextRun) : 'Execução manual ou pausada';
+}
+
+for (const link of document.querySelectorAll('.account-menu a')) {
+  link.addEventListener('click', () => {
+    document.querySelectorAll('.account-menu a.active').forEach(item => item.classList.remove('active'));
+    link.classList.add('active');
+  });
 }
 
 id('accountLogout').onclick = async () => {

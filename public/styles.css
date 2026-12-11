@@ -393,6 +393,16 @@ body {
 .account-issued-key { display: grid; gap: 8px; }
 .account-issued-key[hidden], .account-section [hidden] { display: none; }
 #accountStatus:not(:empty) { margin-bottom: 12px; }
+.account-menu { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.account-menu a { padding: 8px 14px; border: 1px solid var(--border-color); border-radius: 9999px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 13px; font-weight: 600; text-decoration: none; }
+.account-menu a:hover { background: var(--bg-tertiary); }
+.account-menu a.active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
+.account-anchor { scroll-margin-top: 18px; }
+.account-providers { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.account-providers li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--border-radius); }
+.account-providers li > span:first-child { overflow-wrap: anywhere; }
+.account-steps { margin: 0; padding-left: 20px; display: grid; gap: 10px; }
+.account-steps code, .account-section code { background: var(--bg-tertiary); padding: 1px 5px; border-radius: 5px; font-size: 12px; overflow-wrap: anywhere; }
 
 /* Dashboard Grid */
 .dashboard-grid {

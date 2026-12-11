@@ -18,21 +18,28 @@
       </div>
       <button type="button" class="btn btn-secondary" id="accountLogout">Sair</button>
     </header>
+    <nav class="account-menu" aria-label="Menu do painel do projeto">
+      <a href="#visao-geral" class="active">Visão geral</a>
+      <a href="#fontes">Fontes</a>
+      <a href="#descoberta">Descoberta</a>
+      <a href="#provedores">Provedores</a>
+      <a href="#como-conectar">Como conectar</a>
+    </nav>
     <p id="accountStatus" role="status"></p>
-    <div class="metrics-grid">
+    <div class="metrics-grid account-anchor" id="visao-geral">
       <div class="metric-card"><div><span id="accountSearches" class="metric-value">—</span><span class="metric-label">Pesquisas registradas</span></div></div>
       <div class="metric-card"><div><span id="accountProducts" class="metric-value">—</span><span class="metric-label">Pesquisas com resultados</span></div></div>
       <div class="metric-card"><div><span id="accountQuota" class="metric-value">—</span><span class="metric-label">Pesquisas grátis restantes hoje</span></div></div>
       <div class="metric-card" style="grid-column: 1 / -1;"><span id="accountQuotaReset" class="help-text"></span></div>
     </div>
-    <section class="card" aria-labelledby="accountSourcesTitle">
+    <section class="card account-anchor" id="fontes" aria-labelledby="accountSourcesTitle">
       <div class="card-header"><h2 id="accountSourcesTitle">Fontes descobertas</h2></div>
       <div class="card-body account-section">
         <p id="accountSourcesSummary">Carregando as fontes do projeto…</p>
         <ul id="accountSources"></ul>
       </div>
     </section>
-    <section class="card" aria-labelledby="discoveryTitle">
+    <section class="card account-anchor" id="descoberta" aria-labelledby="discoveryTitle">
       <div class="card-header"><h2 id="discoveryTitle">Configurar descoberta</h2></div>
       <form id="accountProject" class="card-body account-section">
         <div class="form-group"><label for="objective">Objetivo do projeto</label><input id="objective" name="topic" maxlength="500" required></div>
@@ -66,6 +73,26 @@
         </div>
         <p id="projectSchedule"></p>
       </form>
+    </section>
+    <section class="card account-anchor" id="provedores" aria-labelledby="accountProvidersTitle">
+      <div class="card-header"><h2 id="accountProvidersTitle">Provedores</h2></div>
+      <div class="card-body account-section">
+        <p id="accountProvidersSummary">Carregando os provedores disponíveis para sua conta…</p>
+        <ul class="account-providers" id="accountProviders"></ul>
+        <p class="help-text">As chaves dos provedores ficam com o proprietário do Hub — sua aplicação não precisa configurar nenhuma chave de provedor. O Hub escolhe automaticamente um provedor disponível para cada pesquisa.</p>
+      </div>
+    </section>
+    <section class="card account-anchor" id="como-conectar" aria-labelledby="accountConnectTitle">
+      <div class="card-header"><h2 id="accountConnectTitle">Como conectar sua aplicação</h2></div>
+      <div class="card-body account-section">
+        <ol class="account-steps">
+          <li><strong>Configure sua descoberta</strong> na seção Descoberta: objetivo, palavras-chave e, se quiser, uma semente pública (feed ou página). Salve a configuração.</li>
+          <li><strong>Execute a descoberta</strong> com “Executar agora” (ou agende um intervalo) para gerar fontes em Fontes descobertas.</li>
+          <li><strong>Receba a chave da sua aplicação</strong> com o proprietário do Hub. Ela não é exibida nesta tela por segurança — guarde-a nas variáveis de ambiente da sua aplicação, nunca no código.</li>
+          <li><strong>Chame a API</strong> com o cabeçalho <code>Authorization: Bearer &lt;sua-chave&gt;</code> em <code>POST /api/search</code>, <code>GET /api/sources</code>, <code>GET /api/metrics</code> e <code>POST /api/feedback</code>.</li>
+          <li><strong>Use os provedores já conectados</strong> listados na seção Provedores — nenhum cadastro de provedor é necessário da sua parte.</li>
+        </ol>
+      </div>
     </section>
   </main>
 </body>
