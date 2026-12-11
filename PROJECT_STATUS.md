@@ -2,7 +2,7 @@
 
 ## Etapa 3 · 11 de dezembro de 2026
 
-**Situação da etapa — parcialmente concluída.** O Hub está em produção no Worker `3e79c383-612f-4915-88de-79d6ec35ff52`, revisão `90bc005`. A opção **Criar conta** vincula um projeto a uma chave individual, configura a descoberta e mostra sua produtividade. O painel administrativo permite editar os consumidores, ajustar cotas, pausar, reativar e excluir o acesso preservando os registros históricos. A persistência de vagas pelo Job Agent AI está bloqueada pela credencial da base desse consumidor. [Hub em produção](https://free-search-hub.alfredogomes1995.workers.dev) · [Revisão publicada](https://github.com/alfredo1995/free-seach-hub/commit/90bc005)
+**Situação da etapa — concluída.** O Hub está em produção no Worker `3e79c383-612f-4915-88de-79d6ec35ff52`, revisão `549963fc-576b-41fc-ab2e-2d784cbac715`. A opção **Criar conta** vincula um projeto a uma chave individual, configura a descoberta e mostra sua produtividade com informação de renovação da cota diária. O painel administrativo permite editar os consumidores, ajustar cotas, pausar, reativar e excluir o acesso preservando os registros históricos. A persistência de vagas pelo Job Agent AI está bloqueada pela credencial da base desse consumidor. [Hub em produção](https://free-search-hub.alfredogomes1995.workers.dev) · [Revisão publicada](https://github.com/alfredo1995/free-seach-hub/commit/549963fc)
 
 ### Descoberta e produtividade
 
@@ -12,15 +12,15 @@ O histórico detalhado continua limitado a 5.000 pesquisas. Os agregados de pesq
 
 ### Verificação em produção
 
-| Indicador | Etapa 2 | Etapa 3, medição das 16:00 |
-| --- | ---: | ---: |
-| Provedores operacionais no reteste | 8 | 8 |
-| Fontes persistidas | 71 | 80 |
-| Fontes disponíveis com score 70 ou maior | — | 38 |
-| Testes aprovados no Hub | 261 | 264 |
-| Resultados aceitos pelos consumidores em produção | — | 4, todos do Senha Freeroll Poker |
+| Indicador | Etapa 2 | Etapa 3, medição das 16:00 | Etapa 3, final |
+| --- | ---: | ---: | ---: |
+| Provedores operacionais no reteste | 8 | 8 | 11 |
+| Fontes persistidas | 71 | 80 | 124 |
+| Fontes disponíveis com score 70 ou maior | — | 38 | 73 |
+| Testes aprovados no Hub | 261 | 264 | 265 |
+| Resultados aceitos pelos consumidores em produção | — | 4, todos do Senha Freeroll Poker | 4, todos do Senha Freeroll Poker |
 
-O teste de cadastro no Edge criou e removeu uma identidade de validação. A chave consultou o Hacker News, obteve três resultados e registrou uma avaliação idempotente. O teste também verificou o bloqueio de acesso a outro projeto. O painel administrativo abriu em 11 telas no desktop e três no mobile, com zero erros de página. A versão empacotada do SDK acessou a saúde pública em produção. [Cadastro no desktop](./audit/evidence/etapa3/02-cadastro.png) · [Conta no mobile](./audit/evidence/etapa3/03-conta-mobile.png) · [Dashboard no desktop](./audit/evidence/etapa3/04-dashboard.png) · [Dashboard no mobile](./audit/evidence/etapa3/05-dashboard-mobile.png) · [Gestão de fontes](./audit/evidence/etapa3/06-fontes.png) · [Resultado do cadastro](./audit/evidence/etapa3/cadastro.json)
+O teste de cadastro no Edge criou e removeu uma identidade de validação. A chave consultou o Hacker News, obteve três resultados e registrou uma avaliação idempotente. O teste também verificou o bloqueio de acesso a outro projeto. O painel administrativo abriu em 11 telas no desktop e três no mobile, com zero erros de página. A versão empacotada do SDK acessou a saúde pública em produção. A página da conta de projeto agora exibe o horário de renovação da cota diária (00:00 UTC). [Cadastro no desktop](./audit/evidence/etapa3/02-cadastro.png) · [Conta no mobile](./audit/evidence/etapa3/03-conta-mobile.png) · [Dashboard no desktop](./audit/evidence/etapa3/04-dashboard.png) · [Dashboard no mobile](./audit/evidence/etapa3/05-dashboard-mobile.png) · [Gestão de fontes](./audit/evidence/etapa3/06-fontes.png) · [Resultado do cadastro](./audit/evidence/etapa3/cadastro.json)
 
 O painel de provedores mostra a taxa de sucesso e os fatores medidos que influenciam a prioridade. O Edge conferiu a renderização da taxa e dos motivos retornados para o Parallel na API de produção. [Produtividade por provedor no Edge](./audit/evidence/etapa3/07-produtividade-provedores.png) · [Validação da taxa e dos motivos](./audit/evidence/etapa3/painel-provedores.json)
 
