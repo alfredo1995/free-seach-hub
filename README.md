@@ -1,7 +1,7 @@
 
 
 > Motor de busca unificado — orquestra múltiplos provedores com fallback automático, circuit breaker e controle de cotas.
-<img width="1440" height="1000" alt="04-cotas" src="https://github.com/user-attachments/assets/ea14d2be-7bee-4384-adc0-f66385888f53" />
+<img width="1440" height="1000" alt="free-search-hub" src="https://github.com/user-attachments/assets/35433789-4516-46c1-81cf-b8ae25876c0d" />
 
 ## Executar localmente
 
