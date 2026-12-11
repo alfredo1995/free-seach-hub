@@ -33,7 +33,10 @@ export class CircuitBreaker {
     this.config = config;
   }
 
-  async execute<T>(operation: () => Promise<T>, didRun: (value: T) => boolean = () => true): Promise<T> {
+  async execute<T>(
+    operation: () => Promise<T>, didRun: (value: T) => boolean = () => true,
+    countsAsFailure: (error: unknown) => boolean = () => true,
+  ): Promise<T> {
     if (this.state === CircuitState.OPEN) {
       if (this.nextAttempt && Date.now() >= this.nextAttempt.getTime()) {
         this.logger.info({ name: this.name }, 'Circuit half-open, attempting request');
@@ -52,7 +55,7 @@ export class CircuitBreaker {
       if (didRun(result)) this.onSuccess();
       return result;
     } catch (error) {
-      this.onFailure();
+      if (countsAsFailure(error)) this.onFailure();
       throw error;
     } finally {
       if (probing) this.probeInProgress = false;

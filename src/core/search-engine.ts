@@ -475,11 +475,15 @@ export class SearchEngine {
   async getMetrics(consumer?: string) {
     await this.initialize();
     const history = this.searchHistory().filter(run => !consumer || run.consumer === consumer);
-    const providerBreakdown: Record<string, { searches: number; successes: number; failures: number; avgLatencyMs: number }> = {};
+    const providerBreakdown: Record<string, {
+      searches: number; successes: number; failures: number; avgLatencyMs: number; lastExecutionAt: string;
+    }> = {};
     for (const run of history) {
       for (const attempt of run.attempts) {
         if (attempt.status === 'skipped') continue;
-        const row = providerBreakdown[attempt.provider] ??= { searches: 0, successes: 0, failures: 0, avgLatencyMs: 0 };
+        const row = providerBreakdown[attempt.provider] ??= {
+          searches: 0, successes: 0, failures: 0, avgLatencyMs: 0, lastExecutionAt: run.timestamp,
+        };
         row.avgLatencyMs = (row.avgLatencyMs * row.searches + (attempt.latencyMs ?? 0)) / ++row.searches;
         if (attempt.status !== 'error') row.successes++; else row.failures++;
       }

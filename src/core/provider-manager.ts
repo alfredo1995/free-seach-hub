@@ -1,4 +1,4 @@
-import { errorMessage, type ProviderAttempt } from './operations';
+import { errorMessage, SourceDocumentError, type ProviderAttempt } from './operations';
 import type { SearchProvider, ProviderRegistry } from '@/providers/types';
 import type { ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { getLogger } from '@/utils/logger';
@@ -125,7 +125,8 @@ export class ProviderManager implements ProviderRegistry {
           trace.push({ provider: providerName, status: 'skipped', reason: 'Cota local esgotada' });
           continue;
         }
-        const outcome = breaker ? await breaker.execute(execute, value => value.reserved) : await execute();
+        const outcome = breaker ? await breaker.execute(execute, value => value.reserved,
+          error => !(error instanceof SourceDocumentError)) : await execute();
         if (!outcome.reserved) {
           trace.push({ provider: providerName, status: 'skipped', reason: 'Cota local esgotada' });
           continue;
@@ -138,10 +139,16 @@ export class ProviderManager implements ProviderRegistry {
           continue;
         }
         lastError = new Error(reason);
-        const row: ProviderAttempt = { provider: providerName, status: 'error', reason, latencyMs: Date.now() - attemptStart };
+        const sourceError = error instanceof SourceDocumentError;
+        const row: ProviderAttempt = {
+          provider: providerName, status: 'error', reason, latencyMs: Date.now() - attemptStart,
+          ...(sourceError ? { sourceError } : {}),
+        };
         trace.push(row);
-        await observe?.(row);
-        await this.recordHealth(providerName, false, reason);
+        if (!sourceError) {
+          await observe?.(row);
+          await this.recordHealth(providerName, false, reason);
+        }
         await this.recordMetric(providerName, 'search', false, row.latencyMs!, reason);
         continue;
       }

@@ -7,6 +7,7 @@ export interface ProviderAttempt {
   reason?: string;
   latencyMs?: number;
   usefulResults?: number;
+  sourceError?: boolean;
 }
 
 export interface SearchExecution {
@@ -76,6 +77,8 @@ export class SearchExecutionError extends Error {
     super(message);
   }
 }
+
+export class SourceDocumentError extends Error {}
 
 export function attachExecution(response: SearchResponse, execution: SearchExecution): SearchResponse {
   return { ...response, execution };

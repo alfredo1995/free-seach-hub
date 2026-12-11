@@ -2,6 +2,7 @@ import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, Provide
 import { BaseProviderAdapter } from './base-adapter';
 import Parser from 'rss-parser';
 import { fetchPublicText } from '@/utils/public-fetch';
+import { SourceDocumentError } from '@/core/operations';
 
 interface RSSItem {
   title: string | undefined;
@@ -39,7 +40,7 @@ export class RSSSearchProvider extends BaseProviderAdapter {
     for (const feedUrl of feedUrls.slice(0, 10)) {
       try {
         const response = await fetchPublicText(feedUrl, this.config);
-        if (!/<(?:rss|rdf:RDF)(?:\s|>)/i.test(response.text)) throw new Error('Documento RSS inválido');
+        if (!/<(?:rss|rdf:RDF)(?:\s|>)/i.test(response.text)) throw new SourceDocumentError('Documento RSS inválido');
         const feed = await this.parser.parseString(response.text);
         allResults.push(...this.normalizeFeedResults(feed.items as RSSItem[], response.url, feed.title));
         completed++;

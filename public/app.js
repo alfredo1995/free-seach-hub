@@ -313,7 +313,7 @@ class AdminPanel {
         (stats?.searches ?? 0) + '</td><td>' + (stats?.successes ?? 0) + '</td><td>' + (stats?.failures ?? 0) + '</td><td>' +
         (productivity.sourcesByProvider[row.name] ?? 0) + '</td><td>' +
         (stats ? Math.round(stats.avgLatencyMs) + ' ms' : '—') + '</td><td>' +
-        esc(local.join(' · ') || label[row.quota.state] || '—') + '</td><td>' + date(row.observation?.timestamp) + '</td></tr>';
+        esc(local.join(' · ') || label[row.quota.state] || '—') + '</td><td>' + date(stats?.lastExecutionAt ?? row.observation?.timestamp) + '</td></tr>';
     }).join(''));
   }
 

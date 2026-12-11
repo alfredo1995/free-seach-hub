@@ -2,6 +2,7 @@ import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, Provide
 import { BaseProviderAdapter } from './base-adapter';
 import { parseStringPromise } from 'xml2js';
 import { fetchPublicText } from '@/utils/public-fetch';
+import { SourceDocumentError } from '@/core/operations';
 
 interface SitemapUrl {
   loc: string;
@@ -71,7 +72,7 @@ export class SitemapSearchProvider extends BaseProviderAdapter {
       const entries = parsed.urlset?.url ?? [];
       return (Array.isArray(entries) ? entries : [entries]).filter((entry: SitemapUrl) => typeof entry.loc === 'string');
     }
-    if (!Object.hasOwn(parsed ?? {}, 'sitemapindex')) throw new Error('Documento Sitemap inválido');
+    if (!Object.hasOwn(parsed ?? {}, 'sitemapindex')) throw new SourceDocumentError('Documento Sitemap inválido');
     const entries = parsed.sitemapindex?.sitemap ?? [];
     const urls: SitemapUrl[] = [];
     let firstError: unknown;

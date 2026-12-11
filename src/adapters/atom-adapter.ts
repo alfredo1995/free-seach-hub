@@ -2,6 +2,7 @@ import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, Provide
 import { BaseProviderAdapter } from './base-adapter';
 import * as cheerio from 'cheerio';
 import { fetchPublicText } from '@/utils/public-fetch';
+import { SourceDocumentError } from '@/core/operations';
 
 export class AtomSearchProvider extends BaseProviderAdapter {
   readonly displayName = 'Atom Feeds';
@@ -23,7 +24,7 @@ export class AtomSearchProvider extends BaseProviderAdapter {
     for (const feedUrl of feedUrls.slice(0, 10)) {
       try {
         const response = await fetchPublicText(feedUrl, this.config);
-        if (!/<(?:\w+:)?feed(?:\s|>)/i.test(response.text)) throw new Error('Documento Atom inválido');
+        if (!/<(?:\w+:)?feed(?:\s|>)/i.test(response.text)) throw new SourceDocumentError('Documento Atom inválido');
         allResults.push(...this.parseAtomFeed(response.text, response.url));
         completed++;
       } catch (error) {

@@ -67,6 +67,16 @@ describe('Hub HTTP com rede externa e proteção de custo', () => {
     expect(res.json().results.every((row: { url: string }) => /^https?:\/\//.test(row.url))).toBe(true);
   });
 
+  it('registra falha de formato sem derrubar o provedor RSS', async () => {
+    const headers = { authorization: `Bearer ${key}` };
+    const result = await server.inject({ method: 'POST', url: '/api/search', headers, payload: {
+      query: '', options: { provider: 'rss', sourceUrls: ['https://nodejs.org/sitemap.xml'] },
+    } });
+    expect(result.json().execution.attempts[0]).toMatchObject({ status: 'error', sourceError: true });
+    const status = await server.inject({ url: '/api/providers/status', headers });
+    expect(status.json().providers.find((row: { name: string }) => row.name === 'rss')).toMatchObject({ status: 'available' });
+  });
+
   it('descobre fontes públicas e mantém a deduplicação entre execuções', async () => {
     const headers = { authorization: `Bearer ${key}` };
     const saved = await server.inject({ method: 'PUT', url: '/api/discovery/projects', headers, payload: {
