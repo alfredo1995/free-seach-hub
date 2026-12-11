@@ -34,7 +34,7 @@ for (const [name, query, options] of [
 }
 
 const accounts = {};
-for (const name of ['firecrawl', 'tavily']) {
+for (const name of ['firecrawl', 'tavily', 'brave', 'jina', 'zenrows', 'apify', 'zyte', 'linkup', 'serper']) {
   const response = await fetch(url('/providers/' + name + '/account'), { headers: { Authorization: headers.Authorization }, method: 'POST' });
   const data = await response.json();
   accounts[name] = { http: response.status, ...data };

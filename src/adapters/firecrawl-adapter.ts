@@ -52,7 +52,7 @@ export class FirecrawlSearchProvider extends SearchApiAdapter {
     if (config.verifyFreeAccount && credential) {
       const usage = await readAccountUsage('firecrawl', credential, config.timeoutMs).catch(() => undefined);
       const required = 2 * Math.ceil(Number(payload['limit']) / 10);
-      if (!usage?.freePlan || usage.remaining < required) credential = undefined;
+      if (!usage?.freePlan || (usage.remaining ?? 0) < required) credential = undefined;
     }
     const data = await this.makeRequest<FirecrawlSearchResponse>('post', '/v2/search', payload, undefined, {
       ...(credential ? { Authorization: `Bearer ${credential}` } : {}),

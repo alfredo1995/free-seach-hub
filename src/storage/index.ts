@@ -73,25 +73,43 @@ export interface StorageBackend {
 
 export { JsonStorageManager };
 
+export type SqlParameter = string | number | null;
+export interface SQLiteDatabase {
+  exec(sql: string): void;
+  prepare(sql: string): {
+    get(...parameters: SqlParameter[]): unknown;
+    all(...parameters: SqlParameter[]): unknown[];
+    run(...parameters: SqlParameter[]): { changes: number };
+  };
+  close(): void;
+}
+
 export class SQLiteStorageManager implements StorageBackend {
-  // better-sqlite3 is an optional native dependency — typed loosely to avoid
-  // compilation errors when the native binding is absent (Node 26+).
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private db: any = null;
+  private db: SQLiteDatabase | null = null;
   private readonly logger = getLogger().child({ component: 'sqlite-storage' });
   private readonly path: string;
 
-  constructor(options: StorageOptions) {
+  constructor(options: StorageOptions, private readonly database?: SQLiteDatabase) {
     this.path = options.path;
   }
 
   async initialize(): Promise<void> {
     if (this.db) return;
 
-    const Database = (await import('better-sqlite3')).default;
-    this.db = new Database(this.path);
-    this.db.pragma('journal_mode = WAL');
-    this.db.pragma('foreign_keys = ON');
+    if (this.database) {
+      this.db = this.database;
+    } else {
+      const moduleName = 'better-sqlite3';
+      const { default: Database } = (await import(moduleName)) as { default: typeof import('better-sqlite3') };
+      const database = new Database(this.path);
+      database.pragma('journal_mode = WAL');
+      database.pragma('foreign_keys = ON');
+      this.db = {
+        exec: sql => { database.exec(sql); },
+        prepare: sql => database.prepare<SqlParameter[]>(sql),
+        close: () => { database.close(); },
+      };
+    }
 
     await this.runMigrations();
     this.logger.info({ path: this.path }, 'SQLite storage initialized');
@@ -196,12 +214,12 @@ export class SQLiteStorageManager implements StorageBackend {
 
     const result = this.db.prepare(`
       INSERT INTO quota_usage (key, value, expires_at, updated_at)
-      VALUES (?, ?, strftime('%s', 'now') + 86400000, strftime('%s', 'now'))
+      VALUES (?, ?, ?, strftime('%s', 'now'))
       ON CONFLICT(key) DO UPDATE SET
         value = value + ?,
         updated_at = strftime('%s', 'now')
       RETURNING value
-    `).get(key, amount, amount) as { value: number };
+    `).get(key, amount, Date.now() + 86400000, amount) as { value: number };
 
     return result.value;
   }
@@ -297,7 +315,7 @@ export class SQLiteStorageManager implements StorageBackend {
     if (!this.db) throw new Error('Database not initialized');
 
     let query = 'SELECT * FROM metrics WHERE 1=1';
-    const params: unknown[] = [];
+    const params: SqlParameter[] = [];
 
     if (provider) {
       query += ' AND provider = ?';
@@ -370,7 +388,7 @@ export class SQLiteStorageManager implements StorageBackend {
     if (!this.db) throw new Error('Database not initialized');
 
     let query = 'SELECT * FROM discovered_urls WHERE 1=1';
-    const params: unknown[] = [];
+    const params: SqlParameter[] = [];
 
     if (sourceType) {
       query += ' AND source_type = ?';

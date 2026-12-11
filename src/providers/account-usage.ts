@@ -90,7 +90,9 @@ export async function readAccountUsage(provider: AccountProvider, credential: st
   }
 
   try {
-    const response = await axios.get<unknown>(endpoint, { timeout, maxRedirects: 0, headers, params });
+    const response = await axios.get<unknown>(endpoint, {
+      timeout, maxRedirects: 0, fetchOptions: { redirect: 'error' }, headers, params,
+    });
     data = response.data;
   } catch (error) {
     const code = axios.isAxiosError(error) ? error.response?.status ?? error.code : undefined;

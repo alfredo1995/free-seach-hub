@@ -144,7 +144,11 @@ class AdminPanel {
       const view = location.hash.slice(1);
       if (view !== this.view) void this.navigate(view);
     });
-    id('sidebarToggle').onclick = () => id('sidebar').classList.toggle('open');
+    id('openNavigation').onclick = () => this.toggleNavigation(true);
+    id('sidebarToggle').onclick = () => this.toggleNavigation(false, true);
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && id('sidebar').classList.contains('open')) this.toggleNavigation(false, true);
+    });
     id('copyKeyBtn').onclick = () => this.handle(async () => {
       if (!this.consumerKey && this.adminKey) await this.loadSettings();
       if (!this.consumerKey) throw new Error('Entre com a chave administrativa');
@@ -178,6 +182,7 @@ class AdminPanel {
       this.toast('Fallback restaurado');
     });
     id('testFallbackBtn').onclick = () => this.executeSearch(true);
+    id('fallbackCategory').onchange = () => this.handle(() => this.loadFallback());
     id('modalClose').onclick = id('modalCancel').onclick = () => this.closeDialog();
     id('modalConfirm').onclick = () => this.handle(async () => {
       if (!this.dialogAction || !id('modalBody').querySelector('form').reportValidity()) return;
@@ -216,10 +221,17 @@ class AdminPanel {
     this.view = view;
     if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
     document.querySelectorAll('.view, .nav-item').forEach(element => element.classList.toggle('active', element.dataset.view === view));
-    id('sidebar').classList.remove('open');
+    this.toggleNavigation(false);
     text('pageTitle', active.textContent.trim());
     id('pageError').hidden = true;
     await this.loadView();
+  }
+
+  toggleNavigation(open, restoreFocus = false) {
+    id('sidebar').classList.toggle('open', open);
+    id('openNavigation').setAttribute('aria-expanded', String(open));
+    if (open) id('sidebarToggle').focus();
+    else if (restoreFocus) id('openNavigation').focus();
   }
 
   async loadView() {
@@ -429,7 +441,10 @@ class AdminPanel {
     if (button.disabled) return;
     button.disabled = true;
     if (!fallback) { show('searchError', false); show('searchResults', false); }
-    const options = fallback ? { bypassCache: true, maxResults: 5 } : {
+    const category = value('fallbackCategory');
+    const input = value(fallback ? 'fallbackTestQuery' : 'searchQuery');
+    const source = fallback && category === 'discovery';
+    const options = fallback ? { category, bypassCache: true, maxResults: 5, ...(source ? { sourceUrls: [input] } : {}) } : {
       provider: value('searchProvider') === 'auto' ? undefined : value('searchProvider'),
       sourceUrls: id('sourceField').hidden ? undefined : [value('searchSource')],
       language: value('searchLanguage') || undefined, region: value('searchRegion') || undefined,
@@ -437,10 +452,11 @@ class AdminPanel {
       maxResults: Number(value('searchMaxResults')),
     };
     try {
-      const response = await this.api(endpoint, { method: 'POST', timeout: 120000, body: { query: value(fallback ? 'fallbackTestQuery' : 'searchQuery'), options } });
+      const response = await this.api(endpoint, { method: 'POST', timeout: 120000, body: { query: source ? '' : input, options } });
       if (fallback) {
         show('fallbackTestResults', true);
         html('fallbackTestResults', '<p>' + esc(response.provider) + ' · ' + response.results.length + ' resultados</p>' + this.trace(response.execution));
+        await this.loadFallback();
         return;
       }
       show('searchResults', true);
@@ -461,18 +477,23 @@ class AdminPanel {
   }
 
   async loadFallback() {
-    const [{ order }, { providers }] = await Promise.all([this.api('/admin/fallback'), this.api('/providers')]);
+    const [{ order, effectiveOrder, skipped }, { providers }] = await Promise.all([
+      this.api('/admin/fallback?' + new URLSearchParams({ category: value('fallbackCategory') })), this.api('/providers'),
+    ]);
     if (!this.fallbackChanged) this.fallbackOrder = order;
     this.providers = providers;
+    text('fallbackEffective', effectiveOrder?.join(' → ') || 'Nenhum provedor elegível');
+    this.fallbackSkipped = new Map((skipped ?? []).map(row => [row.name, row.reason]));
     this.renderFallback();
   }
 
   renderFallback() {
     const rows = this.fallbackOrder.map((name, index) => {
       const row = this.providers.find(provider => provider.name === name);
+      const reason = this.fallbackSkipped?.get(name) || row?.reason;
       return '<tr class="fallback-item"><td>' + (index + 1) + '</td><td><strong>' + esc(name) + '</strong></td><td>' +
         esc(label[row?.category]) + '</td><td>' + tag(row?.status ?? 'unconfigured') +
-        (row?.reason ? '<small class="provider-reason">' + esc(row.reason) + '</small>' : '') + '</td><td>' +
+        (reason ? '<small class="provider-reason">' + esc(reason) + '</small>' : '') + '</td><td>' +
         (row ? esc(this.quotaLine(row.quota)) : '—') + '</td><td><div class="hub-actions">' +
         action('Subir', 'data-index="' + index + '" data-step="-1"' + (index ? '' : ' disabled')) +
         action('Descer', 'data-index="' + index + '" data-step="1"' + (index === this.fallbackOrder.length - 1 ? ' disabled' : '')) +
@@ -545,17 +566,22 @@ class AdminPanel {
       '</td><td>' + esc(row.requestedProvider + ' → ' + (row.provider ?? '—')) + '</td><td>' + row.results + '</td><td>' +
       row.latencyMs + '</td><td>' + tag(row.status) + (row.error ? '<br><small>' + esc(row.error) + '</small>' : '') +
       '</td><td>' + (row.fromCache ? 'Cache' : 'Rede') + ' · ' + row.fallbacks + '</td><td><details><summary>Detalhes</summary><code>' +
-      esc(row.id) + '</code>' + this.trace(row) + '</details></td></tr>';
+      esc(row.id) + '</code>' + (row.consumer || row.project ? '<p>' + esc(row.consumer ?? row.project) + '</p>' : '') +
+      this.trace(row) + '</details></td></tr>';
     if (route === 'logs') return '<article class="hub-entry"><time>' + date(row.timestamp) + '</time> ' + tag(row.status) +
       ' <strong>' + esc(row.provider) + '</strong> ' + (row.latencyMs == null ? '' : row.latencyMs + ' ms') +
       '<p>' + esc(row.reason) + '</p><small>' + esc(row.id) + '</small></article>';
     if (route === 'sources') return '<article class="hub-entry"><h3>' + external(row.url, row.title) + '</h3><small>' +
-      esc(row.url) + '</small><p>' + esc(row.project + ' · ' + row.type) + ' · relevância ' + Math.round(row.score * 100) +
-      '% · última descoberta ' + date(row.lastSeen) + '</p><small>Monitoramento: ' + date(row.lastChecked) +
-      (row.monitoringError ? ' · ' + esc(row.monitoringError) : '') + '</small></article>';
+      esc(row.url) + '</small><p>' + esc(row.project + ' · ' + row.type) + ' · ' +
+      (row.kind === 'source' ? 'Fonte permanente' : 'Conteúdo') + ' · relevância ' + Math.round(row.score * 100) +
+      '% · última descoberta ' + date(row.lastSeen) + '</p><small>' + (row.lastChecked
+        ? 'Verificada ' + date(row.lastChecked) + (row.monitoringError ? ' · ' + esc(row.monitoringError) : ' · acessível')
+        : 'Aguardando verificação') + (row.lastChanged ? ' · atualização detectada ' + date(row.lastChanged) : '') + '</small></article>';
     return '<article class="hub-entry"><strong>' + esc(row.project) + '</strong> ' + tag(row.status) + ' · ' + label[row.trigger] +
       '<p>' + date(row.started) + ' → ' + date(row.ended) + ' · ' + row.found + ' encontradas · ' + row.added +
-      ' novas</p><small>' + esc(row.id) + '</small>' + row.errors.map(error => '<p>' + esc(error) + '</p>').join('') + '</article>';
+      ' novas</p>' + (row.monitored == null ? '' : '<p>' + row.monitored + ' verificadas · ' + row.monitoringFailures + ' falhas</p>') +
+      (row.generatedQueries?.length ? '<p>Consulta gerada · ' + esc(row.generatedQueries.join(', ')) + '</p>' : '') +
+      '<small>' + esc(row.id) + '</small>' + row.errors.map(error => '<p>' + esc(error) + '</p>').join('') + '</article>';
   }
 
   async loadProjects() {
@@ -563,7 +589,8 @@ class AdminPanel {
     html('discoveryProjects', this.projects.map(row => {
       const attrs = ' data-project="' + esc(row.id) + '"';
       return '<article class="hub-entry"><strong>' + esc(row.topic) + '</strong> <small>' + esc(row.id) + '</small><p>' +
-        (row.nextRun ? 'Próxima execução ' + date(row.nextRun) : 'Execução manual') + '</p>' +
+        (row.nextRun ? 'Próxima execução ' + date(row.nextRun) : 'Execução manual') +
+        (row.lastRun ? ' · Última execução ' + date(row.lastRun) : '') + '</p>' +
         action('Editar', attrs + ' data-action="edit"') + ' ' + action('Executar agora', attrs + ' data-action="run"') + '</article>';
     }).join('') || '<p class="help-text">Nenhum projeto cadastrado.</p>');
   }
@@ -577,6 +604,7 @@ class AdminPanel {
       projectKeywords: row.keywords.join(', '), projectDomains: row.domains.join(', '),
       projectRelevance: row.minRelevance, projectLanguage: row.language,
     })) id(field).value = content ?? '';
+    id('projectAutoQueries').checked = row.autoQueries === true;
     id('projectTopic').focus();
   }
 
@@ -587,6 +615,7 @@ class AdminPanel {
     });
     await this.api('/discovery/projects', { method: 'PUT', body: {
       id: value('projectId'), topic: value('projectTopic'), queries: list(value('projectQueries'), '\n'), seeds,
+      autoQueries: id('projectAutoQueries').checked,
       intervalMinutes: Number(value('projectInterval')) || null, maxResults: Number(value('projectMax')),
       keywords: list(value('projectKeywords')), domains: list(value('projectDomains')),
       minRelevance: Number(value('projectRelevance')), language: value('projectLanguage') || undefined,
@@ -605,6 +634,9 @@ class AdminPanel {
     id('apiKey').value = settings.apiKey;
     id('allowedOrigins').value = settings.allowedOrigins.join(', ');
     text('keyValue', '••••••••' + settings.apiKey.slice(-4));
+    const { consumers } = await this.api('/admin/consumers');
+    html('consumerList', consumers.map(row => '<li>' + esc(row.label) + ' · ' + esc(row.id) + '</li>').join('') ||
+      '<li>Nenhum consumidor com chave individual.</li>');
   }
 
   async saveKeys() {

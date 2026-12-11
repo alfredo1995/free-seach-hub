@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FREE SEARCH HUB - Painel Administrativo</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/styles.css?v=3">
+  <link rel="stylesheet" href="/styles.css?v=5">
 </head>
 <body>
   <div class="app">
@@ -19,7 +19,7 @@
           </svg>
           <span>FREE SEARCH HUB</span>
         </div>
-        <button class="sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">
+        <button class="sidebar-toggle" id="sidebarToggle" aria-label="Fechar navegação">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -106,6 +106,8 @@
       <!-- Top Bar -->
       <header class="top-bar">
         <div class="top-bar-left">
+          <button type="button" class="btn btn-secondary btn-sm mobile-menu" id="openNavigation"
+            aria-controls="sidebar" aria-expanded="false">Menu</button>
           <h1 class="page-title" id="pageTitle">Dashboard</h1>
         </div>
         <div class="top-bar-right">
@@ -353,7 +355,16 @@
             <p class="card-subtitle">A ordem vale entre provedores da mesma categoria e disponibilidade.</p>
           </div>
           <div class="fallback-config">
-            <h3>Ordem de Fallback Atual</h3>
+            <h3>Ordem efetiva</h3>
+            <label for="fallbackCategory">Categoria</label>
+            <select id="fallbackCategory">
+              <option value="search">Pesquisa</option>
+              <option value="scraping">Scraping</option>
+              <option value="crawling">Crawling</option>
+              <option value="discovery">Descoberta</option>
+            </select>
+            <p id="fallbackEffective" aria-live="polite"></p>
+            <h3>Prioridade configurada</h3>
             <div class="fallback-order" id="fallbackOrderList">
               <div class="loading">Carregando...</div>
             </div>
@@ -437,7 +448,7 @@
                 <p class="help-text">Chave necessária para operações administrativas (enable/disable providers)</p>
               </div>
               <div class="form-group">
-                <label for="apiKey">API Key (Consumidor)</label>
+                <label for="apiKey">Chave geral de consumo</label>
                 <div class="input-with-toggle">
                   <input type="password" id="apiKey" placeholder="Não configurada">
                   <button class="btn btn-secondary btn-sm" type="button" id="toggleApiKey">Mostrar</button>
@@ -445,6 +456,10 @@
                 <p class="help-text">Chave para consumidores da API de busca</p>
               </div>
               <button class="btn btn-primary" id="saveApiKeysBtn">Salvar Chaves</button>
+            </div>
+            <div class="settings-section">
+              <h3>Consumidores registrados</h3>
+              <ul id="consumerList"></ul>
             </div>
             <div class="settings-section">
               <h3>CORS - Origens Permitidas</h3>
@@ -479,6 +494,7 @@
                 <div class="form-group"><label for="projectQueries">Consultas web, uma por linha</label><textarea id="projectQueries" rows="3"></textarea></div>
                 <div class="form-group"><label for="projectSeeds">Fontes, uma por linha</label><textarea id="projectSeeds" rows="3" placeholder="rss https://site.exemplo/feed.xml"></textarea><small>Tipos disponíveis: rss, atom, sitemap e html.</small></div>
               </div>
+              <label><input type="checkbox" id="projectAutoQueries"> Gerar e alternar consultas a partir do tema, das palavras-chave e das fontes</label>
               <div class="form-row">
                 <div class="form-group"><label for="projectKeywords">Palavras-chave separadas por vírgulas</label><input id="projectKeywords"></div>
                 <div class="form-group"><label for="projectDomains">Domínios permitidos separados por vírgulas</label><input id="projectDomains"></div>
@@ -522,6 +538,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=3"></script>
+  <script src="/app.js?v=4"></script>
 </body>
 </html>

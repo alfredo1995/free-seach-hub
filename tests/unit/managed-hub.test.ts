@@ -139,6 +139,47 @@ describe('HTTP e operação persistente do Hub', () => {
     expect(row).toMatchObject({ state: 'exhausted', daily: { used: 1, remaining: 0 }, monthly: { used: 1, remaining: 3 } });
   });
 
+  it('atribui métricas à chave individual e preserva o cache compartilhado após reiniciar', async () => {
+    const factory = ProviderFactory.createProvider.bind(ProviderFactory);
+    const execute = vi.fn(async ({ query }: SearchQuery) => ({
+      provider: 'duckduckgo', query, tookMs: 1, totalResults: 1, page: 1, perPage: 10, fromCache: false,
+      results: [{ id: '1', title: 'Docs', url: 'https://example.org/docs', snippet: 'Docs', source: 'web' }],
+    }));
+    vi.spyOn(ProviderFactory, 'createProvider').mockImplementation((name, options) => {
+      const adapter = factory(name, options);
+      adapter.search = execute;
+      return adapter;
+    });
+    config.providers = { duckduckgo: providers.duckduckgo };
+    server = await createServer(config);
+    const createConsumer = async (id: string) => {
+      const result = await server.inject({
+        method: 'POST', url: '/api/admin/consumers', headers: admin, payload: { id, label: id },
+      });
+      expect(result.statusCode).toBe(200);
+      return { authorization: 'Bearer ' + result.json().apiKey };
+    };
+    const a = await createConsumer('consumer-a');
+    const b = await createConsumer('consumer-b');
+    expect((await server.inject({ url: '/api/admin/settings', headers: a })).statusCode).toBe(403);
+    expect((await server.inject({ url: '/api/discovery/projects', headers: a })).statusCode).toBe(401);
+    const registered = (await server.inject({ url: '/api/admin/consumers', headers: admin })).json().consumers;
+    expect(registered).toHaveLength(2);
+    expect(registered[0]).not.toHaveProperty('apiKey');
+    expect(registered[0]).not.toHaveProperty('tokenHash');
+
+    const query = { query: 'Documentação' };
+    const first = await server.inject({ method: 'POST', url: '/api/search', headers: a, payload: query });
+    expect(first.json()).toMatchObject({ fromCache: false, execution: { consumer: 'consumer-a' } });
+    await server.close();
+    server = await createServer(config);
+    const second = await server.inject({ method: 'POST', url: '/api/search', headers: b, payload: query });
+    expect(second.json()).toMatchObject({ fromCache: true, execution: { consumer: 'consumer-b' } });
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect((await server.inject({ url: '/api/metrics', headers: b })).json())
+      .toMatchObject({ totalSearches: 1, searchesByConsumer: { 'consumer-b': 1 } });
+  });
+
   it('usa somente a categoria solicitada e mantém o bloqueio de custo com a declaração local', async () => {
     const factory = ProviderFactory.createProvider.bind(ProviderFactory);
     const attempted: string[] = [];

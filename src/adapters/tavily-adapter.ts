@@ -51,7 +51,7 @@ export class TavilySearchProvider extends BaseProviderAdapter {
       if (!this.config.apiKey) throw new Error('Credencial Tavily ausente');
       const account = await readAccountUsage('tavily', this.config.apiKey, this.config.timeoutMs);
       if (!account.freePlan) throw new Error('Limite PAYGO zero da Tavily sem confirmação');
-      if (account.remaining < 1) throw new Error('Quota exceeded (402)');
+      if ((account.remaining ?? 0) < 1) throw new Error('Quota exceeded (402)');
     }
     const payload: TavilySearchRequest = {
       query: q,

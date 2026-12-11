@@ -1,5 +1,43 @@
 # Estado operacional do FREE SEARCH HUB
 
+## Produção · 11 de dezembro de 2026
+
+O Hub está publicado em [free-search-hub.alfredogomes1995.workers.dev](https://free-search-hub.alfredogomes1995.workers.dev), com [API de pesquisa autenticada](https://free-search-hub.alfredogomes1995.workers.dev/api/search) e [health público](https://free-search-hub.alfredogomes1995.workers.dev/api/health). Cloudflare Static Assets serve o painel e um Durable Object SQLite guarda as configurações, cotas, cache, histórico e descoberta. A conta retornou zero assinaturas pagas e a implantação permaneceu no Workers Free. [Limites do Workers](https://developers.cloudflare.com/workers/platform/limits/) · [Preços de Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+
+O JSON local permaneceu no diretório `data/`, com o mesmo SHA-256 da cópia usada na migração. Foram importadas 77 chaves de estado, 3 entradas de cache, 64 métricas e 10 registros de saúde. A base remota abriu com o histórico das 64 pesquisas e as 54 fontes anteriores. O projeto adicional `nodejs-monitoramento` registrou quatro fontes RSS às 04:30 e revalidou as quatro sem falhas às 04:40, em horários de Brasília e com o Hub local desligado. A segunda execução ocorreu após a publicação de outra versão do Worker. A medição às 04:40 registrou 98 pesquisas e 58 fontes. O Cron verifica projetos vencidos a cada minuto. O painel mostra a última e a próxima execução de cada projeto, as verificações das fontes e a ordem efetiva do fallback.
+
+### Provedores na produção
+
+| Provedor | Verificação real |
+| --- | --- |
+| Firecrawl | Operacional. Duas consultas retornaram cinco resultados cada. O saldo autenticado no reteste foi de 866 de 1.000 créditos e o plano Free confirmou bloqueio de excedente. [Cobrança](https://docs.firecrawl.dev/billing) |
+| Context.dev | Operacional. Cinco resultados pelo endpoint sem chave. [Plano gratuito](https://www.context.dev/pricing) |
+| Parallel | Operacional. Cinco resultados pelo perfil sem chave. [Perfil MCP](https://parallel.ai/mcp) |
+| RSS | Operacional. Cinco resultados no feed do Node.js. |
+| Atom | Operacional. Cinco resultados no feed do Go Blog. |
+| Sitemap | Operacional. Cinco resultados no sitemap do Node.js. |
+| Exa | O perfil público respondeu HTTP 403 a partir da nuvem. [Perfil MCP](https://exa.ai/mcp) |
+| DuckDuckGo | Desafio automatizado no tráfego do Worker. O Hub registrou HTTP 429 e aplicou cooldown. |
+| You.com | O transporte foi adaptado para os redirecionamentos do Worker. O perfil sem chave retornou HTTP 429 no reteste. [API e perfil gratuito](https://about.you.com/product/web-search-api) |
+| Brave | Mantido bloqueado. Há US$ 5 recorrentes e a configuração de cobrança da chave ficou sem comprovação. As condições publicadas também restringem retenção de resultados. [Cobrança e retenção](https://api-dashboard.search.brave.com/documentation/resources/help-feedback) |
+| Tavily | Mantido bloqueado. Saldo 998 de 1.000 no Researcher, com teto PAYGO zero sem comprovação para a chave atual. [Franquia](https://help.tavily.com/articles/8298987937-billing-credits-usage-limits) · [Consulta de uso](https://docs.tavily.com/documentation/api-reference/endpoint/usage) |
+| Jina | Mantido bloqueado. Busca anônima retornou 401. O saldo e a política de recarga da busca autenticada seguem sem verificação. [Reader e Search](https://jina.ai/reader/) |
+| ScraperAPI | Mantido bloqueado. Havia 4.925 de 5.000 créditos. O saldo não informa o plano ou o tratamento de excedente. [Planos](https://www.scraperapi.com/pricing/) |
+| ScrapingBee | Mantido bloqueado. Havia 973 de 1.000 créditos. A oferta inicial é experimental. [Planos](https://www.scrapingbee.com/pricing/) |
+| ZenRows | Mantido bloqueado. A oferta Free tem 5.000 créditos mensais e a edição da conta associada à chave não foi confirmada. [Planos](https://www.zenrows.com/pricing) |
+| Apify | Mantido bloqueado. A oferta Free inclui US$ 5 e a consulta autenticada ao Actor retornou 404. [Planos](https://apify.com/pricing) · [API de Actor](https://docs.apify.com/api/v2/actor-get) |
+| Zyte | Mantido bloqueado. A oferta documentada é um teste de 30 dias com US$ 5 iniciais. [Planos](https://www.zyte.com/pricing/) |
+| Linkup | Mantido bloqueado. Até 4.000 buscas gratuitas anunciadas, com renovação e teto de cobrança da chave sem comprovação. [Planos](https://www.linkup.so/pricing) |
+| SearchAPI | Mantido bloqueado. A conta retornou 99 créditos e franquia mensal zero. [Planos](https://www.searchapi.io/pricing) |
+| Serper | Mantido bloqueado. Há 2.500 consultas de entrada. A conta associada à chave ficou sem verificação de saldo e recarga. [Oferta](https://serper.dev/) |
+| Crawl4AI | Sem credencial do serviço Cloud. O crawler também possui opção de autohospedagem. [Documentação](https://docs.crawl4ai.com/) |
+
+**Consumidores.** Cinco resultados de freeroll vieram pelo adaptador HTTP do Poker. O [workflow em produção](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48737111620) também concluiu com sucesso e registrou quatro novas chamadas com a chave do Poker. O módulo de descoberta do Job Agent AI consultou a mesma API com uma chave própria e retornou cinco páginas de vagas. O Worker do Job Agent AI recebeu a integração e seu health público retornou 200. [Commit do Poker](https://github.com/alfredo1995/poker-senha-freeroll/commit/f753560) · [Commit do Job Agent AI](https://github.com/alfredo1995/job-agent-ai/commit/e77b0bf) · [Job Agent AI em produção](https://job-agent-ai.alfredogomes1995.workers.dev)
+
+**Validação.** Foram aprovados 250 testes unitários, 6 de integração com rede externa, cinco cenários de regressão do painel, TypeScript, ESLint, build e empacotamento npm. O tarball foi instalado fora do repositório e retornou três itens RSS reais. O Edge abriu os 11 módulos, executou uma pesquisa com 10 resultados em produção e verificou três telas em mobile. A execução agendada foi confirmada no emulador e em produção.
+
+**Evidências.** As capturas da produção estão em `C:\Users\7\Downloads\Evidencias\FREE-SEARCH-HUB\2026-12-11-producao-validada\`. Os relatórios HTTP e do agendamento estão em `C:\Users\7\Downloads\Evidencias\FREE-SEARCH-HUB\2026-12-11-producao-relatorios\`.
+
 ## Ativação e hospedagem · 10 de dezembro de 2026
 
 **Validação local:** 9 de 21 provedores retornaram resultados reais pela API HTTP. DuckDuckGo, Firecrawl, Context.dev, Exa, Parallel e You.com responderam à busca de documentação Node.js. RSS, Atom e Sitemap responderam com fontes reais de We Work Remotely, Go Blog e Node.js. O Context.dev voltou a responder sem chave após o 429 anterior. Exa, Parallel e You.com passaram a usar os perfis públicos dos respectivos serviços no modo de custo zero. As credenciais REST existentes continuam salvas para os fluxos que as utilizam. [Context.dev](https://www.context.dev/pricing) · [Exa](https://exa.ai/mcp) · [Parallel](https://parallel.ai/mcp) · [You.com](https://about.you.com/product/web-search-api) · [Firecrawl](https://docs.firecrawl.dev/features/search) · [Resultados HTTP](./audit/evidence/ativacao/pesquisas-locais.json)

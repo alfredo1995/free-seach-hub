@@ -60,6 +60,8 @@
     "start": "node dist/cli.js",
     "start:admin": "node dist/api/server.js",
     "dev:admin": "tsx watch src/api/server.ts",
+    "cloud": "node scripts/worker.mjs",
+    "cloud:import": "node scripts/import-worker-state.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -121,7 +123,8 @@
     "typedoc": "^0.26.7",
     "typescript": "^5.5.4",
     "typescript-eslint": "^8.75.0",
-    "vitest": "^2.0.5"
+    "vitest": "^2.0.5",
+    "wrangler": "4.171.0"
   },
   "engines": {
     "node": ">=20.0.0"

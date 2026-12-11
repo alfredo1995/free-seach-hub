@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { load } from 'cheerio';
 import { z } from 'zod';
 import type { SearchEngine } from '@/core/search-engine';
@@ -11,6 +11,7 @@ export const discoveryProjectSchema = z.object({
   id: slug,
   topic: input,
   queries: z.array(input).max(10).default([]),
+  autoQueries: z.boolean().optional(),
   keywords: z.array(input).max(25).default([]),
   domains: z.array(z.string().toLowerCase().regex(/^[a-z0-9.-]+$/).max(253)).max(25).default([]),
   seeds: z.array(z.object({
@@ -23,7 +24,8 @@ export const discoveryProjectSchema = z.object({
   maxResults: z.number().int().min(1).max(50).default(10),
   minRelevance: z.number().min(0).max(1).default(0),
   language: z.string().regex(/^[a-z]{2,3}(-[a-z]{2})?$/i).optional(),
-}).strict().refine(project => project.queries.length || project.seeds.length, 'Informe uma consulta ou fonte');
+}).strict().refine(project => project.autoQueries || project.queries.length || project.seeds.length,
+  'Informe uma consulta ou fonte, ou ative a geração automática');
 
 export type DiscoveryProject = z.infer<typeof discoveryProjectSchema>;
 interface DiscoveredSource {
@@ -31,11 +33,14 @@ interface DiscoveredSource {
   url: string;
   title: string;
   type: string;
+  kind?: 'source' | 'content';
   score: number;
   firstSeen: string;
   lastSeen: string;
   lastChecked?: string;
   monitoringError?: string;
+  fingerprint?: string;
+  lastChanged?: string;
 }
 
 interface DiscoveryRun {
@@ -49,10 +54,14 @@ interface DiscoveryRun {
   added: number;
   errors: string[];
   searchIds: string[];
+  generatedQueries?: string[];
+  monitored?: number;
+  monitoringFailures?: number;
 }
 
+type ScheduledProject = DiscoveryProject & { nextRun?: string };
 interface DiscoveryState {
-  projects: Array<DiscoveryProject & { nextRun?: string }>;
+  projects: ScheduledProject[];
   sources: DiscoveredSource[];
   runs: DiscoveryRun[];
 }
@@ -69,6 +78,13 @@ export function normalizeSourceUrl(raw: string, base?: string): string {
 
 const key = 'hub:discovery:v1';
 const emptyState = (): DiscoveryState => ({ projects: [], sources: [], runs: [] });
+function sourceKind(href: string, type: string): 'source' | 'content' {
+  const { pathname } = new URL(href);
+  if (pathname === '/' || /\/(?:feed|rss|atom|sitemap)(?:[-.][a-z0-9-]+)*\/?$/i.test(pathname)) return 'source';
+  return type === 'rss' || type === 'atom' || /\.[a-z0-9]+$/i.test(pathname) ? 'content'
+    : pathname.endsWith('/') && pathname.split('/').filter(Boolean).length === 1 ? 'source' : 'content';
+}
+
 export class DiscoveryEngine {
   private state = emptyState();
   private timer?: ReturnType<typeof setInterval>;
@@ -78,10 +94,10 @@ export class DiscoveryEngine {
 
   constructor(private readonly hub: SearchEngine) {}
 
-  async initialize(): Promise<void> {
+  async initialize(schedule = true): Promise<void> {
     await this.hub.initialize();
     this.state = await this.hub.storageBackend().get<DiscoveryState>(key) ?? emptyState();
-    await this.change(state => {
+    if (this.state.runs.some(run => run.status === 'running')) await this.change(state => {
       for (const run of state.runs.filter(row => row.status === 'running')) {
         run.status = 'interrupted';
         run.ended = new Date().toISOString();
@@ -90,11 +106,20 @@ export class DiscoveryEngine {
         if (project?.intervalMinutes) project.nextRun = run.ended;
       }
     });
-    this.timer = setInterval(() => {
-      const due = this.state.projects.find(project => project.nextRun && Date.parse(project.nextRun) <= Date.now());
-      if (due && !this.active) void this.run(due.id, 'scheduled').catch(error => process.emitWarning(errorMessage(error)));
-    }, 15000);
-    this.timer.unref();
+    if (schedule) {
+      this.timer = setInterval(() => {
+        void this.runDue().catch(error => process.emitWarning(errorMessage(error)));
+      }, 15000);
+      this.timer.unref();
+    }
+  }
+
+  async runDue(now = Date.now()) {
+    if (this.active || this.stopped) return;
+    const due = this.state.projects
+      .filter(project => project.nextRun && Date.parse(project.nextRun) <= now)
+      .sort((a, b) => a.nextRun!.localeCompare(b.nextRun!))[0];
+    if (due) return this.run(due.id, 'scheduled');
   }
 
   private change<T>(mutate: (state: DiscoveryState) => T): Promise<T> {
@@ -109,8 +134,19 @@ export class DiscoveryEngine {
     return next;
   }
 
-  projects() { return this.state.projects; }
-  sources(project?: string) { return this.state.sources.filter(row => !project || row.project === project); }
+  projects() {
+    const latest = new Map(this.state.runs.map(run => [run.project, run.ended ?? run.started]));
+    return this.state.projects.map(project => ({ ...project, lastRun: latest.get(project.id) }));
+  }
+
+  sources(project?: string) {
+    return this.state.sources.filter(row => !project || row.project === project)
+      .map(source => {
+        const row = { ...source, kind: source.kind ?? sourceKind(source.url, source.type) };
+        delete row.fingerprint;
+        return row;
+      });
+  }
   runs(project?: string) { return this.state.runs.filter(row => !project || row.project === project).slice().reverse(); }
 
   async saveProject(project: DiscoveryProject) {
@@ -132,10 +168,28 @@ export class DiscoveryEngine {
     return this.active;
   }
 
-  private async execute(project: DiscoveryProject, trigger: DiscoveryRun['trigger']) {
+  private generatedQueries(project: DiscoveryProject) {
+    if (!project.autoQueries) return [];
+    const previous = this.runs(project.id).find(run => run.generatedQueries?.length);
+    const observed = this.state.sources.filter(row => row.project === project.id && row.kind === 'source')
+      .sort((a, b) => b.score - a.score).slice(0, 10);
+    const domains = [...new Set([...project.domains, ...observed.map(row => new URL(row.url).hostname)])];
+    const candidates = [
+      project.topic,
+      ...project.keywords.map(keyword => `${project.topic} ${keyword}`),
+      ...domains.map(domain => `${project.topic} site:${domain}`),
+    ].map(query => query.slice(0, 500));
+    const unique = [...new Set(candidates)].filter(query => !project.queries.includes(query));
+    const index = unique.indexOf(previous?.generatedQueries?.[0] ?? '');
+    return unique.length ? [unique[(index + 1) % unique.length]!] : [];
+  }
+
+  private async execute(project: ScheduledProject, trigger: DiscoveryRun['trigger']) {
+    const generatedQueries = this.generatedQueries(project);
     const run: DiscoveryRun = {
       id: randomUUID(), project: project.id, trigger, started: new Date().toISOString(),
       status: 'running', found: 0, added: 0, errors: [], searchIds: [],
+      generatedQueries,
     };
     await this.change(state => { state.runs = [...state.runs.slice(-999), structuredClone(run)]; });
     const found = new Map<string, DiscoveredSource>();
@@ -151,14 +205,15 @@ export class DiscoveryEngine {
         if (score < project.minRelevance) return;
         const previous = found.get(url);
         if (!previous || score > previous.score) found.set(url, {
-          project: project.id, url, title: title.trim().slice(0, 300) || host, type, score,
+          project: project.id, url, title: title.trim().slice(0, 300) || host, type, kind: sourceKind(url, type), score,
           firstSeen: run.started, lastSeen: run.started,
         });
       } catch { /* Ignore non-public links in third-party documents. */ }
     };
-    for (const query of project.queries) {
+    for (const query of [...project.queries, ...generatedQueries]) {
       try {
-        const response = await this.hub.search({ query, options: { maxResults: project.maxResults, language: project.language } });
+        const response = await this.hub.search({ query, options: { maxResults: project.maxResults, language: project.language } },
+          { project: project.id });
         if (response.execution) run.searchIds.push(response.execution.id);
         for (const result of response.results) add(result.url, result.title, 'web', result.snippet);
         completed++;
@@ -176,7 +231,7 @@ export class DiscoveryEngine {
         } else {
           const response = await this.hub.search({
             query: '', options: { provider: seed.type, sourceUrls: [seed.url], maxResults: project.maxResults },
-          });
+          }, { project: project.id });
           if (response.execution) run.searchIds.push(response.execution.id);
           for (const result of response.results) add(result.url, result.title, seed.type, result.snippet);
         }
@@ -184,18 +239,28 @@ export class DiscoveryEngine {
       } catch (error) { run.errors.push(`${seed.type} ${new URL(seed.url).hostname}: ${errorMessage(error)}`); }
     }
 
-    const monitored = this.sources(project.id)
+    const monitored = this.state.sources.filter(source => source.project === project.id)
       .sort((a, b) => (a.lastChecked ?? '').localeCompare(b.lastChecked ?? ''))
       .slice(0, Math.min(config.maxConcurrent, config.maxPagesPerDomain));
     const checks = await Promise.all(monitored.map(async source => {
       let monitoringError: string | undefined;
-      try { await fetchPublicText(source.url, config); }
+      const lastChecked = new Date().toISOString();
+      let fingerprint = source.fingerprint;
+      let lastChanged = source.lastChanged;
+      try {
+        const { text } = await fetchPublicText(source.url, config);
+        const digest = createHash('sha256').update(text).digest('hex');
+        if (fingerprint && digest !== fingerprint) lastChanged = lastChecked;
+        fingerprint = digest;
+      }
       catch (error) { monitoringError = errorMessage(error); }
-      return { url: source.url, lastChecked: new Date().toISOString(), monitoringError };
+      return { url: source.url, lastChecked, monitoringError, fingerprint, lastChanged };
     }));
 
     const selected = [...found.values()].sort((a, b) => b.score - a.score).slice(0, project.maxResults);
     run.found = found.size;
+    run.monitored = checks.length;
+    run.monitoringFailures = checks.filter(row => row.monitoringError).length;
     run.status = run.errors.length ? completed ? 'partial' : 'error' : 'success';
     run.ended = new Date().toISOString();
     return this.change(state => {
@@ -211,7 +276,9 @@ export class DiscoveryEngine {
       }
       for (const check of checks) Object.assign(existing.get(check.url)!, check);
       const definition = state.projects.find(row => row.id === project.id);
-      if (definition?.intervalMinutes) definition.nextRun = new Date(Date.now() + definition.intervalMinutes * 60000).toISOString();
+      if (definition?.intervalMinutes && definition.nextRun === project.nextRun) {
+        definition.nextRun = new Date(Date.now() + definition.intervalMinutes * 60000).toISOString();
+      }
       const index = state.runs.findIndex(row => row.id === run.id);
       state.runs[index] = run;
       return run;

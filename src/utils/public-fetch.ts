@@ -4,6 +4,12 @@ import { isIP } from 'node:net';
 import { Agent as HttpAgent } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
 import robotsParser from 'robots-parser';
+import { readLimitedBody } from './limited-body';
+
+const contentLimit = 5 * 1024 * 1024;
+let workerTransport = false;
+
+export function useWorkerPublicFetch(): void { workerTransport = true; }
 
 export function publicUrl(raw: string, base?: string): URL {
   const url = new URL(raw, base);
@@ -42,13 +48,26 @@ async function download(raw: string, options: PublicFetchOptions) {
     const ips = isIP(url.hostname) === 4 ? [url.hostname] : await resolve4(url.hostname);
     const address = ips[0];
     if (!address || ips.some(ip => !isPublicIPv4(ip))) throw new Error('Destino privado ou reservado');
+    const headers = { 'User-Agent': options.userAgent ?? 'FreeSearchHub/1.0', Accept: '*/*' };
+    if (workerTransport) {
+      // Worker egress is restricted to the public Internet by global_fetch_strictly_public.
+      const response = await fetch(url.href, { signal, headers, redirect: 'manual' });
+      const location = response.headers.get('location');
+      if (response.status >= 300 && response.status < 400 && location) {
+        await response.body?.cancel();
+        url = publicUrl(location, url.href);
+        continue;
+      }
+      const text = (await readLimitedBody(response.body, contentLimit)).toString('utf8');
+      return { status: response.status, text, url: url.href };
+    }
     const httpAgent = new HttpAgent();
     const httpsAgent = new HttpsAgent();
     const lookup: AxiosRequestConfig['lookup'] = async () => [{ address, family: 4 }];
     try {
       const response = await axios.get<string>(url.href, {
-        signal, timeout: options.timeoutMs, headers: { 'User-Agent': options.userAgent ?? 'FreeSearchHub/1.0', Accept: '*/*' },
-        responseType: 'text', maxContentLength: 5 * 1024 * 1024, maxRedirects: 0, proxy: false,
+        signal, timeout: options.timeoutMs, headers,
+        responseType: 'text', maxContentLength: contentLimit, maxRedirects: 0, proxy: false,
         httpAgent, httpsAgent, lookup, validateStatus: () => true,
       });
       if (response.status >= 300 && response.status < 400 && response.headers.location) {

@@ -14,6 +14,8 @@ export interface SearchExecution {
   query: string;
   requestedProvider: string;
   provider?: string;
+  consumer?: string;
+  project?: string;
   results: number;
   beforeDeduplication: number;
   latencyMs: number;
@@ -35,6 +37,7 @@ export interface ProviderObservation {
   cooldownUntil?: number;
   executions: number;
   successes: number;
+  usefulSearches?: number;
   averageLatencyMs: number;
 }
 
@@ -45,6 +48,7 @@ export interface ManagedSettings {
   allowedOrigins?: string[];
   fallbackOrder?: string[];
   providers?: Record<string, ProviderOverrides>;
+  consumers?: Array<{ id: string; label: string; tokenHash: string; createdAt: string }>;
 }
 
 export const STATE_TTL = 100 * 365 * 24 * 60 * 60;

@@ -7,25 +7,31 @@
 ## Executar localmente
 
 ```powershell
-C:\Users\7\Documents\GitHub\free-seach-hub
+Set-Location 'C:\Users\7\Documents\GitHub\free-seach-hub'
 npm.cmd ci
 npm.cmd run build
 npm.cmd start
 ```
 
-Abra [http://localhost:3000](http://localhost:3000). O painel gerencia provedores, cotas, buscas, histórico e projetos de descoberta. Consulte o [guia de operação](./OPERACAO.md) e o [relatório da última validação](./PROJECT_STATUS.md).
+Abra [http://localhost:3000](http://localhost:3000) para executar no computador. A implantação compartilhada está no [painel Cloudflare](https://free-search-hub.alfredogomes1995.workers.dev) e na [API de pesquisa](https://free-search-hub.alfredogomes1995.workers.dev/api/search). Consulte o [guia de operação](./OPERACAO.md) e a [validação mais recente](./PROJECT_STATUS.md).
 
 ### Serviço HTTP e hospedagem
 
-`POST /api/search` aceita a chave de consumo no cabeçalho `Authorization: Bearer …`. Sem provedor explícito, a rota prioriza provedores operacionais na categoria solicitada em `options.category` (`search`, `scraping`, `crawling` ou `discovery`). Uma consulta com `options.sourceUrls` usa descoberta por padrão. O fallback verifica cotas locais, cooldown e disponibilidade antes de chamar o próximo provedor. A ordem configurada no painel é respeitada entre provedores da mesma categoria e disponibilidade.
+`POST /api/search` aceita uma chave de consumo no cabeçalho `Authorization: Bearer …`. Sem provedor explícito, a rota usa a categoria solicitada em `options.category` (`search`, `scraping`, `crawling` ou `discovery`). Uma consulta com `options.sourceUrls` usa descoberta por padrão. A ordem efetiva considera a prioridade configurada, os resultados úteis, a latência, as falhas e a franquia restante. A execução filtra provedores pelo custo verificado, disponibilidade, cooldown e circuit breaker. O painel mostra o plano atual e registra as tentativas da busca.
 
 O modo HTTP usa os endpoints gratuitos sem chave de Context.dev, Exa, Parallel e You.com. Também usa DuckDuckGo, RSS, Atom, Sitemap e a modalidade verificada do Firecrawl. Tavily exige confirmação verificável de PAYGO com limite zero e saldo suficiente. A declaração local e as cotas do Hub são configurações operacionais e não alteram o faturamento do fornecedor.
 
-Para hospedar com os dados atuais, use **uma instância Node.js contínua com disco persistente** e um proxy HTTPS. Execute `npm ci`, `npm run build` e `npm start` na instância, sob um supervisor de processos com reinício automático. Configure privadamente `NODE_ENV=production`, `HOST=127.0.0.1`, `PORT=3000` e encaminhe o HTTPS do proxy à porta 3000. Em produção, entre no painel com a chave administrativa existente.
+No Cloudflare, Workers serve os arquivos estáticos e encaminha a API para um Durable Object com SQLite. O objeto coordena cotas, histórico, cache, configuração e descoberta. Um Cron Trigger verifica projetos vencidos a cada minuto. Os handlers da API são compartilhados com o servidor Fastify local. O plano Free inclui 100 mil requisições diárias de Worker, 5 milhões de leituras e 100 mil gravações diárias de linhas de Durable Object, com limites compartilhados pela conta. [Limites do Workers](https://developers.cloudflare.com/workers/platform/limits/) · [Cobrança de Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 
-- Para migrar uma base JSON, copie o arquivo de estado de uma instância parada para o volume persistente e defina `DATABASE_URL=json:/var/lib/free-search-hub/free-search-hub.json`. Preserve também o `.env` e as chaves existentes em arquivos privados ou no gerenciador de segredos do host. Se a base de origem for SQLite, transporte a base fechada e use `sqlite:/var/lib/free-search-hub/free-search-hub.db`.
-- O mesmo processo executa o temporizador do Discovery Engine, com intervalos configuráveis a partir de cinco minutos. Mantenha uma única instância usando esse volume e mantenha o processo ativo entre as requisições.
-- Valide `GET /api/health`, uma chamada autenticada a `POST /api/search`, a leitura das fontes após reinício e uma execução do Discovery com gatilho `scheduled`. A disponibilidade da nuvem desta revisão está registrada no [PROJECT_STATUS.md](./PROJECT_STATUS.md).
+```powershell
+npm.cmd run cloud -- whoami
+npm.cmd run cloud -- deploy --dry-run
+npm.cmd run cloud -- deploy
+```
+
+Para uma primeira implantação com base local, envie as configurações necessárias como segredos do Worker e inclua uma chave aleatória descartável em `FSH_IMPORT_KEY` usando `npm run cloud -- deploy --secrets-file <arquivo-privado>`. A API aguarda a importação enquanto essa chave estiver definida e a base estiver vazia. Defina `FSH_WORKER_URL` e `FSH_IMPORT_KEY` no ambiente e execute `npm run cloud:import -- data/free-search-hub.json`. A importação é transacional e aceita a base JSON somente durante a inicialização dessa instância. Compare contagens, verifique o agendamento e remova a chave temporária pelo gerenciador de segredos. O arquivo local pode ser mantido como cópia privada.
+
+Para executar em um host Node próprio, mantenha uma instância contínua com armazenamento persistente e proxy HTTPS. Defina `NODE_ENV=production` e use `DATABASE_URL=json:/caminho/da/base.json` ou `sqlite:/caminho/da/base.db`. O temporizador local consulta projetos vencidos a cada 15 segundos. Em produção, entre no painel com a chave administrativa.
 
 ## O que é
 
@@ -37,7 +43,7 @@ Para hospedar com os dados atuais, use **uma instância Node.js contínua com di
 | **Serviço HTTP** | API REST via Fastify (`npm run dev` / `npm start`) |
 | **CLI standalone** | `node dist/cli.js` |
 
-O Discovery Engine de `SENHA FREEROLL POKER` consome a biblioteca. O contrato HTTP e de descoberta foi validado com consultas e fontes de interesse de `JOB AGENT AI`.
+O Discovery Engine de `SENHA FREEROLL POKER` também consome a biblioteca. Os consumidores HTTP usam uma chave própria e compartilham os provedores, o cache e o fallback do Hub. O estado de ativação dos dois consumidores consta no [relatório operacional](./PROJECT_STATUS.md).
 
 ---
 
@@ -309,6 +315,9 @@ npm run build && npm start  # produção
 | `GET` | `/api/providers/status` | Status detalhado |
 | `GET` | `/api/providers/quotas` | Uso de cotas |
 | `GET` | `/api/metrics` | Métricas de execução |
+| `GET` | `/api/admin/consumers` | Lista administrativa de consumidores |
+| `POST` | `/api/admin/consumers` | Registra consumidor e entrega sua chave uma vez |
+| `GET` | `/api/admin/fallback?category=search` | Prioridade e ordem efetiva por categoria |
 | `POST` | `/api/providers/:name/enable` | Habilitar provedor |
 | `POST` | `/api/providers/:name/disable` | Desabilitar provedor |
 
@@ -331,6 +340,8 @@ curl -X POST http://localhost:3000/api/search \
 ### Autenticação
 
 Use a chave de consumo exibida em Configurações ou definida como `API_KEY`. Operações administrativas exigem `ADMIN_API_KEY`. O Hub gera as chaves que estiverem ausentes quando o servidor inicia.
+
+Para integrar um aplicativo, envie `{"id":"meu-app","label":"Meu app"}` ao cadastro administrativo e armazene o `apiKey` retornado como segredo do aplicativo. A chave individual autoriza `POST /api/search` e `GET /api/metrics` para o próprio consumidor. O Hub persiste apenas o hash da chave individual. Use o painel para consultar o cadastro e o histórico de buscas atribuído ao consumidor.
 
 ```bash
 curl -H "Authorization: Bearer YOUR_API_KEY" \
