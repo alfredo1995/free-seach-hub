@@ -14,6 +14,7 @@ interface Env {
   ASSETS: Fetcher;
   HUB: { getByName(name: string): Fetcher };
   FSH_IMPORT_KEY?: string;
+  USAGE_TELEMETRY?: Fetcher;
 }
 
 const bootstrapPath = '/api/admin/import-local-state';
@@ -42,6 +43,7 @@ export class HubObject implements Fetcher {
       storage: this.storage,
       scheduleDiscovery: false,
       cloud: true,
+      usageTelemetry: this.env.USAGE_TELEMETRY,
     }).then(service => {
       this.storage.activate();
       return service;

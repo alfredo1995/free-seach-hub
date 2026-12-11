@@ -53,7 +53,10 @@ async function visit(device, viewport) {
     const projectForm = page.locator('[data-form="project"]:visible');
     await projectForm.getByLabel('Identificador', { exact: true }).fill(project);
     await projectForm.getByLabel('Nome', { exact: true }).fill(projectName);
+    const projectSaved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/usage/projects' && response.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Salvar projeto' }).click();
+    const projectResponse = await projectSaved;
+    assert.equal(projectResponse.status(), 200, projectResponse.ok() ? undefined : await projectResponse.text());
     await page.getByRole('button', { name: projectName }).waitFor();
     await page.goto(url('/admin#usage-services'));
     await page.getByRole('button', { name: 'Cadastrar serviço' }).click();
@@ -69,8 +72,11 @@ async function visit(device, viewport) {
     await metric.getByLabel('Nome').fill('Créditos de validação');
     await metric.getByLabel('Unidade').fill('créditos');
     await metric.getByLabel('Limite cadastrado').fill('100');
+    const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/usage/services' && response.request().method() === 'PUT');
     await page.getByRole('button', { name: 'Salvar serviço' }).click();
-    await page.locator('#view-usage-services').getByLabel('Serviço', { exact: true }).selectOption(project);
+    const result = await saved;
+    assert.equal(result.status(), 200, result.ok() ? undefined : await result.text());
+    await page.locator('#view-usage-services select[name=service]').selectOption(project);
     await page.getByRole('button', { name: 'Serviço de validação Edge' }).click();
     await page.getByRole('button', { name: 'Registrar leitura' }).click();
     await page.getByLabel('Consumido ou valor registrado').fill('76');
@@ -82,7 +88,7 @@ async function visit(device, viewport) {
 
 try {
   await visit('desktop', { width: 1440, height: 1000 });
-  await visit('mobile', { width: 390, height: 844 });
+  if (process.env.FSH_BROWSER_WRITE_TEST !== '1') await visit('mobile', { width: 390, height: 844 });
   assert.deepEqual(errors, []);
   await writeFile(join(folder, 'browser.json'), JSON.stringify({ checkedAt: new Date().toISOString(), delivered, pageErrors: errors.length,
     writeTest: process.env.FSH_BROWSER_WRITE_TEST === '1' }, null, 2) + '\n');

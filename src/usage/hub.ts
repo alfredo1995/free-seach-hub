@@ -1,7 +1,7 @@
 import type { SearchEngine } from '@/core/search-engine';
 import { providerCatalog } from '@/providers/catalog';
-import { type AccountProvider } from '@/providers/account-usage';
-import { createUsageAdapters, reading } from './adapters';
+import { readAccountUsage, type AccountProvider } from '@/providers/account-usage';
+import { createUsageAdapters, parseUsageCredentials, reading } from './adapters';
 import { UsageMonitor } from './monitor';
 import { projectSchema, serviceSchema, type UsageProject, type UsageReading, type UsageService } from './types';
 
@@ -78,7 +78,7 @@ const services: UsageService[] = [
   ...roster.map(([id, name, category, url, projects, adapter, note]) => serviceSchema.parse({
     id, name, category, url, projects, adapter, note, target: id === 'job-production' ? jobs : id === 'poker-production' ? poker : undefined,
     authentication: ['cloudflare', 'supabase', 'vercel', 'openrouter'].includes(id) ? 'bearer' : 'none',
-    billing: plans.has(id) ? 'infrastructure-free' : 'unknown', intervalMinutes: adapter === 'hub-runtime' ? 5 : id.endsWith('-production') ? 15 : 120,
+    billing: plans.has(id) ? 'infrastructure-free' : 'unknown', intervalMinutes: adapter === 'hub-runtime' ? 1 : id.endsWith('-production') ? 15 : 120,
     billingArea: category === 'Agente de desenvolvimento' ? 'development-subscription' : 'project-operation', metrics: eventResources[id] ?? [],
   })),
   ...Object.entries(providerCatalog).map(([id, [category, auth, url]]) => serviceSchema.parse({
@@ -90,18 +90,24 @@ const services: UsageService[] = [
 ];
 
 type ProjectQuota = (project: UsageProject) => Promise<{ used: number; limit: number; remaining: number; resetAt: string } | null>;
+export interface UsageTelemetryBinding {
+  fetch(request: Request): Promise<Response>;
+}
 
-export async function createHubUsage(hub: SearchEngine, projectQuota: ProjectQuota, cloud: boolean) {
-  // One optional Worker secret supplies dedicated telemetry credentials. Search provider keys are read from their existing bindings.
-  const packed = process.env.FSH_USAGE_CREDENTIALS;
-  let credentials: Record<string, string> = {};
-  try {
-    const parsed: unknown = packed ? JSON.parse(packed) : null;
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      credentials = Object.fromEntries(Object.entries(parsed).filter(([, value]) => typeof value === 'string'));
-    }
-  } catch { /* Other collectors and search remain available when telemetry credentials are malformed. */ }
+export async function createHubUsage(hub: SearchEngine, projectQuota: ProjectQuota, cloud: boolean, telemetry?: UsageTelemetryBinding) {
+  const credentials = parseUsageCredentials(process.env.FSH_USAGE_CREDENTIALS);
   const adapters = createUsageAdapters(credentials);
+  if (telemetry) {
+    for (const id of ['cloudflare', 'vercel', 'supabase', 'openrouter']) {
+      adapters[id] = { ...adapters[id]!, collect: async ({ service, projects, now }) => {
+        const response = await telemetry.fetch(new Request('https://usage.internal/collect/' + id, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ service, projects, now }),
+        }));
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return await response.json() as Awaited<ReturnType<(typeof adapters)[string]['collect']>>;
+      } };
+    }
+  }
   let cachedInventory: Awaited<ReturnType<SearchEngine['getProvidersStatus']>> = [];
   let lastInventory = 0;
   adapters['hub-provider'] = {
@@ -113,24 +119,33 @@ export async function createHubUsage(hub: SearchEngine, projectQuota: ProjectQuo
       }
       const provider = cachedInventory.find(row => row.name === service.id);
       if (!provider || !provider.integrated) return { readings: [], detail: 'Adaptador de busca indisponível.' };
-      if (!provider.configured || !provider.enabled) return { readings: [], detail: 'Provedor desabilitado ou sem configuração.' };
       const source = { source: 'internal' as const, evidence: 'Contador persistido de tentativas do FREE SEARCH HUB' };
-      const counted = (['daily', 'monthly'] as const).flatMap(window => {
+      const configured = provider.configured && provider.enabled;
+      const counted = configured ? (['daily', 'monthly'] as const).flatMap(window => {
         const period = provider.quota[window];
         return period ? [reading(now, 'hub-attempts', 'Tentativas pelo Hub', 'tentativas', source,
           { used: period.used, limit: period.limit ?? undefined, remaining: period.remaining, resetAt: period.resetAt.toISOString(),
             window: window === 'daily' ? 'day' : 'month' })] : [];
-      });
+      }) : [];
       const id = service.id as AccountProvider;
       const unit = Object.hasOwn(accountUnits, id) ? accountUnits[id] : undefined;
       let account;
-      let detail = 'Uso medido no Hub. Saldo oficial indisponível para esta modalidade.';
-      if (unit && provider.canReadAccount) {
+      const extra = id === 'scrapingbee' ? credentials.usageScrapingbee : id === 'searchapi' ? credentials.usageSearchapi : undefined;
+      let detail = configured ? 'Uso medido no Hub. Saldo oficial indisponível para esta modalidade.'
+        : 'Provedor de busca desabilitado ou sem configuração.';
+      const useBinding = telemetry && (id === 'scrapingbee' || id === 'searchapi');
+      if (unit && (provider.canReadAccount || extra || useBinding)) {
         try {
-          account = await hub.readProviderAccount(id, 5000);
-          detail = 'Tentativas do Hub e saldo do serviço são séries com unidades próprias.';
+          if (provider.canReadAccount) account = await hub.readProviderAccount(id, 5000);
+          else if (extra) account = await readAccountUsage(id, extra, 5000);
+          else if (telemetry) {
+            const response = await telemetry.fetch(new Request('https://usage.internal/account/' + id));
+            if (!response.ok && response.status !== 404) throw new Error('HTTP ' + response.status);
+            if (response.ok) account = await response.json() as Awaited<ReturnType<typeof readAccountUsage>>;
+          }
+          if (account) detail = 'Saldo oficial confirmado em endpoint de conta.';
         } catch {
-          detail = 'Tentativas do Hub disponíveis. A leitura do saldo oficial falhou.';
+          detail = configured ? 'Tentativas do Hub disponíveis. A leitura do saldo oficial falhou.' : 'A leitura do saldo oficial falhou.';
         }
       }
       const reset = account?.resetAt && /T.+(Z|[+-]\d{2}:\d{2})$/.test(account.resetAt) ? Date.parse(account.resetAt) : NaN;

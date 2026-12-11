@@ -25,10 +25,10 @@ interface Alert {
   detail: string;
   at: string;
 }
-interface Cycle { at: string; trigger: 'cron' | 'local' | 'manual'; collected: string[]; failed: string[] }
+interface Cycle { at: string; trigger: 'cron' | 'local' | 'manual'; collected: string[]; failed: string[]; unavailable?: string[] }
 interface Configuration { services: UsageService[]; projects: UsageProject[]; settings: UsageSettings }
 interface Runtime {
-  sync?: { at: string; state: SyncState; detail?: string; lastSuccess?: string; nextAt: number };
+  sync?: { at: string; state: SyncState; detail?: string; lastSuccess?: string; nextAt: number; revision?: number; failures?: number };
   plan?: string;
   billing?: UsageService['billing'];
   series: Series[];
@@ -39,6 +39,7 @@ interface Scope { consumer?: string; project?: string; service?: string }
 const blank = (): Runtime => ({ series: [], alerts: [], receipts: {} });
 const stamp = (now: number) => new Date(now).toISOString();
 const freshness = (service: UsageService) => Math.max(hour, service.intervalMinutes * minute * 3);
+const collectorRevision = 1;
 
 export class UsageMonitor {
   private config!: Configuration;
@@ -64,7 +65,9 @@ export class UsageMonitor {
     this.cycles = await this.store.get<Cycle[]>(key + 'cycles') ?? [];
     await Promise.all(this.config.services.map(async service => {
       const record = await this.read(service.id);
-      this.due.set(service.id, record.sync?.nextAt ?? 0);
+      const retry = record.sync?.revision !== collectorRevision && (record.sync?.state === 'error' ||
+        (record.sync?.state === 'unavailable' && ['scrapingbee', 'searchapi'].includes(service.id)));
+      this.due.set(service.id, retry ? 0 : record.sync?.nextAt ?? 0);
       this.updateBalance(service, record);
     }));
   }
@@ -112,6 +115,9 @@ export class UsageMonitor {
     return this.write(async () => {
       const { services, projects } = this.config;
       if (!Object.hasOwn(this.adapters, service.adapter)) throw usageError('Adaptador inexistente', 422);
+      if (service.adapter !== 'hub-runtime' && service.intervalMinutes < 5) {
+        throw usageError('O intervalo deste adaptador deve ser de pelo menos cinco minutos', 422);
+      }
       if (service.projects.some(id => !projects.some(row => row.id === id))) throw usageError('Projeto inexistente', 422);
       const previous = services.find(row => row.id === service.id);
       if (previous && !this.adapters[previous.adapter]?.manual &&
@@ -344,11 +350,15 @@ export class UsageMonitor {
 
   private async collect(trigger: Cycle['trigger'], selected?: string) {
     const now = this.clock();
-    const cycle: Cycle = { at: stamp(now), trigger, collected: [], failed: [] };
+    const unavailable: string[] = [];
+    const cycle: Cycle = { at: stamp(now), trigger, collected: [], failed: [], unavailable };
     const services = this.scope({ service: selected }).services.filter(service => {
       const adapter = this.adapters[service.adapter];
-      return service.enabled && adapter && !adapter.manual && (this.due.get(service.id) ?? 0) <= now;
-    }).sort((a, b) => (this.due.get(a.id) ?? 0) - (this.due.get(b.id) ?? 0));
+      if (service.adapter === 'hub-runtime' && trigger === 'manual') return false;
+      const tolerance = service.adapter === 'hub-runtime' ? 15 * 1000 : 0;
+      return service.enabled && adapter && !adapter.manual && (this.due.get(service.id) ?? 0) <= now + tolerance;
+    }).sort((a, b) => Number(b.adapter === 'hub-runtime') - Number(a.adapter === 'hub-runtime') ||
+      (this.due.get(a.id) ?? 0) - (this.due.get(b.id) ?? 0));
     for (const service of services.slice(0, selected ? 1 : 4)) {
       let result: UsageCollection;
       let state: SyncState;
@@ -357,8 +367,11 @@ export class UsageMonitor {
           now: new Date(now), service, projects: this.config.projects.filter(project => service.projects.includes(project.id)),
         });
         state = result.state ?? (result.readings.length ? 'operational' : 'unavailable');
-      } catch {
-        result = { readings: [], detail: 'A fonte recusou a consulta, excedeu o tempo ou retornou dados incompatíveis.' };
+      } catch (error) {
+        const status = error instanceof Error ? /^HTTP (\d{3})$/.exec(error.message)?.[1] : undefined;
+        const detail = status ? 'A fonte retornou HTTP ' + status + '.'
+          : 'A fonte recusou a consulta, excedeu o tempo ou retornou dados incompatíveis.';
+        result = { readings: [], detail };
         state = 'error';
       }
       await this.write(async () => {
@@ -376,12 +389,17 @@ export class UsageMonitor {
           && ['near', 'exhausted'].includes(quota(latest, now, this.settings().colors).status));
         const settings = this.settings();
         const auto = settings.mode === 'automatic' && settings.reduceCollection;
-        const interval = service.intervalMinutes * (state === 'error' ? 2 : auto && !near ? 2 : 1);
+        const failures = state === 'error' ? (before?.failures ?? 0) + 1 : 0;
+        const interval = failures ? Math.min(service.intervalMinutes * 2, 5 * 2 ** Math.min(8, failures - 1))
+          : service.intervalMinutes * (auto && !near && service.adapter !== 'hub-runtime' ? 2 : 1);
         const nextAt = now + Math.min(1440, interval) * minute;
-        data.sync = { at: cycle.at, state, detail: result.detail, lastSuccess: state === 'operational' ? cycle.at : before?.lastSuccess, nextAt };
+        data.sync = {
+          at: cycle.at, state, detail: result.detail, lastSuccess: state === 'operational' ? cycle.at : before?.lastSuccess, nextAt,
+          revision: collectorRevision, failures,
+        };
         await this.saveRuntime(service, data);
         this.due.set(service.id, nextAt);
-        (state === 'error' ? cycle.failed : cycle.collected).push(service.id);
+        (state === 'error' ? cycle.failed : state === 'unavailable' ? unavailable : cycle.collected).push(service.id);
       });
     }
     // Keep cron heartbeats even during intervals between external reads.

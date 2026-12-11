@@ -25,7 +25,7 @@ export const serviceSchema = z.object({
   id: identifier, name: title, category: title, url: https, adapter: identifier.default('manual'),
   authentication: z.enum(['none', 'bearer', 'existing', 'project-key']).default('none'),
   projects: z.array(identifier).max(24).default([]), metrics: z.array(metricSchema).max(16).default([]),
-  intervalMinutes: z.number().int().min(5).max(1440).default(60), enabled: z.boolean().default(true),
+  intervalMinutes: z.number().int().min(1).max(1440).default(60), enabled: z.boolean().default(true),
   account: title.optional(), plan: title.optional(), billing: billingClass.default('unknown'),
   billingArea: billingArea.default('project-operation'), note: z.string().trim().max(400).optional(),
   target: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/).optional(),

@@ -11,7 +11,7 @@ import { getLogger } from '@/utils/logger';
 import type { AppConfig } from '@/types';
 import { supportedAccountUsage } from '@/providers/account-usage';
 import type { StorageBackend } from '@/storage';
-import { createHubUsage } from '@/usage/hub';
+import { createHubUsage, type UsageTelemetryBinding } from '@/usage/hub';
 import { consumerUsageRoute, usageRoutes } from '@/usage/routes';
 import { createAccountControls, readAccountSession, signAccountSession } from './accounts';
 
@@ -113,6 +113,7 @@ interface ServiceOptions {
   storage?: StorageBackend;
   scheduleDiscovery?: boolean;
   cloud?: boolean;
+  usageTelemetry?: UsageTelemetryBinding;
 }
 
 const SESSION_COOKIE_NAME = 'fsh_admin_session';
@@ -239,7 +240,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     const consumer = project.consumer && consumerById(project.consumer);
     return consumer && (consumer.password || consumer.dailySearchLimit)
       ? accounts.quota(consumer.id, consumer.dailySearchLimit) : null;
-  }, options.cloud === true);
+  }, options.cloud === true, options.usageTelemetry);
   hub.setUsagePriority((provider, background) => {
     const settings = usage.settings();
     if (settings.mode !== 'automatic') return 0;

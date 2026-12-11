@@ -152,9 +152,10 @@ class UsagePanel {
       valueText(summary.paid) + '</strong> com política paga identificada</div><div>Custo registrado no mês <strong>' +
       esc(entriesText(summary.billing)) + '</strong></div><div>Última sincronização ' + usageDate(summary.lastSync) + '</div></div>' +
       usageCard('Cotas por recurso', this.filtersFor() + this.quotaTable(quotas.items) + this.pages(quotas), usageButton('sync', 'Sincronizar agora', '', true)) +
-      usageCard('Sincronizações recentes', usageTable(['Horário de Brasília', 'Agendamento', 'Serviços consultados', 'Falhas'],
+      usageCard('Sincronizações recentes', usageTable(['Horário de Brasília', 'Agendamento', 'Leituras coletadas', 'Indisponíveis ou com falha'],
         summary.recentCycles.slice(0, 8).map(row => [usageDate(row.at), term(row.trigger),
-          row.collected.map(id => this.serviceLabel(id)).join(', ') || 'Aguardando próxima janela', row.failed.map(id => this.serviceLabel(id)).join(', ') || '—'])));
+          row.collected.map(id => this.serviceLabel(id)).join(', ') || '—',
+          [...row.failed, ...(row.unavailable ?? [])].map(id => this.serviceLabel(id)).join(', ') || '—'])));
   }
 
   quotaTable(rows) {
@@ -397,7 +398,8 @@ class UsagePanel {
       usageField('Conta (rótulo)', 'account', service.account) + usageField('Plano', 'plan', service.plan) +
       usageSelect('Política de cobrança', 'billing', optionsFor(usageBilling, service.billing)) +
       usageSelect('Área', 'billingArea', optionsFor(['project-operation', 'development-subscription'], service.billingArea)) +
-      usageField('Intervalo de coleta (minutos)', 'intervalMinutes', service.intervalMinutes ?? 60, 'type="number" min="5" max="1440" required') +
+      usageField('Intervalo de coleta (minutos)', 'intervalMinutes', service.intervalMinutes ?? 60, 'type="number" min="' +
+        (service.adapter === 'hub-runtime' ? '1' : '5') + '" max="1440" required') +
       usageField('Alertas (%)', 'thresholds', service.thresholds?.join(', ')) +
       usageField('Observações', 'note', service.note, 'maxlength="400"') + '</div>' +
       '<fieldset><legend>Projetos vinculados</legend><div class="usage-checks">' +

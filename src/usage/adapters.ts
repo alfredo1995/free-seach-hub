@@ -3,6 +3,15 @@ import { day } from './analysis';
 import type { UsageAdapter, UsageContext, UsageReading } from './types';
 
 export type UsageCredentials = Readonly<Record<string, string | undefined>>;
+export function parseUsageCredentials(packed?: string): UsageCredentials {
+  try {
+    const parsed: unknown = packed ? JSON.parse(packed) : null;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return Object.fromEntries(Object.entries(parsed).filter(([, value]) => typeof value === 'string'));
+    }
+  } catch { /* Leave optional collectors inactive for malformed credentials. */ }
+  return {};
+}
 const nonnegative = z.number().finite().nonnegative();
 const empty = (): UsageAdapter['collect'] => async () => ({ readings: [] });
 const publicHeaders = { Accept: 'application/json', 'User-Agent': 'FreeSearchHub-UsageMonitor' };
@@ -73,7 +82,7 @@ const healthTargets = {
   },
 };
 
-export function createUsageAdapters(credentials: UsageCredentials = {}, fetcher = fetch): Record<string, UsageAdapter> {
+export function createUsageAdapters(credentials: UsageCredentials = {}, fetcher: typeof fetch = (input, init) => fetch(input, init)): Record<string, UsageAdapter> {
   async function github(context: UsageContext) {
     const results = await Promise.allSettled(context.projects.slice(0, 5).flatMap(project => {
       if (!project.repository) return [];
@@ -100,7 +109,10 @@ export function createUsageAdapters(credentials: UsageCredentials = {}, fetcher 
       readings.push(...result.value.readings);
       rate = result.value.headers;
     }
-    if (!rate && results.length) throw new Error('GitHub indisponível');
+    if (!rate && results.length) {
+      const first = results[0];
+      throw first?.status === 'rejected' ? first.reason : new Error('GitHub indisponível');
+    }
     const range = ['x-ratelimit-limit', 'x-ratelimit-remaining', 'x-ratelimit-reset'].map(name => rate?.get(name));
     if (range.every(value => value != null && /^\d+$/.test(value))) {
       const [limit, balance, reset] = range.map(Number) as [number, number, number];
