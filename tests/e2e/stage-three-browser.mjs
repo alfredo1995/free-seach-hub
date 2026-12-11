@@ -49,8 +49,8 @@ try {
   const signup = page.waitForResponse(response => new URL(response.url()).pathname === '/api/register');
   await page.locator('#registerForm button[type=submit]').click();
   const signed = await signup;
-  assert.equal(signed.status(), 201, await signed.text());
-  registered = true;
+  registered = signed.status() === 201;
+  assert.equal(signed.status(), 201);
   await page.waitForURL('**/account');
   await page.locator('#accountTitle').filter({ hasText: project }).waitFor();
   await page.locator('#generateKey').click();

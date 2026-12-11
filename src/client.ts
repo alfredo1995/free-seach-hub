@@ -66,6 +66,7 @@ export function createHubClient(options: { baseUrl: string; apiKey?: string; tim
     runDiscovery: (project?: string) => request('/discovery/run', { project }),
     discoveryStatus: (project?: string) => request('/discovery/status', undefined, { project }),
     feedback: (result: { searchId: string; url: string; status: FeedbackStatus }) => request('/feedback', result),
+    feedbackBatch: (items: Array<{ searchId: string; url: string; status: FeedbackStatus }>) => request('/feedback', { items }),
     metrics: () => request('/metrics'),
     providers: () => request('/providers'),
     health: () => request('/health'),

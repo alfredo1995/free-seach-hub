@@ -207,19 +207,24 @@ export class DiscoveryEngine {
     return (this.state.feedback ?? []).filter(row => !consumer || row.consumer === consumer);
   }
 
-  async recordFeedback(execution: SearchExecution, url: string, status: FeedbackStatus) {
-    const consumer = execution.consumer!;
-    const project = execution.project ?? this.state.projects.find(row => row.consumerId === consumer)?.id;
-    const normalized = normalizeSourceUrl(url);
+  async recordFeedbackBatch(input: Array<{ execution: SearchExecution; url: string; status: FeedbackStatus }>) {
     return this.change(state => {
-      const events = state.feedback ?? [];
-      const index = events.findIndex(row => row.searchId === execution.id && urlKey(row.url) === urlKey(normalized));
-      const previous = events[index];
-      if (previous?.status === status) return previous;
-      const row: DiscoveryFeedback = { searchId: execution.id, consumer, project, query: execution.query,
-        provider: execution.provider!, url: normalized, status, at: new Date().toISOString() };
-      state.feedback = [...events.filter((_, position) => position !== index).slice(-4999), row];
-      return row;
+      const identity = (row: Pick<DiscoveryFeedback, 'searchId' | 'url'>) => row.searchId + ' ' + urlKey(row.url);
+      const indexed = new Map((state.feedback ?? []).map(row => [identity(row), row]));
+      const response = input.map(({ execution, url, status }) => {
+        const consumer = execution.consumer!;
+        const project = execution.project ?? state.projects.find(row => row.consumerId === consumer)?.id;
+        const row: DiscoveryFeedback = { searchId: execution.id, consumer, project, query: execution.query,
+          provider: execution.provider!, url: normalizeSourceUrl(url), status, at: new Date().toISOString() };
+        const key = identity(row);
+        const previous = indexed.get(key);
+        if (previous?.status === status) return previous;
+        indexed.delete(key);
+        indexed.set(key, row);
+        return row;
+      });
+      state.feedback = [...indexed.values()].slice(-5000);
+      return response;
     });
   }
 

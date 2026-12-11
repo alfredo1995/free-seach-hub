@@ -25,6 +25,9 @@ const loginInput = z.object({
   password: z.string().min(1).max(256),
   adminKey: z.string().max(2048).optional(),
 }).strict();
+const feedbackInput = z.object({
+  searchId: z.string().uuid(), url: z.string().url().max(2000), status: feedbackStatus,
+}).strict();
 const domain = z.string().regex(/^[a-z0-9.-]+$/i).max(253);
 const sourceTypes = ['rss', 'atom', 'sitemap'];
 const categories = z.enum(['search', 'scraping', 'crawling', 'discovery']);
@@ -473,13 +476,18 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   });
   server.post('/api/feedback', async request => {
     if (!request.consumer) throw httpError('Use a chave ou a sessão do consumidor', 403);
-    const { searchId, url, status } = z.object({
-      searchId: z.string().uuid(), url: z.string().url().max(2000), status: feedbackStatus,
-    }).strict().parse(request.body);
-    try { publicUrl(url); } catch { throw httpError('URL de resultado inválida', 422); }
-    const run = hub.searchHistory().find(row => row.id === searchId && row.consumer === request.consumer);
-    if (!run?.resultProofs?.includes(resultProof(url))) throw httpError('Resultado inexistente para este consumidor', 404);
-    return discovery.recordFeedback(run, url, status);
+    const batch = z.union([feedbackInput, z.object({ items: z.array(feedbackInput).min(1).max(50) }).strict()]).parse(request.body);
+    const events = 'items' in batch ? batch.items : [batch];
+    const searchIds = new Set(events.map(row => row.searchId));
+    const runs = new Map(hub.searchHistory().filter(row => row.consumer === request.consumer && searchIds.has(row.id)).map(row => [row.id, row]));
+    const records = events.map(({ searchId, url, status }) => {
+      try { publicUrl(url); } catch { throw httpError('URL de resultado inválida', 422); }
+      const run = runs.get(searchId);
+      if (!run?.resultProofs?.includes(resultProof(url))) throw httpError('Resultado inexistente para este consumidor', 404);
+      return { execution: run, url, status };
+    });
+    const result = await discovery.recordFeedbackBatch(records);
+    return 'items' in batch ? { items: result } : result[0];
   });
 
   for (const action of ['enable', 'disable'] as const) {
