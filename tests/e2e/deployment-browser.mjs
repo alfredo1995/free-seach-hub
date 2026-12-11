@@ -43,9 +43,12 @@ const shot = (page, file) => page.screenshot({
 async function open(viewport) {
   const page = await browser.newPage({ viewport });
   page.on('pageerror', error => errors.push(error.message));
-  const login = await page.request.post(new URL('/api/admin/session', base).href, { headers: { Authorization: 'Bearer ' + admin } });
-  assert.equal(login.status(), 200);
-  await page.goto(base);
+  await page.goto(new URL('/login', base).href);
+  await page.locator('summary', { hasText: 'Entrar com chave administrativa' }).click();
+  await page.locator('#loginAdminKey').fill(admin);
+  const pending = waits(page, '/api/admin/session', 'POST');
+  await page.locator('#adminKeyForm button').click();
+  assert.equal((await pending).status(), 200);
   await page.locator('#view-dashboard[aria-busy=false]').waitFor();
   return page;
 }
@@ -82,6 +85,7 @@ try {
   const mobile = await open({ width: 390, height: 844 });
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Layout dashboard');
   await shot(mobile, '12-mobile-dashboard');
+  await navigate(desktop, 'dashboard');
   for (const [period, rows] of [['week', 7], ['month', 30]]) {
     await desktop.locator('#productivityPeriod').selectOption(period);
     assert.equal(await desktop.locator('#productivityValues tr').count(), rows);

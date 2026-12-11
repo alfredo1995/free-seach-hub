@@ -54,6 +54,8 @@ RSS, Atom e Sitemap são acionados por fonte. Uma pesquisa web automática usa o
 
 O Discovery Engine alterna consultas definidas e geradas por projeto. A cada ciclo agendado, executa até uma consulta web e uma semente, verifica a disponibilidade das URLs candidatas e revalida fontes existentes quando vencidas. Projetos com geração automática também podem incorporar feeds e sitemaps anunciados nas páginas descobertas. `consumerId` vincula os resultados do projeto às métricas da chave desse consumidor. `searchProvider` permite selecionar um índice especializado como `hackernews`. O dashboard usa o horário de Brasília e apresenta a produtividade diária, semanal e mensal a partir do histórico persistido.
 
+A rota administrativa `POST /api/admin/consumers/:id/validation-key` emite uma chave individual com validade de 15 minutos para testar os clientes de pesquisa e métricas. A chave de operação do consumidor continua válida durante o teste.
+
 ### Detalhes dos provedores com chave
 
 | Provedor | Base URL | Autenticação |

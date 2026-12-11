@@ -107,6 +107,25 @@ describe('HTTP e operação persistente do Hub', () => {
     expect(outgoing).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ contents: { text: false }, count: 3 }) }));
   });
 
+  it('autoriza uma chave temporária sem substituir a chave do consumidor', async () => {
+    server = await createServer(config);
+    const authorization = { authorization: 'Bearer ' + config.server!.adminApiKey };
+    const created = await server.inject({ method: 'POST', url: '/api/admin/consumers', headers: authorization,
+      payload: { id: 'jobs', label: 'Jobs' } });
+    const url = '/api/admin/consumers/jobs/validation-key';
+    const issue = await server.inject({ method: 'POST', url, headers: authorization });
+    expect(issue.statusCode).toBe(200);
+    const scoped = { authorization: 'Bearer ' + issue.json().apiKey };
+    expect((await server.inject({ url: '/api/metrics', headers: scoped })).json().totalSearches).toBe(0);
+    expect((await server.inject({ url: '/api/admin/dashboard', headers: scoped })).statusCode).toBe(403);
+    expect((await server.inject({ method: 'POST', url, headers: authorization })).statusCode).toBe(409);
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse(issue.json().expiresAt) + 1);
+    expect((await server.inject({ url: '/api/metrics', headers: scoped })).statusCode).toBe(401);
+    expect((await server.inject({
+      url: '/api/metrics', headers: { authorization: 'Bearer ' + created.json().apiKey },
+    })).statusCode).toBe(200);
+  });
+
   it('bloqueia a pesquisa SocialCrawl sem comprovar recarga desligada e saldo', async () => {
     const adapter = new SocialCrawlProvider();
     adapter.updateConfig({ ...provider('socialcrawl', 1), apiKey: 'example-socialcrawl-key', verifyFreeAccount: true });

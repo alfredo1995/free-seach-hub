@@ -247,7 +247,8 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     if (provided?.startsWith('fsh_') &&
       ((path === '/api/search' && request.method === 'POST') || (path === '/api/metrics' && request.method === 'GET'))) {
       const hash = tokenHash(provided);
-      const consumer = hub.managedSettings().consumers?.find(row => equal(row.tokenHash, hash));
+      const consumer = hub.managedSettings().consumers?.find(row => equal(row.tokenHash, hash) ||
+        Boolean(row.validationKey && row.validationKey.expiresAt > Date.now() && equal(row.validationKey.tokenHash, hash)));
       if (consumer) {
         request.consumer = consumer.id;
         return;
@@ -378,6 +379,22 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
       return { ...saved, consumers: [...consumers, { ...row, tokenHash: tokenHash(apiKey) }] };
     });
     return { ...row, apiKey };
+  });
+  server.post('/api/admin/consumers/:id/validation-key', async request => {
+    const id = slug.parse(request.params.id);
+    const apiKey = `fsh_${randomBytes(32).toString('base64url')}`;
+    const expiresAt = Date.now() + 15 * 60000;
+    const validationKey = { tokenHash: tokenHash(apiKey), expiresAt };
+    await hub.updateSettings(saved => {
+      const consumers = saved.consumers ?? [];
+      const consumer = consumers.find(row => row.id === id);
+      if (!consumer) throw httpError('Consumidor inexistente', 404);
+      if (consumer.validationKey && consumer.validationKey.expiresAt > Date.now()) {
+        throw httpError('O consumidor já possui uma chave de validação vigente', 409);
+      }
+      return { ...saved, consumers: consumers.map(row => row.id === id ? { ...row, validationKey } : row) };
+    });
+    return { id, apiKey, expiresAt: new Date(expiresAt).toISOString() };
   });
   const credential = z.string().trim().min(12).max(2048).regex(/^\S+$/);
   server.put('/api/admin/keys', async request => {

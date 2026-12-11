@@ -42,7 +42,7 @@ if (process.env.FSH_AUDIT_SEARCH === '1') {
       status: attempt?.status ?? provider.status, reason: attempt?.reason ?? data.message,
       urls: data.results?.map(row => row.url), usage: data.execution?.usage,
     });
-    if (provider.canReadAccount && ['firecrawl', 'tavily', 'scraperapi', 'scrapingbee', 'searchapi'].includes(provider.name)) {
+    if (provider.canReadAccount && ['firecrawl', 'tavily', 'scraperapi', 'scrapingbee', 'searchapi', 'socialcrawl'].includes(provider.name)) {
       const account = await request('/providers/' + provider.name + '/account', { method: 'POST' });
       accounts[provider.name] = account;
     }
@@ -55,6 +55,7 @@ const runs = await request('/discovery/runs?limit=30');
 const sources = await request('/discovery/sources?limit=1');
 const report = {
   measuredAt: new Date().toISOString(), health: after.data.health,
+  before: { health: before.data.health, metrics: before.data.metrics },
   providers, accounts, metrics: after.data.metrics, productivity: after.data.productivity,
   quotas: after.data.providers.map(({ name, quota, status }) => ({ name, quota, status })),
   projects: projects.data.projects, runs: runs.data.items, totalSources: sources.data.total,

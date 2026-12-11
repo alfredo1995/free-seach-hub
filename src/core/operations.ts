@@ -53,7 +53,13 @@ export interface ManagedSettings {
   allowedOrigins?: string[];
   fallbackOrder?: string[];
   providers?: Record<string, ProviderOverrides>;
-  consumers?: Array<{ id: string; label: string; tokenHash: string; createdAt: string }>;
+  consumers?: Array<{
+    id: string;
+    label: string;
+    tokenHash: string;
+    createdAt: string;
+    validationKey?: { tokenHash: string; expiresAt: number };
+  }>;
 }
 
 export const STATE_TTL = 100 * 365 * 24 * 60 * 60;

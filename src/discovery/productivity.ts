@@ -42,7 +42,8 @@ export function discoveryProductivity(
     if (!run.fromCache && run.provider && run.usage) {
       const usage = usageByProvider.get(run.provider) ?? { tokens: 0, credits: 0 };
       if (typeof run.usage.tokens === 'number') usage.tokens += run.usage.tokens;
-      if (typeof run.usage.credits === 'number') usage.credits += run.usage.credits;
+      const credits = run.usage.credits ?? run.usage.creditsUsed;
+      if (typeof credits === 'number') usage.credits += credits;
       usageByProvider.set(run.provider, usage);
     }
   }

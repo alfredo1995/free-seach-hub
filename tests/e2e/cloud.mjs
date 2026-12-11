@@ -5,7 +5,7 @@ const base = process.env.FSH_BROWSER_URL ?? 'http://localhost:39877';
 const secret = process.env.FSH_IMPORT_KEY;
 assert.ok(secret, 'Defina FSH_IMPORT_KEY para a base isolada do Wrangler');
 assert.ok(['127.0.0.1', 'localhost'].includes(new URL(base).hostname), 'Use o emulador local do Wrangler');
-const snapshot = JSON.parse(await readFile('data/free-search-hub.json', 'utf8'));
+const snapshot = JSON.parse(await readFile(process.env.FSH_SNAPSHOT ?? 'data/free-search-hub.json', 'utf8'));
 const admin = JSON.parse(snapshot.quota_usage['hub:settings'].value).adminApiKey;
 const state = JSON.parse(snapshot.quota_usage['hub:discovery:v1'].value);
 const id = 'validacao-cron-worker';
