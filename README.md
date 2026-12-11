@@ -3,6 +3,38 @@
 > Motor de busca que orquestra múltiplos provedores com fallback automático, circuit breaker e controle de cotas.
 <img width="1440" height="1000" alt="free-search-hub" src="https://github.com/user-attachments/assets/35433789-4516-46c1-81cf-b8ae25876c0d" />
 
+
+## Instalação
+
+**Requisitos:** Node.js ≥ 20, npm ≥ 10
+
+### GitBash
+
+```bash
+git clone https://github.com/alfredo1995/free-seach-hub
+cd free-seach-hub
+npm install
+cp .env.example .env   # Edite .env com suas API keys
+npm run build          # Produção
+npm start
+```
+
+### PowerShell
+
+```powershell
+cd "$env:USERPROFILE\Documents\free-seach-hub"
+npm.cmd install
+npm.cmd run dev
+```
+
+Abra http://localhost:3000 no navegador.
+
+A implantação compartilhada está no [painel Cloudflare](https://free-search-hub.alfredogomes1995.workers.dev) e na [API de pesquisa](https://free-search-hub.alfredogomes1995.workers.dev/api/search). Consulte o [guia de operação](./OPERACAO.md) e a [validação mais recente](./PROJECT_STATUS.md).
+
+
+> **Node.js 26+:** `better-sqlite3` requer compilação nativa. O sistema detecta isso e usa JSON file storage automaticamente, sem perda de funcionalidade.
+>
+> 
 ### Serviço HTTP e hospedagem
 
 `POST /api/search` aceita uma chave de consumo no cabeçalho `Authorization: Bearer …`. Sem provedor explícito, a rota usa a categoria solicitada em `options.category` (`search`, `scraping`, `crawling` ou `discovery`). Uma consulta com `options.sourceUrls` usa descoberta por padrão. A ordem efetiva considera a prioridade configurada, os resultados úteis, a latência, as falhas e a franquia restante. A execução filtra provedores pelo custo verificado, disponibilidade, cooldown e circuit breaker. O painel mostra o plano atual e registra as tentativas da busca.
@@ -187,38 +219,6 @@ CLOSED ──(N falhas)──► OPEN ──(resetTimeout)──► HALF_OPEN
 ```
 
 Configurável via `CIRCUIT_BREAKER_THRESHOLD` e `CIRCUIT_BREAKER_RESET_TIMEOUT`.
-
----
-
-## Instalação
-
-**Requisitos:** Node.js ≥ 20, npm ≥ 10
-
-### GitBash
-
-```bash
-git clone https://github.com/alfredo1995/free-seach-hub
-cd free-seach-hub
-npm install
-cp .env.example .env   # Edite .env com suas API keys
-npm run build          # Produção
-npm start
-```
-
-### PowerShell
-
-```powershell
-cd "$env:USERPROFILE\Documents\free-seach-hub"
-npm.cmd install
-npm.cmd run dev
-```
-
-Abra http://localhost:3000 no navegador.
-
-A implantação compartilhada está no [painel Cloudflare](https://free-search-hub.alfredogomes1995.workers.dev) e na [API de pesquisa](https://free-search-hub.alfredogomes1995.workers.dev/api/search). Consulte o [guia de operação](./OPERACAO.md) e a [validação mais recente](./PROJECT_STATUS.md).
-
-
-> **Node.js 26+:** `better-sqlite3` requer compilação nativa. O sistema detecta isso e usa JSON file storage automaticamente, sem perda de funcionalidade.
 
 ---
 
