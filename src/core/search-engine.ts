@@ -211,8 +211,17 @@ export class SearchEngine {
       const useful = Math.min((observation?.usefulResults ?? 0) / (attempts + 3), 8);
       const novelty = Math.min(discoveryYield?.[name] ?? 0, 2);
       const streak = Math.min(observation?.consecutiveFailures ?? 0, 5);
-      return { name, reason, preference: index, adjustment: 12 * failures + 8 * empty + latency
-        + 3 * (1 - remaining) + Number(metered) + 2 * streak - useful / 2 - 4 * novelty };
+      const factors = [
+        { label: 'Falhas no histórico', impact: 12 * failures },
+        { label: 'Buscas sem resultados úteis', impact: 8 * empty },
+        { label: 'Latência medida', impact: latency },
+        { label: 'Cota consumida', impact: 3 * (1 - remaining) },
+        { label: 'Uso de créditos', impact: Number(metered) },
+        { label: 'Falhas consecutivas', impact: 2 * streak },
+        { label: 'Histórico de resultados úteis', impact: -useful / 2 },
+        { label: 'Rendimento para o projeto', impact: -4 * novelty },
+      ];
+      return { name, reason, preference: index, factors, adjustment: factors.reduce((sum, factor) => sum + factor.impact, 0) };
     }));
     const eligible = entries.filter(entry => !entry.reason);
     const scores = new Map(eligible.map((entry, index) => [entry.name, index + entry.adjustment]));
@@ -223,6 +232,12 @@ export class SearchEngine {
       effectiveOrder: eligible.slice(0, this.config.fallback.maxFallbacks).map(entry => entry.name),
       candidates: entries.map(entry => entry.reason ? entry.name : ranked.shift()!),
       skipped: entries.flatMap(({ name, reason }) => reason ? [{ name, reason }] : []),
+      priorityReasons: Object.fromEntries(entries.map(({ name, reason, preference, factors }) => {
+        const reasons = factors.filter(factor => factor.impact !== 0)
+          .sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact)).slice(0, 2)
+          .map(({ label, impact }) => label + (impact < 0 ? ' favorece' : ' reduz'));
+        return [name, reason ?? ['Posição configurada ' + (preference + 1), ...reasons].join(' · ')];
+      })),
     };
   }
 

@@ -359,7 +359,7 @@ class AdminPanel {
       const account = row.quota.account;
       const evaluated = productivity.feedbackByProvider[row.name];
       const position = fallback.effectiveOrder.indexOf(row.name);
-      const reason = fallback.skipped.find(item => item.name === row.name)?.reason;
+      const reason = fallback.priorityReasons?.[row.name] ?? fallback.skipped.find(item => item.name === row.name)?.reason;
       const local = [row.quota.daily, row.quota.monthly].map((quota, index) => quota?.limit == null ? '' :
         quota.used + ' / ' + quota.limit + (index === 0 ? ' hoje' : ' no mês')).filter(Boolean);
       if (account?.remaining != null) local.push(account.remaining + ' créditos disponíveis');
@@ -367,12 +367,13 @@ class AdminPanel {
       if (usage?.credits) local.push(usage.credits + ' créditos usados hoje');
       return '<tr><td><strong>' + esc(row.name) + '</strong></td><td>' + tag(row.status) +
         (row.reason ? '<small class="provider-reason">' + esc(row.reason) + '</small>' : '') + '</td><td>' +
-        (stats?.searches ?? 0) + '</td><td>' + (stats?.successes ?? 0) + '</td><td>' + (stats?.failures ?? 0) + '</td><td>' +
+        (stats?.searches ?? 0) + '</td><td>' + (stats?.successes ?? 0) + ' (' + rate(stats?.successes ?? 0, stats?.searches ?? 0) + ')</td><td>' + (stats?.failures ?? 0) + '</td><td>' +
         (productivity.sourcesByProvider[row.name] ?? 0) + '</td><td>' +
         (stats ? Math.round(stats.avgLatencyMs) + ' ms' : '—') + '</td><td>' +
         esc(local.join(' · ') || label[row.quota.state] || '—') + '</td><td>' + date(stats?.lastExecutionAt ?? row.observation?.timestamp) +
         '</td><td>' + (evaluated?.accepted ?? 0) + '</td><td>' + rate(evaluated?.accepted ?? 0, (evaluated?.accepted ?? 0) + (evaluated?.rejected ?? 0)) +
-        '</td><td>' + (position >= 0 ? '#' + (position + 1) + ' no fallback' : esc(reason || 'Prioridade configurada ' + row.priority)) + '</td></tr>';
+        '</td><td>' + (position >= 0 ? '#' + (position + 1) + ' no fallback' : 'Prioridade ' + row.priority) +
+        (reason ? '<small class="provider-reason">' + esc(reason) + '</small>' : '') + '</td></tr>';
     }).join(''));
   }
 

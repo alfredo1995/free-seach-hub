@@ -238,6 +238,7 @@ describe('HTTP e operação persistente do Hub', () => {
     expect(dashboard.providers).toHaveLength(4);
     expect(dashboard.metrics).toMatchObject({ totalSearches: 4, successfulSearches: 3, failedSearches: 1,
       providerAttempts: 3, cachedSearches: 1, fallbacks: 1 });
+    expect(dashboard.fallback.priorityReasons.firecrawl).toContain('Posição configurada');
     expect(dashboard.providers.find((row: { name: string }) => row.name === 'duckduckgo').quota.daily.used).toBe(1);
     expect((await server.inject({ method: 'PATCH', url: '/api/providers/duckduckgo', headers: adminHeaders,
       payload: { priority: 9, enabled: false } })).statusCode).toBe(200);
