@@ -96,13 +96,16 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
   } });
   await server.register(cors, { origin: (origin, cb) => cb(null, Boolean(origin && origins().includes(origin))) });
   await server.register(rateLimit, { max: 100, timeWindow: '1 minute' });
-  await server.register(fastifyStatic, { root: publicDir });
+  await server.register(fastifyStatic, {
+    root: publicDir,
+    setHeaders: response => response.setHeader('Cache-Control', 'no-cache'),
+  });
 
   server.addHook('onRequest', async (request, reply) => {
     const path = request.url.split('?')[0]!;
     if (!path.startsWith('/api/')) return;
     reply.header('Cache-Control', 'no-store');
-    if (['/api/admin/session', '/api/health'].includes(path)) return;
+    if (path === '/api/health' || (path === '/api/admin/session' && request.method === 'POST')) return;
     const auth = request.headers.authorization;
     const provided = auth?.startsWith('Bearer ') ? auth.slice(7) : undefined;
     const privileged = path.startsWith('/api/admin/') || ['/api/history', '/api/logs'].includes(path)
@@ -122,6 +125,7 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
     }
     return { adminApiKey: admin() };
   });
+  server.get('/api/admin/session', async () => ({ authenticated: true }));
   server.get('/api/health', async (_request, reply) => {
     const state = await hub.healthCheck();
     return reply.code(state.status === 'unhealthy' ? 503 : 200).send(state);
@@ -231,9 +235,12 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
   server.setErrorHandler((error, request, reply) => {
     if (error instanceof z.ZodError) return reply.code(400).send({ message: 'Dados inválidos', issues: error.issues });
     if (error instanceof SearchExecutionError) return reply.code(503).send({ message: error.message, execution: error.execution });
-    const status = error.statusCode && error.statusCode < 500 ? error.statusCode : 500;
-    if (status === 500) logger.error({ error: errorMessage(error), method: request.method, route: request.routeOptions.url }, 'Unhandled error');
-    return reply.code(status).send({ message: status === 500 ? 'Erro interno do Hub' : error.message });
+    const status = error.statusCode && error.statusCode >= 400 && error.statusCode < 600 ? error.statusCode : 500;
+    if (status >= 500) logger.error({ error: errorMessage(error), method: request.method,
+      route: request.routeOptions.url, requestId: request.id, status }, 'Request failed');
+    return reply.code(status).send(status === 500
+      ? { message: 'O Hub não conseguiu concluir a operação. Tente novamente', requestId: request.id }
+      : { message: error.message });
   });
   return server;
 }

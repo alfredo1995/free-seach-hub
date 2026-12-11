@@ -45,6 +45,20 @@ describe('HTTP e operação persistente do Hub', () => {
     await rm(directory, { recursive: true, force: true });
   });
 
+  it('valida a sessão administrativa sem expor as chaves ou depender das configurações', async () => {
+    server = await createServer(config);
+    const url = '/api/admin/session';
+    expect((await server.inject({ url })).statusCode).toBe(401);
+    expect((await server.inject({ url, headers: consumer })).statusCode).toBe(403);
+    const verified = await server.inject({ url, headers: admin });
+    expect(verified.statusCode).toBe(200);
+    expect(verified.json()).toEqual({ authenticated: true });
+    expect(verified.headers['cache-control']).toBe('no-store');
+    for (const asset of ['/app.js', '/styles.css']) {
+      expect((await server.inject({ url: asset })).headers['cache-control']).toBe('no-cache');
+    }
+  });
+
   it('mantém inventário, autorização, fallback, cache e histórico coerentes após reiniciar', async () => {
     const factory = ProviderFactory.createProvider.bind(ProviderFactory);
     const mocked = new Map<string, ReturnType<typeof vi.fn>>();

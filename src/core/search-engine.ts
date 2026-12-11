@@ -118,7 +118,10 @@ export class SearchEngine {
     const [, authentication] = providerDefinition(config.name);
     if (authentication === 'none') return true;
     if (config.name === 'firecrawl') return true;
-    if (config.name === 'tavily') return this.accountUsage.get('tavily')?.freePlan === true;
+    const accountProviders = ['tavily', 'brave', 'jina', 'zenrows', 'scraperapi', 'scrapingbee', 'searchapi', 'apify', 'zyte', 'linkup', 'serper', 'youcom'];
+    if (accountProviders.includes(config.name)) {
+      return this.accountUsage.get(config.name)?.freePlan === true;
+    }
     return keylessProviders.has(config.name);
   }
 

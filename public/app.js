@@ -46,7 +46,8 @@ class AdminPanel {
     this.requestedView = location.hash.slice(1) || 'dashboard';
     await this.openSession();
     setInterval(() => {
-      if (this.adminKey && ['dashboard', 'providers', 'quotas', 'history', 'logs', 'sources', 'runs'].includes(this.view) && !this.dialogAction) {
+      if (this.adminKey && !document.hidden && id('pageError').hidden && !this.dialogAction &&
+          ['dashboard', 'providers', 'quotas', 'history', 'logs', 'sources', 'runs'].includes(this.view)) {
         void this.loadView();
       }
     }, 12000);
@@ -59,7 +60,7 @@ class AdminPanel {
     } catch (error) {
       failure = error;
     }
-    if (!this.adminKey && failure) {
+    if (failure) {
       await this.navigate('settings');
       this.report(failure);
       return;
@@ -72,20 +73,23 @@ class AdminPanel {
   async connect() {
     for (const candidate of new Set([this.storedKey('sessionStorage'), this.storedKey('localStorage')])) {
       if (!candidate) continue;
-      this.adminKey = candidate;
       try {
-        await this.loadSettings();
+        await this.verifySession(candidate);
         this.remember(candidate);
         return;
       } catch (error) {
         if (![401, 403].includes(error.status)) throw error;
-        this.adminKey = '';
       }
     }
     if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return;
     const session = await this.api('/admin/session', { method: 'POST', headers: { 'X-Hub-Local': '1' } });
     if (!session?.adminApiKey) throw new Error('A sessão local não retornou a chave administrativa.');
     this.remember(session.adminApiKey);
+  }
+
+  async verifySession(key) {
+    const session = await this.api('/admin/session', { headers: { Authorization: 'Bearer ' + key } });
+    if (session?.authenticated !== true) throw new Error('Resposta inválida ao verificar a sessão administrativa.');
   }
 
   storedKey(storage) {
@@ -116,7 +120,8 @@ class AdminPanel {
       if (!response.ok) {
         const detail = data?.issues?.map(row => row.path.join('.') + ' ' + row.message).join(' · ');
         const message = detail || data?.message || 'Resposta inesperada do servidor';
-        throw Object.assign(new Error(message + ' (HTTP ' + response.status + ', ' + endpoint + ').'), { data, status: response.status });
+        const reference = data?.requestId ? ' Referência: ' + data.requestId + '.' : '';
+        throw Object.assign(new Error(message + ' (HTTP ' + response.status + ', ' + endpoint + ').' + reference), { data, status: response.status });
       }
       if (data === null) throw new Error('Resposta fora do formato JSON (' + endpoint + ').');
       return data;
@@ -606,8 +611,8 @@ class AdminPanel {
     const adminApiKey = value('adminApiKey');
     const apiKey = value('apiKey');
     if (!this.adminKey) {
-      this.adminKey = adminApiKey;
-      try { await this.loadSettings(); } catch (error) { this.adminKey = ''; throw error; }
+      if (!adminApiKey) throw new Error('Informe a chave administrativa.');
+      await this.verifySession(adminApiKey);
       this.remember(adminApiKey);
       await this.navigate(this.requestedView);
       return;

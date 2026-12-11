@@ -112,17 +112,31 @@ try {
     await settled(page, 'dashboard');
     assert.ok(Number(await page.locator('#metricTotalSearches').textContent()) > 0);
     assert.equal(await page.locator('#pageError').isVisible(), false);
+    assert.ok(await page.evaluate(() => Boolean(sessionStorage.getItem('fsh_admin_key'))));
+    const verified = responseFor(page, '/api/admin/session');
+    const dashboard = responseFor(page, '/api/admin/dashboard');
+    await page.reload();
+    assert.equal((await verified).status(), 200);
+    assert.equal((await dashboard).status(), 200);
+    await settled(page, 'dashboard');
+    assert.ok(Number(await page.locator('#metricTotalSearches').textContent()) > 0);
+    assert.equal(await page.locator('#pageError').isVisible(), false);
   });
 
   await cleanPage(async page => {
     await page.addInitScript(() => sessionStorage.setItem('fsh_admin_key', 'invalid-test-key'));
-    const rejected = responseFor(page, '/api/admin/settings');
+    await page.route('**/api/admin/settings', route => route.fulfill({ status: 500, json: { message: 'Erro interno do Hub' } }));
+    const rejected = responseFor(page, '/api/admin/session');
     const session = responseFor(page, '/api/admin/session', 'POST');
+    const providers = responseFor(page, '/api/providers');
     await page.goto(base + '/#providers');
     assert.equal((await rejected).status(), 403);
     assert.equal((await session).status(), 200);
+    assert.equal((await providers).status(), 200);
     await settled(page, 'providers');
     await page.locator('#providersTableBody tr strong').first().waitFor();
+    assert.equal(await page.locator('#pageError').isVisible(), false);
+    await snapshot(page, '15-provedores-sessao-recuperada');
   });
 
   await cleanPage(async page => {
