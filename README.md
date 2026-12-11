@@ -31,6 +31,8 @@ Abra http://localhost:3000 no navegador.
 
 A implantação compartilhada está no [painel Cloudflare](https://free-search-hub.alfredogomes1995.workers.dev) e na [API de pesquisa](https://free-search-hub.alfredogomes1995.workers.dev/api/search). Consulte o [guia de operação](./OPERACAO.md) e a [validação mais recente](./PROJECT_STATUS.md).
 
+O [Usage Monitor](./USAGE_MONITOR.md) centraliza cotas, consumo, renovações, alertas e custos registrados por serviço ou projeto. O [Consumo Global](https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-overview) está no painel administrativo.
+
 
 > **Node.js 26+:** `better-sqlite3` requer compilação nativa. O sistema detecta isso e usa JSON file storage automaticamente, sem perda de funcionalidade.
 >

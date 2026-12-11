@@ -76,7 +76,7 @@ class AdminPanel {
 
   redirectToLogin() {
     if (location.pathname !== '/login') {
-      location.href = '/login';
+      location.href = location.hash.startsWith('#usage-') ? '/login' + location.hash : '/login';
     }
   }
 
@@ -297,6 +297,11 @@ class AdminPanel {
   }
 
   async load(view = this.view) {
+    if (view.startsWith('usage-')) {
+      this.usagePanel ??= new UsagePanel(this);
+      if (id('statusText').textContent === 'Consultando') void this.loadHealth();
+      return this.usagePanel.load(view.slice('usage-'.length));
+    }
     if (view === 'settings') {
       await this.loadSettings();
       await this.loadHealth();

@@ -102,7 +102,7 @@ export async function readAccountUsage(provider: AccountProvider, credential: st
     throw new Error(`Consulta de saldo indisponível (${code ?? 'rede'})`);
   }
 
-  const common = { checkedAt: new Date().toISOString(), resetAt: null as string | null, freePlan: false };
+  const common = { checkedAt: new Date().toISOString(), resetAt: null as string | null, freePlan: false, plan: undefined as string | undefined };
 
   if (provider === 'socialcrawl') {
     const { data: account } = z.object({
@@ -122,7 +122,7 @@ export async function readAccountUsage(provider: AccountProvider, credential: st
   if (provider === 'tavily') {
     const account = tavily.parse(data).account;
     return { ...common, used: account.plan_usage, limit: account.plan_limit,
-      remaining: Math.max(0, account.plan_limit - account.plan_usage),
+      remaining: Math.max(0, account.plan_limit - account.plan_usage), plan: account.current_plan,
       freePlan: account.current_plan === 'Researcher' && account.paygo_limit === 0 && account.paygo_usage === 0 };
   }
   if (provider === 'scraperapi') {

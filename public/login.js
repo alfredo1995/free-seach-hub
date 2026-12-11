@@ -4,6 +4,7 @@ const passwordInput = document.getElementById('password');
 const togglePassword = document.getElementById('togglePassword');
 const showRegister = document.getElementById('showRegister');
 const confirmation = document.getElementById('confirmPassword');
+const adminLanding = () => '/admin' + (/^#usage-[a-z]+$/.test(location.hash) ? location.hash : '');
 
 function displayError(element, message = '') {
   element.textContent = message;
@@ -26,7 +27,7 @@ async function submitCredentials(form, error, endpoint, payload) {
     const session = await submit(endpoint, {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
-    window.location.assign(session.role === 'account' ? '/account' : '/admin');
+    window.location.assign(session.role === 'account' ? '/account' : adminLanding());
   } catch (failure) {
     displayError(error, failure.message);
   } finally {
@@ -87,7 +88,7 @@ adminKeyForm.addEventListener('submit', async event => {
   try {
     const session = await submit('/api/admin/session', { headers: { Authorization: 'Bearer ' + input.value.trim() } });
     if (!session.authenticated) throw new Error('Chave administrativa inválida');
-    window.location.assign('/admin');
+    window.location.assign(adminLanding());
   } catch (failure) {
     displayError(error, failure.message);
     button.disabled = false;

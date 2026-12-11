@@ -154,6 +154,8 @@ export class DiscoveryEngine {
     active: (consumer: string) => boolean;
     reserve: (consumer: string) => Promise<boolean>;
     resetAt: (consumer: string) => Promise<string>;
+    useCache?: () => boolean;
+    slowDiscovery?: () => boolean;
   }) {}
 
   async initialize(schedule = true): Promise<void> {
@@ -467,7 +469,8 @@ export class DiscoveryEngine {
       try {
         const response = await this.hub.search({ query, options: {
           maxResults: project.maxResults, language: project.languages?.[nth % project.languages.length] ?? project.language,
-          region: project.regions?.[nth % project.regions.length], provider: project.searchProvider, bypassCache: trigger === 'scheduled',
+          region: project.regions?.[nth % project.regions.length], provider: project.searchProvider,
+          bypassCache: trigger === 'scheduled' && !this.controls?.useCache?.(),
           excludeDomains: project.excludedDomains,
         } }, attribution, yieldByProvider);
         if (response.execution) run.searchIds.push(response.execution.id);
@@ -607,7 +610,8 @@ export class DiscoveryEngine {
       if (definition && trigger === 'scheduled') definition.cycles = nth + 1;
       if (definition?.intervalMinutes && definition.nextRun === project.nextRun) {
         const runs = settledRuns.slice(0, 2);
-        const inactive = project.adaptiveSchedule && runs.length === 2 && run.added === 0 && runs.every(row => row.added === 0)
+        const adaptive = project.adaptiveSchedule || (trigger === 'scheduled' && this.controls?.slowDiscovery?.());
+        const inactive = adaptive && runs.length === 2 && run.added === 0 && runs.every(row => row.added === 0)
           && !votes.some(row => feedbackAccepted(row.status) && Date.parse(row.at) > Date.now() - day);
         const interval = inactive ? Math.min(1440, Math.max(definition.intervalMinutes, 2 * definition.intervalMinutes)) : definition.intervalMinutes;
         definition.nextRun = new Date(Date.now() + interval * 60000).toISOString();

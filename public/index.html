@@ -6,6 +6,7 @@
   <title>FREE SEARCH HUB - Painel Administrativo</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/styles.css?v=5">
+  <link rel="stylesheet" href="/usage.css?v=1">
 </head>
 <body>
   <div class="app">
@@ -93,6 +94,16 @@
         <a href="#discovery" class="nav-item" data-view="discovery">Discovery Engine</a>
         <a href="#sources" class="nav-item" data-view="sources">Fontes descobertas</a>
         <a href="#runs" class="nav-item" data-view="runs">Execuções</a>
+        <div class="usage-nav" aria-label="Monitoramento de consumo">
+          <a href="#usage-overview" class="nav-item" data-view="usage-overview">Consumo Global</a>
+          <a href="#usage-services" class="nav-item" data-view="usage-services">Serviços</a>
+          <a href="#usage-projects" class="nav-item" data-view="usage-projects">Projetos</a>
+          <a href="#usage-renewals" class="nav-item" data-view="usage-renewals">Renovação de Cotas</a>
+          <a href="#usage-history" class="nav-item" data-view="usage-history">Histórico de Consumo</a>
+          <a href="#usage-alerts" class="nav-item" data-view="usage-alerts">Alertas</a>
+          <a href="#usage-billing" class="nav-item" data-view="usage-billing">Custos e Planos</a>
+          <a href="#usage-optimizer" class="nav-item" data-view="usage-optimizer">Otimização de Recursos</a>
+        </div>
       </nav>
       <div class="sidebar-footer">
         <div class="user-info" id="userInfo">
@@ -513,6 +524,14 @@
           <div id="runsFilters"></div><div id="runsList" class="hub-content"></div><div id="runsPages"></div>
         </div>
       </section>
+      <section class="view usage-view" id="view-usage-overview" data-view="usage-overview"></section>
+      <section class="view usage-view" id="view-usage-services" data-view="usage-services"></section>
+      <section class="view usage-view" id="view-usage-projects" data-view="usage-projects"></section>
+      <section class="view usage-view" id="view-usage-renewals" data-view="usage-renewals"></section>
+      <section class="view usage-view" id="view-usage-history" data-view="usage-history"></section>
+      <section class="view usage-view" id="view-usage-alerts" data-view="usage-alerts"></section>
+      <section class="view usage-view" id="view-usage-billing" data-view="usage-billing"></section>
+      <section class="view usage-view" id="view-usage-optimizer" data-view="usage-optimizer"></section>
     </main>
   </div>
 
@@ -534,6 +553,7 @@
     </div>
   </div>
 
-  <script src="/app.js?v=4"></script>
+  <script src="/usage.js?v=1"></script>
+  <script src="/app.js?v=5"></script>
 </body>
 </html>

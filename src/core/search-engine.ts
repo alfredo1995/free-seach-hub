@@ -220,6 +220,7 @@ export class SearchEngine {
         { label: 'Falhas consecutivas', impact: 2 * streak },
         { label: 'Histórico de resultados úteis', impact: -useful / 2 },
         { label: 'Rendimento para o projeto', impact: -4 * novelty },
+        { label: 'Saldo externo e reserva da operação', impact: this.usagePriority?.(name, Boolean(discoveryYield)) ?? 0 },
       ];
       return { name, reason, preference: index, factors, adjustment: factors.reduce((sum, factor) => sum + factor.impact, 0) };
     }));
@@ -445,10 +446,15 @@ export class SearchEngine {
   }
 
   managedSettings(): ManagedSettings { return this.settings; }
-  async refreshAccountUsage(name: AccountProvider) {
+  private usagePriority?: (provider: string, background: boolean) => number;
+  setUsagePriority(priority: (provider: string, background: boolean) => number) { this.usagePriority = priority; }
+  async readProviderAccount(name: AccountProvider, timeout?: number) {
     const config = this.providerConfig(name);
     if (!config.apiKey) throw Object.assign(new Error('Credencial ausente'), { statusCode: 409 });
-    const account = await readAccountUsage(name, config.apiKey, config.timeoutMs);
+    return readAccountUsage(name, config.apiKey, timeout ?? config.timeoutMs);
+  }
+  async refreshAccountUsage(name: AccountProvider) {
+    const account = await this.readProviderAccount(name);
     await writeState(this.storage, `hub:account:${name}`, account);
     this.accountUsage.set(name, account);
     return account;

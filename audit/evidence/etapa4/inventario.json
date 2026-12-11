@@ -1,0 +1,506 @@
+﻿{
+  "collectedAt": "2026-12-11T23:28:38.901Z",
+  "inventory": [
+    {
+      "repository": "free-seach-hub",
+      "revision": "740202a",
+      "matches": [
+        {
+          "service": "Cloudflare Workers",
+          "classification": "serviço externo",
+          "matchingFiles": 3,
+          "evidence": [
+            "package.json",
+            "scripts/worker.mjs",
+            "tests/e2e/cloud.mjs"
+          ]
+        },
+        {
+          "service": "Cloudflare Durable Objects",
+          "classification": "serviço externo",
+          "matchingFiles": 2,
+          "evidence": [
+            "src/cloud/storage.ts",
+            "wrangler.jsonc"
+          ]
+        },
+        {
+          "service": "Cloudflare Cron Triggers",
+          "classification": "serviço externo",
+          "matchingFiles": 1,
+          "evidence": [
+            "wrangler.jsonc"
+          ]
+        },
+        {
+          "service": "Supabase, PostgreSQL e Auth",
+          "classification": "serviço externo",
+          "matchingFiles": 1,
+          "evidence": [
+            "tests/e2e/stage-three-consumers.mjs"
+          ]
+        },
+        {
+          "service": "OpenAI API",
+          "classification": "serviço externo",
+          "matchingFiles": 1,
+          "evidence": [
+            "tests/e2e/stage-two-consumers.mjs"
+          ]
+        },
+        {
+          "service": "Node.js e TypeScript",
+          "classification": "dependência local",
+          "matchingFiles": 1,
+          "evidence": [
+            "package.json"
+          ]
+        },
+        {
+          "service": "Fastify",
+          "classification": "dependência local",
+          "matchingFiles": 1,
+          "evidence": [
+            "package.json"
+          ]
+        },
+        {
+          "service": "SQLite e JSON",
+          "classification": "persistência local",
+          "matchingFiles": 4,
+          "evidence": [
+            "package.json",
+            "src/index.ts",
+            "src/storage/index.ts",
+            "src/storage/json-storage.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "repository": "job-agent-ai",
+      "revision": "a917467",
+      "matches": [
+        {
+          "service": "Cloudflare Workers",
+          "classification": "serviço externo",
+          "matchingFiles": 3,
+          "evidence": [
+            "eslint.config.mjs",
+            "package.json",
+            "vite.config.ts"
+          ]
+        },
+        {
+          "service": "Cloudflare Workers KV",
+          "classification": "serviço externo",
+          "matchingFiles": 1,
+          "evidence": [
+            "cloudflare.config.ts"
+          ]
+        },
+        {
+          "service": "Supabase, PostgreSQL e Auth",
+          "classification": "serviço externo",
+          "matchingFiles": 14,
+          "evidence": [
+            "package.json",
+            "src/lib/supabase/admin.ts",
+            "src/lib/supabase/client.ts",
+            "src/lib/supabase/server.ts",
+            "src/modules/agent/agent-lock.ts"
+          ]
+        },
+        {
+          "service": "Inngest",
+          "classification": "serviço externo",
+          "matchingFiles": 13,
+          "evidence": [
+            "inngest.toml",
+            "package.json",
+            "src/app/agent-config/page.tsx",
+            "src/app/api/health/route.ts",
+            "src/app/api/inngest/route.ts"
+          ]
+        },
+        {
+          "service": "Groq",
+          "classification": "serviço externo",
+          "matchingFiles": 4,
+          "evidence": [
+            "src/modules/llm-provider-manager/groq.ts",
+            "src/modules/matching/service.ts",
+            "src/modules/resume-manager/processing.ts",
+            "test-groq.mjs"
+          ]
+        },
+        {
+          "service": "OpenRouter",
+          "classification": "serviço externo",
+          "matchingFiles": 7,
+          "evidence": [
+            "apps/vscode/package.json",
+            "apps/vscode/src/config/storage.ts",
+            "apps/vscode/src/extension.ts",
+            "apps/vscode/src/providers/index.ts",
+            "apps/vscode/src/providers/openrouter.ts"
+          ]
+        },
+        {
+          "service": "OpenAI API",
+          "classification": "serviço externo",
+          "matchingFiles": 3,
+          "evidence": [
+            "apps/vscode/src/providers/openai.ts",
+            "apps/vscode/src/types/index.ts",
+            "apps/vscode/src/webview/settings.ts"
+          ]
+        },
+        {
+          "service": "Gemini",
+          "classification": "serviço externo",
+          "matchingFiles": 1,
+          "evidence": [
+            "apps/vscode/src/types/index.ts"
+          ]
+        },
+        {
+          "service": "Resend",
+          "classification": "serviço externo",
+          "matchingFiles": 2,
+          "evidence": [
+            "src/modules/email-provider/resend.ts",
+            "src/modules/platform-adapters/register.ts"
+          ]
+        },
+        {
+          "service": "Next.js e React",
+          "classification": "dependência local",
+          "matchingFiles": 1,
+          "evidence": [
+            "package.json"
+          ]
+        },
+        {
+          "service": "Node.js e TypeScript",
+          "classification": "dependência local",
+          "matchingFiles": 2,
+          "evidence": [
+            "apps/vscode/package.json",
+            "package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "repository": "poker-senha-freeroll",
+      "revision": "d156d4a",
+      "matches": [
+        {
+          "service": "GitHub Actions",
+          "classification": "serviço externo",
+          "matchingFiles": 3,
+          "evidence": [
+            ".github/workflows/cron-scan.yml",
+            ".github/workflows/cron-vecel.yml",
+            ".github/workflows/discovery-engine.yml"
+          ]
+        },
+        {
+          "service": "Vercel",
+          "classification": "serviço externo",
+          "matchingFiles": 2,
+          "evidence": [
+            ".github/workflows/cron-scan.yml",
+            "web/src/app/layout.tsx"
+          ]
+        },
+        {
+          "service": "Supabase, PostgreSQL e Auth",
+          "classification": "serviço externo",
+          "matchingFiles": 11,
+          "evidence": [
+            "discovery-engine/package.json",
+            "discovery-engine/scripts/smoke-hub-search.ts",
+            "discovery-engine/src/db/supabase.ts",
+            "discovery-engine/src/infrastructure/persistence/supabase-discovery-query.repository.ts",
+            "discovery-engine/src/infrastructure/persistence/supabase-freeroll.repository.ts"
+          ]
+        },
+        {
+          "service": "OpenAI API",
+          "classification": "serviço externo",
+          "matchingFiles": 6,
+          "evidence": [
+            "discovery-engine/scripts/smoke-hub-search.ts",
+            "discovery-engine/src/infrastructure/external/openai-parser.ts",
+            "discovery-engine/src/parser/index.ts",
+            "discovery-engine/src/shared/config.ts",
+            "discovery-engine/vitest.config.ts"
+          ]
+        },
+        {
+          "service": "Telegram Bot API",
+          "classification": "serviço externo",
+          "matchingFiles": 3,
+          "evidence": [
+            ".env.example",
+            "web/src/app/api/cron/scan/route.ts",
+            "web/src/lib/telegram.ts"
+          ]
+        },
+        {
+          "service": "Oracle Cloud",
+          "classification": "infraestrutura opcional",
+          "matchingFiles": 1,
+          "evidence": [
+            "deploy/oracle-cloud-setup.sh"
+          ]
+        },
+        {
+          "service": "Redis e BullMQ",
+          "classification": "autohospedável",
+          "matchingFiles": 7,
+          "evidence": [
+            "discovery-engine/package.json",
+            "discovery-engine/src/infrastructure/queue/bullmq-queues.ts",
+            "discovery-engine/src/infrastructure/queue/index.ts",
+            "discovery-engine/src/orchestrator/queues.ts",
+            "discovery-engine/src/orchestrator/scheduler.ts"
+          ]
+        },
+        {
+          "service": "Next.js e React",
+          "classification": "dependência local",
+          "matchingFiles": 1,
+          "evidence": [
+            "web/package.json"
+          ]
+        },
+        {
+          "service": "Node.js e TypeScript",
+          "classification": "dependência local",
+          "matchingFiles": 2,
+          "evidence": [
+            "discovery-engine/package.json",
+            "web/package.json"
+          ]
+        },
+        {
+          "service": "Fastify",
+          "classification": "dependência local",
+          "matchingFiles": 1,
+          "evidence": [
+            "discovery-engine/package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "repository": "ai-coding-agent",
+      "revision": "b3d9c95",
+      "matches": [
+        {
+          "service": "GitHub Actions",
+          "classification": "serviço externo",
+          "matchingFiles": 12,
+          "evidence": [
+            ".github/workflows/cli-publish.yml",
+            ".github/workflows/desktop-publish.yml",
+            ".github/workflows/desktop-test.yml",
+            ".github/workflows/ext-vscode-ab-package.yml",
+            ".github/workflows/ext-vscode-publish-legacy.yml"
+          ]
+        },
+        {
+          "service": "Vercel",
+          "classification": "serviço externo",
+          "matchingFiles": 10,
+          "evidence": [
+            "apps/vscode/webview-ui/src/components/settings/VercelModelPicker.tsx",
+            "apps/vscode/webview-ui/src/components/settings/providers/VercelAIGatewayProvider.tsx",
+            "apps/vscode/webview-ui/src/components/settings/providers/providerSettingsRegistry.ts",
+            "sdk/packages/core/src/services/storage/provider-settings-legacy-migration.ts",
+            "sdk/packages/llms/src/catalog/model-id-aliases.ts"
+          ]
+        },
+        {
+          "service": "Groq",
+          "classification": "serviço externo",
+          "matchingFiles": 2,
+          "evidence": [
+            "sdk/packages/llms/src/providers/builtins.ts",
+            "sdk/packages/llms/src/providers/providers.generated.ts"
+          ]
+        },
+        {
+          "service": "OpenRouter",
+          "classification": "serviço externo",
+          "matchingFiles": 105,
+          "evidence": [
+            "apps/cli/package.json",
+            "apps/cli/src/tui/utils/provider-configured.ts",
+            "apps/cline-hub/src/webview/src/components/ai-elements/model-selector.tsx",
+            "apps/cline-hub/src/webview/src/components/views/settings/routine-view.tsx",
+            "apps/examples/desktop-app/webview/components/views/chat/chat-input-bar.tsx"
+          ]
+        },
+        {
+          "service": "OpenAI API",
+          "classification": "serviço externo",
+          "matchingFiles": 11,
+          "evidence": [
+            "apps/vscode/src/integrations/openai-codex/oauth.ts",
+            "apps/vscode/src/shared/net.ts",
+            "apps/vscode/src/shared/tools.ts",
+            "evals/e2e/run-cline-bench.ts",
+            "sdk/packages/core/scripts/compact-session.ts"
+          ]
+        },
+        {
+          "service": "Gemini",
+          "classification": "serviço externo",
+          "matchingFiles": 4,
+          "evidence": [
+            "apps/vscode/webview-ui/src/components/settings/providers/providerSettingsRegistry.ts",
+            "evals/e2e/run-cline-bench.ts",
+            "sdk/packages/llms/src/providers/builtins.ts",
+            "sdk/packages/llms/src/providers/providers.generated.ts"
+          ]
+        },
+        {
+          "service": "Hugging Face",
+          "classification": "serviço externo",
+          "matchingFiles": 3,
+          "evidence": [
+            "apps/vscode/webview-ui/src/components/settings/providers/HuggingFaceProvider.tsx",
+            "apps/vscode/webview-ui/src/components/settings/providers/providerSettingsRegistry.ts",
+            "sdk/packages/llms/src/providers/providers.generated.ts"
+          ]
+        },
+        {
+          "service": "Telegram Bot API",
+          "classification": "serviço externo",
+          "matchingFiles": 2,
+          "evidence": [
+            "apps/cli/src/connectors/adapters/telegram-format.ts",
+            "apps/cli/src/connectors/adapters/telegram.ts"
+          ]
+        },
+        {
+          "service": "Oracle Cloud",
+          "classification": "infraestrutura opcional",
+          "matchingFiles": 1,
+          "evidence": [
+            "sdk/packages/llms/src/providers/config.ts"
+          ]
+        },
+        {
+          "service": "Next.js e React",
+          "classification": "dependência local",
+          "matchingFiles": 9,
+          "evidence": [
+            "apps/cli/package.json",
+            "apps/cline-hub/src/webview/package.json",
+            "apps/examples/desktop-app/package.json",
+            "apps/examples/vscode/src/webview/package.json",
+            "apps/vscode-rollout/src/cohort.ts"
+          ]
+        },
+        {
+          "service": "Node.js e TypeScript",
+          "classification": "dependência local",
+          "matchingFiles": 25,
+          "evidence": [
+            "apps/cli/package.json",
+            "apps/cline-hub/src/webview/package.json",
+            "apps/examples/cli-agent/package.json",
+            "apps/examples/cline-core-cli-agent/package.json",
+            "apps/examples/code-review-bot/package.json"
+          ]
+        },
+        {
+          "service": "SQLite e JSON",
+          "classification": "persistência local",
+          "matchingFiles": 14,
+          "evidence": [
+            ".github/workflows/ext-vscode-ab-package.yml",
+            ".github/workflows/ext-vscode-publish-nightly.yml",
+            ".github/workflows/ext-vscode-publish-stable.yml",
+            ".github/workflows/ext-vscode-publish.yml",
+            ".github/workflows/ext-vscode-test-e2e.yml"
+          ]
+        },
+        {
+          "service": "Cline",
+          "classification": "agente de desenvolvimento",
+          "matchingFiles": 186,
+          "evidence": [
+            ".codex/environments/environment.toml",
+            ".github/workflows/desktop-publish.yml",
+            "apps/cli/script/build.ts",
+            "apps/cli/script/compile-binary.ts",
+            "apps/cli/script/postinstall.mjs"
+          ]
+        },
+        {
+          "service": "Kilo Code",
+          "classification": "agente de desenvolvimento",
+          "matchingFiles": 2,
+          "evidence": [
+            "sdk/packages/llms/src/providers/builtins.ts",
+            "sdk/packages/llms/src/providers/providers.generated.ts"
+          ]
+        },
+        {
+          "service": "Codex",
+          "classification": "agente de desenvolvimento",
+          "matchingFiles": 47,
+          "evidence": [
+            "apps/cli/src/acp/auth.ts",
+            "apps/cli/src/commands/auth.ts",
+            "apps/cli/src/tui/views/onboarding/model.ts",
+            "apps/cli/src/utils/provider-auth.ts",
+            "apps/examples/desktop-app/webview/lib/provider-connection.ts"
+          ]
+        },
+        {
+          "service": "Claude Code",
+          "classification": "agente de desenvolvimento",
+          "matchingFiles": 27,
+          "evidence": [
+            "apps/examples/desktop-app/webview/components/import-sessions-dialog.tsx",
+            "apps/examples/desktop-app/webview/lib/session-import.ts",
+            "apps/vscode/scripts/api-secrets-parser.mjs",
+            "apps/vscode/src/sdk/model-catalog/provider-id.ts",
+            "apps/vscode/src/services/banner/BannerService.ts"
+          ]
+        },
+        {
+          "service": "GitHub Copilot",
+          "classification": "agente de desenvolvimento",
+          "matchingFiles": 8,
+          "evidence": [
+            "apps/cline-hub/src/webview/src/components/ai-elements/model-selector.tsx",
+            "apps/examples/vscode/src/webview/src/components/ai-elements/model-selector.tsx",
+            "apps/vscode/src/sdk/vscode-lm/register-vscode-lm.ts",
+            "apps/vscode/src/sdk/vscode-lm/vscode-lm-handler.ts",
+            "apps/vscode/webview-ui/src/components/settings/providers/VSCodeLmProvider.tsx"
+          ]
+        },
+        {
+          "service": "AI Hub",
+          "classification": "projeto candidato",
+          "matchingFiles": 31,
+          "evidence": [
+            "apps/cli/package.json",
+            "apps/cli/script/dashboard-runtime.ts",
+            "apps/cli/script/third-party-notices.ts",
+            "apps/cli/src/commands/dashboard.ts",
+            "apps/cli/src/commands/doctor.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

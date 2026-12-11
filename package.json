@@ -46,6 +46,11 @@
       "import": "./dist/api/server.js",
       "types": "./dist/api/server.d.ts",
       "default": "./dist/api/server.js"
+    },
+    "./usage": {
+      "import": "./dist/usage/index.js",
+      "types": "./dist/usage/index.d.ts",
+      "default": "./dist/usage/index.js"
     }
   },
   "files": [

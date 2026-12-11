@@ -11,6 +11,8 @@ import { getLogger } from '@/utils/logger';
 import type { AppConfig } from '@/types';
 import { supportedAccountUsage } from '@/providers/account-usage';
 import type { StorageBackend } from '@/storage';
+import { createHubUsage } from '@/usage/hub';
+import { consumerUsageRoute, usageRoutes } from '@/usage/routes';
 import { createAccountControls, readAccountSession, signAccountSession } from './accounts';
 
 const logger = getLogger().child({ component: 'api' });
@@ -105,11 +107,12 @@ interface HubReply {
   header(name: string, value: string): HubReply;
 }
 type HubHandler = (request: HubRequest, reply: HubReply) => unknown;
-interface HubRoute { method: HubMethod; path: string; handle: HubHandler }
+export interface HubRoute { method: HubMethod; path: string; handle: HubHandler }
 
 interface ServiceOptions {
   storage?: StorageBackend;
   scheduleDiscovery?: boolean;
+  cloud?: boolean;
 }
 
 const SESSION_COOKIE_NAME = 'fsh_admin_session';
@@ -232,6 +235,20 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   }
   const accounts = createAccountControls(hub.storageBackend());
   const consumerById = (id: string) => hub.managedSettings().consumers?.find(row => row.id === id);
+  const usage = await createHubUsage(hub, async project => {
+    const consumer = project.consumer && consumerById(project.consumer);
+    return consumer && (consumer.password || consumer.dailySearchLimit)
+      ? accounts.quota(consumer.id, consumer.dailySearchLimit) : null;
+  }, options.cloud === true);
+  hub.setUsagePriority((provider, background) => {
+    const settings = usage.settings();
+    if (settings.mode !== 'automatic') return 0;
+    const ratio = usage.providerBalance(provider);
+    if (ratio === undefined) return 0;
+    const priority = settings.prioritizeProviders ? -3 * ratio : 0;
+    const reserve = background && ratio < settings.reservePercent / 100 ? 6 : 0;
+    return priority + reserve;
+  });
   const projectAccount = (id: string) => {
     const consumer = consumerById(id);
     return consumer?.password && !consumer.paused ? consumer : undefined;
@@ -244,9 +261,11 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     active: id => !consumerById(id)?.paused,
     reserve: reserveProjectUse,
     resetAt: async id => (await accounts.quota(id)).resetAt,
+    useCache: () => usage.settings().mode === 'automatic' && usage.settings().reuseDiscoveryCache,
+    slowDiscovery: () => usage.settings().mode === 'automatic' && usage.settings().slowDiscovery,
   });
   await discovery.initialize(options.scheduleDiscovery);
-  const routes: HubRoute[] = [];
+  const routes = usageRoutes(usage, () => (hub.managedSettings().consumers ?? []).map(row => row.id));
   const register = (method: HubMethod) => (path: string, handle: HubHandler) => { routes.push({ method, path, handle }); };
   const server = { get: register('GET'), post: register('POST'), put: register('PUT'), patch: register('PATCH') };
 
@@ -258,8 +277,10 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     const cookies = parseCookies(request.headers.cookie);
     const sessionToken = cookies[SESSION_COOKIE_NAME];
     const accountRoute = path === '/api/account' || path.startsWith('/api/account/');
+    const usagePath = path.startsWith('/api/usage/');
     const consumerRoute = request.method === 'POST' && ['/api/search', '/api/feedback', '/api/discovery/run'].includes(path)
-      || ['GET', 'HEAD'].includes(request.method) && ['/api/metrics', '/api/sources', '/api/discovery/status', '/api/providers'].includes(path);
+      || ['GET', 'HEAD'].includes(request.method) && ['/api/metrics', '/api/sources', '/api/discovery/status', '/api/providers'].includes(path)
+      || usagePath && consumerUsageRoute(path, request.method);
     const auth = request.headers.authorization;
     const provided = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : undefined;
     if (sessionToken) {
@@ -283,7 +304,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
       if (equal(provided, admin())) request.session = { username: 'Administrador', exp: 0 };
       return;
     }
-    const privileged = path.startsWith('/api/admin/') || ['/api/history', '/api/logs'].includes(path)
+    const privileged = usagePath || path.startsWith('/api/admin/') || ['/api/history', '/api/logs'].includes(path)
       || (request.method !== 'GET' && path.startsWith('/api/providers/'));
     if (equal(provided, admin()) || (!privileged && equal(provided, key()))) return;
     if (provided?.startsWith('fsh_') && consumerRoute) {
@@ -669,8 +690,18 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     const query = pageInput.parse(request.query);
     return page(discovery.runs(query.project).filter(row => !query.status || row.status === query.status), query);
   });
-  const close = async () => { await discovery.close(); await hub.shutdown(); };
-  return { routes, authorize, origins, close, discovery };
+  let localSync: ReturnType<typeof usage.sync> | undefined;
+  const usageTimer = options.scheduleDiscovery !== false ? setInterval(() => {
+    localSync = usage.sync('local');
+    void localSync.catch(() => logger.warn('Falha na coleta agendada de consumo'));
+  }, 60000).unref() : undefined;
+  const close = async () => {
+    clearInterval(usageTimer);
+    await localSync?.catch(() => undefined);
+    await discovery.close();
+    await hub.shutdown();
+  };
+  return { routes, authorize, origins, close, discovery, usage };
 }
 
 export function apiError(error: unknown, request: { method: string; route?: string; id: string }) {

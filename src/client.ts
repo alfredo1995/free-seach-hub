@@ -1,5 +1,6 @@
 import type { SearchQuery, SearchResponse } from '@/types';
 import type { FeedbackStatus } from '@/discovery/quality';
+import type { UsageEvent } from '@/usage/types';
 
 export class HubApiError extends Error {
   constructor(readonly status: number, readonly response: unknown, detail: string) { super(detail); }
@@ -70,6 +71,13 @@ export function createHubClient(options: { baseUrl: string; apiKey?: string; tim
     feedbackBatch: (items: Array<{ searchId: string; url: string; status: FeedbackStatus }>) => request('/feedback', { items }),
     metrics: () => request('/metrics'),
     providers: () => request('/providers'),
+    usageQuotas: (params?: { project?: string; service?: string; metric?: string; page?: number; limit?: number }) =>
+      request('/usage/quotas', undefined, params),
+    usageHistory: (params?: { project?: string; service?: string; metric?: string; period?: 'day' | 'week' | 'month'; page?: number; limit?: number }) =>
+      request('/usage/history', undefined, params),
+    usageForecast: (params?: { project?: string; service?: string; page?: number; limit?: number }) =>
+      request('/usage/forecast', undefined, params),
+    reportUsage: (event: UsageEvent) => request<{ accepted: boolean; duplicate: boolean }>('/usage/events', event),
     health: () => request('/health'),
   };
 }

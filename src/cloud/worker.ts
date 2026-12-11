@@ -41,6 +41,7 @@ export class HubObject implements Fetcher {
     this.service = createHubService({ ...config, server: { ...config.server, nodeEnv: 'production', logLevel: 'warn' } }, {
       storage: this.storage,
       scheduleDiscovery: false,
+      cloud: true,
     }).then(service => {
       this.storage.activate();
       return service;
@@ -95,7 +96,8 @@ export class HubObject implements Fetcher {
       }
       const service = await this.initialize();
       if (url.pathname === scheduledPath) {
-        await service.discovery.runDue();
+        try { await service.discovery.runDue(); }
+        finally { await service.usage.sync('cron'); }
         await this.storage.cleanupExpired();
         return new Response(null, { status: 204 });
       }
@@ -169,6 +171,6 @@ export default {
   },
   async scheduled(_event: unknown, env: Env) {
     const result = await env.HUB.getByName('primary').fetch(new Request('https://hub.internal' + scheduledPath, { method: 'POST' }));
-    if (!result.ok && result.status !== 503) throw new Error(`Discovery cron failed (${result.status})`);
+    if (!result.ok && result.status !== 503) throw new Error(`Hub cron failed (${result.status})`);
   },
 };
