@@ -60,6 +60,10 @@ const pageInput = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   provider: slug.optional(), project: slug.optional(), status: z.string().max(32).optional(), q: z.string().max(500).optional(),
 });
+const sourcePageInput = pageInput.extend({
+  minScore: z.coerce.number().min(0).max(100).optional(),
+  sort: z.enum(['quality', 'recent', 'useful']).default('quality'),
+});
 function page<T>(items: T[], { page, limit }: z.infer<typeof pageInput>) {
   return { items: items.slice((page - 1) * limit, page * limit), total: items.length, page, limit };
 }
@@ -457,15 +461,22 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   });
   const scopedProjects = (request: HubRequest, selected?: string) => discovery.projects()
     .filter(row => (!request.consumer || row.consumerId === request.consumer) && (!selected || row.id === selected));
-  server.get('/api/sources', async request => {
-    const query = pageInput.extend({ minScore: z.coerce.number().min(0).max(100).optional() }).parse(request.query);
+  const sourceListing = async (request: HubRequest) => {
+    const query = sourcePageInput.parse(request.query);
     const scope = new Set(scopedProjects(request, query.project).map(row => row.id));
     const rows = discovery.sources(query.project).filter(row => scope.has(row.project) &&
       (!query.status || row.quality.classification === query.status || row.availability === query.status) &&
       (query.minScore === undefined || row.quality.score >= query.minScore) &&
       (!query.q || `${row.title} ${row.url}`.toLowerCase().includes(query.q.toLowerCase())));
-    return page(rows.sort((a, b) => b.quality.score - a.quality.score || b.lastSeen.localeCompare(a.lastSeen)), query);
-  });
+    return page(rows.sort((a, b) => {
+      const byQuality = b.quality.score - a.quality.score;
+      const byDate = b.lastSeen.localeCompare(a.lastSeen);
+      if (query.sort === 'recent') return byDate || byQuality;
+      if (query.sort === 'useful') return b.usefulResults - a.usefulResults || byQuality || byDate;
+      return byQuality || byDate;
+    }), query);
+  };
+  server.get('/api/sources', sourceListing);
   server.get('/api/discovery/status', async request => {
     const query = pageInput.parse(request.query);
     const projects = scopedProjects(request, query.project);
@@ -646,14 +657,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   server.get('/api/discovery/projects', async () => ({ projects: discovery.projects() }));
   server.put('/api/discovery/projects', async request => discovery.saveProject(discoveryProjectSchema.parse(request.body)));
   server.post('/api/discovery/projects/:id/run', async request => discovery.run(slug.parse(request.params.id)));
-  server.get('/api/discovery/sources', async request => {
-    const query = pageInput.extend({ minScore: z.coerce.number().min(0).max(100).optional() }).parse(request.query);
-    const items = discovery.sources(query.project).filter(row =>
-      (!query.status || row.quality.classification === query.status || row.availability === query.status) &&
-      (query.minScore === undefined || row.quality.score >= query.minScore) &&
-      (!query.q || `${row.title} ${row.url}`.toLowerCase().includes(query.q.toLowerCase())));
-    return page(items.sort((a, b) => b.quality.score - a.quality.score || b.lastSeen.localeCompare(a.lastSeen)), query);
-  });
+  server.get('/api/discovery/sources', sourceListing);
   server.get('/api/discovery/runs', async request => {
     const query = pageInput.parse(request.query);
     return page(discovery.runs(query.project).filter(row => !query.status || row.status === query.status), query);

@@ -62,7 +62,7 @@ export function createHubClient(options: { baseUrl: string; apiKey?: string; tim
   }
   return {
     search: (query: SearchQuery) => request<SearchResponse>('/search', query),
-    sources: (params?: { project?: string; q?: string; status?: string; minScore?: number; page?: number; limit?: number }) =>
+    sources: (params?: { project?: string; q?: string; status?: string; minScore?: number; page?: number; limit?: number; sort?: 'quality' | 'recent' | 'useful' }) =>
       request<SourcesPage>('/sources', undefined, params),
     runDiscovery: (project?: string) => request('/discovery/run', { project }),
     discoveryStatus: (project?: string) => request('/discovery/status', undefined, { project }),

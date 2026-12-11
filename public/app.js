@@ -605,12 +605,16 @@ class AdminPanel {
 
   bindFilters(route) {
     const statuses = { history: ['success', 'empty', 'error'], logs: ['success', 'empty', 'error', 'skipped'],
-      runs: ['running', 'success', 'partial', 'error', 'interrupted'], sources: [] }[route];
+      runs: ['running', 'success', 'partial', 'error', 'interrupted'],
+      sources: ['excellent', 'relevant', 'potential', 'low', 'unproductive', 'available', 'unavailable', 'stale', 'unchecked'] }[route];
     const project = ['sources', 'runs'].includes(route);
     html(route + 'Filters', '<form class="hub-filters"><label>' + (project ? 'Projeto' : 'Provedor') + '<input name="' +
       (project ? 'project' : 'provider') + '"></label>' + (route === 'runs' ? '' : '<label>Buscar<input name="q"></label>') +
       (statuses.length ? '<label>Status<select name="status"><option value="">Todos</option>' +
       statuses.map(state => '<option value="' + state + '">' + label[state] + '</option>').join('') + '</select></label>' : '') +
+      (route === 'sources' ? '<label>Score mínimo<input name="minScore" type="number" min="0" max="100"></label>' +
+        '<label>Ordenar<select name="sort"><option value="quality">Score</option><option value="recent">Mais recentes</option>' +
+        '<option value="useful">Mais aproveitadas</option></select></label>' : '') +
       '<button class="btn btn-secondary btn-sm">Filtrar</button>' + action('Atualizar', 'data-refresh') + '</form>');
     const form = id(route + 'Filters').querySelector('form');
     form.onsubmit = event => {

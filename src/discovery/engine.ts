@@ -271,10 +271,12 @@ export class DiscoveryEngine {
 
   async saveProject(project: DiscoveryProject) {
     return this.change(state => {
-      const nextRun = this.isActive(project) && project.intervalMinutes
-        ? new Date(Date.now() + project.intervalMinutes * 60000).toISOString() : undefined;
       const index = state.projects.findIndex(entry => entry.id === project.id);
-      const row = { ...project, nextRun, cycles: state.projects[index]?.cycles };
+      const previous = state.projects[index];
+      const nextRun = this.isActive(project) && project.intervalMinutes
+        ? previous?.nextRun && previous.intervalMinutes === project.intervalMinutes ? previous.nextRun
+          : new Date(Date.now() + project.intervalMinutes * 60000).toISOString() : undefined;
+      const row = { ...project, nextRun, cycles: previous?.cycles };
       if (index < 0) state.projects.push(row);
       else state.projects[index] = row;
       return row;

@@ -2,6 +2,21 @@ const id = name => document.getElementById(name);
 let hasKey = false;
 const projectForm = id('accountProject');
 const lists = ['categories', 'keywords', 'negativeKeywords', 'relatedTerms', 'languages', 'regions', 'preferredDomains', 'excludedDomains'];
+const dimensions = {
+  relevance: 'Relevância', availability: 'Disponibilidade', activity: 'Atividade', content: 'Conteúdo',
+  freshness: 'Atualidade', acceptance: 'Aproveitamento', uniqueness: 'Duplicidade', stability: 'Estabilidade',
+};
+for (const [dimension, label] of Object.entries(dimensions)) {
+  const field = document.createElement('label');
+  const input = document.createElement('input');
+  input.name = 'weight-' + dimension;
+  input.type = 'number';
+  input.min = '0';
+  input.max = '100';
+  input.placeholder = 'Padrão do Hub';
+  field.append(label, input);
+  id('accountWeights').append(field);
+}
 const toList = value => value.split(',').map(item => item.trim()).filter(Boolean);
 const localDate = value => new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
@@ -37,6 +52,9 @@ async function loadAccount() {
   id('accountRun').disabled = !project || project.paused;
   if (!project) return;
   for (const field of lists) projectForm.elements[field].value = project[field]?.join(', ') ?? '';
+  for (const dimension of Object.keys(dimensions)) {
+    projectForm.elements['weight-' + dimension].value = project.qualityWeights?.[dimension] ?? '';
+  }
   for (const field of ['sourceTypes', 'topic', 'intervalMinutes', 'monitorMinutes', 'minQuality', 'maxResults', 'webhookUrl']) {
     projectForm.elements[field].value = field === 'sourceTypes' ? project[field]?.join(', ') ?? '' : project[field] ?? '';
   }
@@ -91,9 +109,13 @@ projectForm.onsubmit = async event => {
     const fields = new FormData(projectForm);
     const get = name => String(fields.get(name) ?? '').trim();
     const values = Object.fromEntries(lists.map(field => [field, toList(get(field))]));
+    const qualityWeights = Object.fromEntries(Object.keys(dimensions).flatMap(dimension => {
+      const weight = get('weight-' + dimension);
+      return weight ? [[dimension, Number(weight)]] : [];
+    }));
     const [type, url] = get('seed').split(/\s+/, 2);
     await api('/api/account/project', {
-      ...values, topic: get('topic'), autoQueries: true, paused: fields.has('paused'), adaptiveSchedule: fields.has('adaptiveSchedule'),
+      ...values, topic: get('topic'), autoQueries: true, paused: fields.has('paused'), adaptiveSchedule: fields.has('adaptiveSchedule'), qualityWeights,
       sourceTypes: get('sourceTypes') ? toList(get('sourceTypes')) : undefined, seeds: type ? [{ type, url }] : [],
       intervalMinutes: Number(get('intervalMinutes')) || null, monitorMinutes: Number(get('monitorMinutes')) || undefined,
       minQuality: Number(get('minQuality')), maxResults: Number(get('maxResults')) || 10, webhookUrl: get('webhookUrl') || undefined,

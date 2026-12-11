@@ -67,3 +67,71 @@ node tests/e2e/consumer.mjs
 ```
 
 O E2E usa Microsoft Edge por padrão e aceita `FSH_BROWSER_PATH` para outro Chromium. As capturas e o relatório de consultas individuais ficam em [audit/evidence](./audit/evidence/). O relatório distingue resposta da rede, leitura de saldo, configuração local e chamadas impedidas pela política de custo.
+## Integração de projetos na Etapa 3
+
+O cadastro público está na [tela de login](https://free-search-hub.alfredogomes1995.workers.dev/login). Em **Criar conta**, defina o usuário e o nome do projeto. A área da conta emite uma chave individual, configura o objetivo e a descoberta, exibe as métricas e permite iniciar uma execução manual. A chave aparece uma vez por emissão. O cadastro público limita cada conta a 20 pesquisas por dia e compartilha uma reserva de 200 pesquisas diárias entre contas e consumidores com limite local. A reserva reinicia à meia-noite UTC.
+
+As credenciais de operação ficam nas variáveis `SEARCH_HUB_URL` e `SEARCH_HUB_API_KEY` dos consumidores. As configurações do Hub, os hashes das chaves e os hashes das senhas de contas ficam no armazenamento privado do serviço. O login administrativo usa a chave existente. Para o acesso administrativo por e-mail com senha curta, use também a chave administrativa no campo de confirmação. Nenhum valor de credencial é necessário nos arquivos versionados.
+
+| Método | Rota | Uso |
+| --- | --- | --- |
+| POST | `/api/search` | Pesquisa autenticada. A resposta inclui `execution.id`. |
+| GET | `/api/sources` | Fontes dos projetos vinculados à chave. Aceita `project`, `q`, `status`, `minScore`, `page` e `limit`. |
+| POST | `/api/discovery/run` | Inicia descoberta no projeto. Informe `project` quando a chave gerencia mais de um. |
+| GET | `/api/discovery/status` | Configurações e execuções dos projetos vinculados à chave. |
+| GET | `/api/metrics` | Métricas da chave e séries diárias, semanais e mensais. |
+| POST | `/api/feedback` | Registra uma avaliação ou um lote de até 50 avaliações. |
+| GET | `/api/providers` | Provedores e disponibilidade. |
+| GET | `/api/health` | Saúde pública do serviço. |
+
+Cada avaliação usa `searchId`, a URL exata recebida do Hub e um status `accepted`, `rejected`, `duplicate`, `stale`, `irrelevant`, `unavailable` ou `converted`. A repetição da mesma avaliação é idempotente. Para fontes que vieram de uma busca atribuída ao consumidor, use `feedbackRef.searchId` e `feedbackRef.url`. Registre `converted` depois de confirmar a persistência no consumidor.
+
+Projetos podem informar um webhook HTTPS público. O Hub envia `discovery.sources` após persistir novas fontes. Use o ID da execução para deduplicar a entrega em seu receptor. Redirecionamentos ficam bloqueados e uma falha de entrega é registrada na execução. O monitoramento adaptativo usa as evidências disponíveis e respeita as frequências mínimas configuradas.
+
+### TypeScript e Node.js
+
+```ts
+import { createHubClient } from 'free-search-hub';
+
+const hub = createHubClient({
+  baseUrl: process.env.SEARCH_HUB_URL!,
+  apiKey: process.env.SEARCH_HUB_API_KEY!,
+});
+const result = await hub.search({ query: 'documentação TypeScript', options: { maxResults: 3 } });
+const sources = await hub.sources({ minScore: 70, status: 'available' });
+console.log(result.results.map(row => row.url), sources.total);
+// Após avaliar a relevância de um resultado entregue pela API:
+if (result.execution && result.results[0]) {
+  await hub.feedback({ searchId: result.execution.id, url: result.results[0].url, status: 'accepted' });
+}
+```
+
+### HTTP com cURL
+
+```bash
+curl -fsS "$SEARCH_HUB_URL/api/search" \
+  -H "Authorization: Bearer $SEARCH_HUB_API_KEY" \
+  -H "Content-Type: application/json" \
+  --data '{"query":"documentação TypeScript","options":{"maxResults":3}}'
+curl -fsS "$SEARCH_HUB_URL/api/sources?minScore=70&status=available" \
+  -H "Authorization: Bearer $SEARCH_HUB_API_KEY"
+```
+
+### Python
+
+```python
+import json
+import os
+from urllib.request import Request, urlopen
+
+base = os.environ["SEARCH_HUB_URL"].rstrip("/")
+key = os.environ["SEARCH_HUB_API_KEY"]
+request = Request(
+    f"{base}/api/search",
+    data=json.dumps({"query": "documentação TypeScript", "options": {"maxResults": 3}}).encode(),
+    headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+    method="POST",
+)
+with urlopen(request, timeout=15) as response:
+    print([row["url"] for row in json.load(response)["results"]])
+```

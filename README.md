@@ -56,6 +56,10 @@ O Discovery Engine alterna consultas definidas e geradas por projeto. A cada cic
 
 A rota administrativa `POST /api/admin/consumers/:id/validation-key` emite uma chave individual com validade de 15 minutos para testar os clientes de pesquisa e métricas. A chave de operação do consumidor continua válida durante o teste.
 
+Em [Entrar no Hub](https://free-search-hub.alfredogomes1995.workers.dev/login), use **Criar conta** para cadastrar um projeto, configurar descoberta e emitir sua chave de API. O painel administrativo também cadastra, renomeia, pausa, reativa, define cotas e exclui consumidores. [Operação e exemplos da API](./OPERACAO.md)
+
+O Discovery Engine classifica fontes de 0 a 100 com evidências de relevância, disponibilidade, conteúdo, estabilidade, atividade e feedback. Projetos podem ajustar os pesos, o score mínimo e o monitoramento adaptativo. O feedback exige um resultado entregue à mesma chave e influencia a descoberta daquele projeto. Os agregados de pesquisas preservam até 400 dias, mesmo quando o histórico detalhado atinge 5.000 entradas.
+
 ### Detalhes dos provedores com chave
 
 | Provedor | Base URL | Autenticação |

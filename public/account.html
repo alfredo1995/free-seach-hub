@@ -58,6 +58,10 @@
           <div class="form-group"><label for="webhookUrl">Webhook HTTPS opcional</label><input id="webhookUrl" name="webhookUrl" type="url"></div>
         </div>
         <p class="help-text">Separe valores múltiplos por vírgulas.</p>
+        <details>
+          <summary>Personalizar pesos do score</summary>
+          <div class="hub-form-grid" id="accountWeights"></div>
+        </details>
         <label><input type="checkbox" name="adaptiveSchedule" checked> Ajustar intervalos com base nos resultados</label>
         <label><input type="checkbox" name="paused"> Pausar descoberta</label>
         <div class="hub-actions">
