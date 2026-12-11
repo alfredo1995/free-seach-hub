@@ -1,5 +1,74 @@
 # Estado operacional do FREE SEARCH HUB
 
+## Etapa 2 em produção · 11 de dezembro de 2026
+
+O [painel público do Hub](https://free-search-hub.alfredogomes1995.workers.dev) e a API autenticada operam no Workers Free. O Worker em produção usa a versão `37740e91-9fea-478c-8020-4bba9608445d`. A medição final ocorreu às 15:12, horário de Brasília.
+
+| Indicador | Referência inicial da etapa | Medição final |
+| --- | ---: | ---: |
+| Adaptadores integrados | 21 no estado reportado, 25 no código inicial | 26 |
+| Provedores com resultados reais no reteste | 6 | 8 |
+| Fontes persistidas | 58 | 71 |
+| Pesquisas persistidas | 98 na medição inicial reportada, 229 após o reteste de entrada | 278 |
+| Testes aprovados | 256 no estado reportado | 261 |
+
+O histórico final continha 230 pesquisas com resultados, 48 falhas e cinco fallbacks efetivos. As verificações individuais incluíram buscas bloqueadas pela política de custo zero. O painel registrou 215 pesquisas e 17 fontes novas no dia, das quais 13 vieram dos quatro ciclos verificados nesta etapa.
+
+### Resultado individual em produção
+
+As consultas sem cache retornaram três links por provedor bem-sucedido. O tempo medido corresponde à tentativa do provedor. As consultas bloqueadas pelo Hub aparecem como HTTP 503 com o motivo da seleção.
+
+| Provedor | Resultado real |
+| --- | --- |
+| Brave | Bloqueado por política de cobrança e retenção vinculada à chave ainda sem confirmação. |
+| Tavily | Busca bloqueada. A consulta autenticada de saldo retornou 998 de 1.000 créditos, com teto PAYGO zero sem comprovação. |
+| Exa | O endpoint público respondeu HTTP 403. |
+| Jina | Busca bloqueada pela política de cobrança da chave. O acesso anônimo já havia retornado HTTP 401. |
+| ScraperAPI | Busca bloqueada. A conta reportou 4.925 de 5.000 créditos, sem confirmar o tratamento de excedentes. |
+| ScrapingBee | Busca bloqueada. A conta reportou 973 de 1.000 créditos de uma oferta experimental. |
+| ZenRows | Busca bloqueada. A edição associada à chave atual permaneceu sem confirmação. |
+| Apify | Busca bloqueada. A consulta autenticada ao Actor configurado havia retornado HTTP 404 e o preço ficou sem confirmação. |
+| Zyte | Busca bloqueada. A oferta documentada é temporária e falta comprovação de gratuidade recorrente. |
+| Firecrawl | 3 links em 623 ms, com 2 créditos na chamada. A conta informou 840 de 1.000 créditos e plano Free. |
+| Context.dev | O teste inicial da etapa recebeu HTTP 429. O reteste respeitou o `Retry-After` até 21:00 de Brasília. |
+| Linkup | Busca bloqueada. Renovação dos créditos e limite de cobrança permanecem sem confirmação. |
+| SearchAPI | Busca bloqueada. A conta reportou 99 créditos com franquia mensal sem comprovação. |
+| Serper | Busca bloqueada. Saldo e recarga da chave atual ficaram sem confirmação. |
+| You.com | O perfil público respondeu HTTP 429. |
+| Parallel | 3 links em 573 ms na consulta individual. Entregou os links que originaram as 13 novas fontes dos consumidores. |
+| Crawl4AI | A modalidade Cloud está sem credencial no Worker. |
+| DuckDuckGo | Retornou 3 links no reteste inicial e apresentou desafio automatizado no reteste final. |
+| RSS | 3 links do feed do Node.js em 121 ms. |
+| Atom | 3 links do Go Blog em 589 ms. |
+| Sitemap | 3 links do sitemap do Node.js em 132 ms. |
+| LangSearch | 3 links em 4.132 ms, com 1.046 tokens reportados. Limite local de 33 chamadas por dia. |
+| HasData | Adaptador corrigido para ler `organicResults[].link`. Busca bloqueada enquanto as condições da conta permanecem sem comprovação. |
+| Browserbase | A chave local autenticou a consulta de projetos. Busca bloqueada enquanto o plano e a cobrança de excedentes da chave permanecem sem confirmação. |
+| SocialCrawl | 3 links em 1.006 ms. A chamada usou 2 créditos. O saldo posterior foi de 96 créditos, com recarga desativada e ausência de cartão. |
+| APISH | Entrada de catálogo sem adaptador. As consultas DNS de `api.apish.io` e `apish.io` retornaram `ENOTFOUND`. |
+| Hacker News | 3 links de histórias em 342 ms pela API pública do Algolia, incluindo uma publicação da equipe TypeScript. |
+
+O teste de fallback após o último deploy enviou o sitemap do Node.js à categoria de descoberta. RSS registrou incompatibilidade de formato e Sitemap retornou três links. RSS, Atom e Sitemap permaneceram disponíveis. A classificação de formato preserva o circuit breaker e a observação global do provedor.
+
+### Descoberta e consumidores
+
+| Consumidor | Pesquisas hoje | Fontes novas | Total no projeto ativo | Ciclos automáticos |
+| --- | ---: | ---: | ---: | --- |
+| JOB AGENT AI | 6 | 7 | 17 | 15:04 e 15:10, com 4 e 3 fontes adicionadas |
+| SENHA FREEROLL POKER | 12 | 6 | 18 | 15:05 e 15:11, com 3 e 3 fontes adicionadas |
+
+Os quatro ciclos concluíram com sucesso, registraram dez domínios inéditos em seus projetos e persistiram na base SQLite através dos deploys. Entre as fontes confirmadas estão RemoteLanders, a página de carreiras da Halliburton, PokerNews, FreerollTracker e a agenda da Americas Cardroom. Os dois projetos passaram para 30 minutos entre execuções, com a próxima janela às 15:41. O Cron da Cloudflare verifica os vencimentos a cada minuto.
+
+Os clientes originais de ambos os repositórios retornaram cinco links cada do Hub publicado. O teste usou uma chave temporária individual de 15 minutos para cada identidade existente. O endpoint `GET /api/metrics` confirmou a atribuição e o isolamento dos totais, e as chaves de operação permaneceram válidas. [Cliente Job Agent AI](https://github.com/alfredo1995/job-agent-ai/commit/e77b0bf) · [Cliente Senha Freeroll](https://github.com/alfredo1995/poker-senha-freeroll/commit/f753560)
+
+### Infraestrutura, validação e evidências
+
+- Às 15:11 a conta tinha zero assinaturas pagas e usava as 64 variáveis permitidas no Workers Free. A janela medida desde 00:00 UTC mostrou 1.187 invocações do Hub e 1.630 na conta, de 100.000 diárias. Os Durable Objects da conta registraram 60.821 leituras e 3.694 gravações, de 5 milhões e 100 mil diárias, respectivamente. [Limites do Workers](https://developers.cloudflare.com/workers/platform/limits/) · [Limites de Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+- Passaram 253 testes unitários e oito de integração com rede externa, TypeScript, ESLint, build, empacotamento npm e dry-run do Worker. O emulador importou uma cópia isolada e reconheceu a mesma execução agendada e suas quatro fontes após reiniciar. O hash da base operacional local coincidiu com o da cópia. O pacote instalado em diretório isolado retornou três links reais pelo Hacker News.
+- O Edge validou 11 telas, três telas em viewport mobile de 390 px, os três períodos de produtividade e nove resultados em uma pesquisa web. Os campos de chaves foram mascarados e o navegador registrou zero erros de página. As capturas estão em `C:\Users\7\Downloads\Evidencias\FREE-SEARCH-HUB\2026-12-11-etapa-2\edge-final\`. A pasta do nível imediatamente anterior contém os relatórios HTTP e as provas de Cron, cotas, fallback e clientes.
+- O gráfico de pesquisas usa o histórico retido de até 5.000 pesquisas, com janela padrão de 30 dias. A atribuição de novas fontes a provedores começa nesta versão. Cotas e perfis públicos de pesquisa podem variar por IP. Os provedores sem confirmação de custo zero permanecem bloqueados.
+- Commits publicados e implantados. [Descoberta e operação](https://github.com/alfredo1995/free-seach-hub/commit/bbc8557) · [Limite do Workers Free](https://github.com/alfredo1995/free-seach-hub/commit/acf4688) · [Validação de consumidores](https://github.com/alfredo1995/free-seach-hub/commit/6a3b7b6) · [Falhas de formato no fallback](https://github.com/alfredo1995/free-seach-hub/commit/9d4638d)
+
 ## Produção · 11 de dezembro de 2026
 
 O Hub está publicado em [free-search-hub.alfredogomes1995.workers.dev](https://free-search-hub.alfredogomes1995.workers.dev), com [API de pesquisa autenticada](https://free-search-hub.alfredogomes1995.workers.dev/api/search) e [health público](https://free-search-hub.alfredogomes1995.workers.dev/api/health). Cloudflare Static Assets serve o painel e um Durable Object SQLite guarda as configurações, cotas, cache, histórico e descoberta. A conta retornou zero assinaturas pagas e a implantação permaneceu no Workers Free. [Limites do Workers](https://developers.cloudflare.com/workers/platform/limits/) · [Preços de Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/)
