@@ -38,7 +38,7 @@ export class HubObject implements Fetcher {
   private initialize() {
     if (this.service) return this.service;
     const config = resolveAppConfig();
-    this.service = createHubService({ ...config, server: { ...config.server, nodeEnv: 'production' } }, {
+    this.service = createHubService({ ...config, server: { ...config.server, nodeEnv: 'production', logLevel: 'warn' } }, {
       storage: this.storage,
       scheduleDiscovery: false,
     }).then(service => {

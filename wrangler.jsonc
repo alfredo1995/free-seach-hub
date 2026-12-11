@@ -16,6 +16,5 @@
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["HubObject"] }
   ],
-  "triggers": { "crons": ["* * * * *"] },
-  "vars": { "NODE_ENV": "production", "LOG_LEVEL": "warn" }
+  "triggers": { "crons": ["* * * * *"] }
 }
