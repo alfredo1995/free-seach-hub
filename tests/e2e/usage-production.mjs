@@ -29,6 +29,10 @@ let services;
 const started = Date.now();
 const deployedAt = process.env.FSH_DEPLOYED_AT ? Date.parse(process.env.FSH_DEPLOYED_AT) : 0;
 const mandatoryCollectors = ['free-search-hub', 'github', 'job-production', 'poker-production', 'firecrawl'];
+const requiredBalances = ['scrapingbee', 'searchapi'];
+const privateBalancesReady = services => requiredBalances.every(id =>
+  services.find(row => row.id === id)?.quotas.some(quota =>
+    quota.source === 'official' && quota.available != null && quota.evidence.includes('via Worker privado')));
 let consecutive = [];
 while (Date.now() - started < 15 * 60000) {
   overview = await checked('usage/overview');
@@ -43,13 +47,15 @@ while (Date.now() - started < 15 * 60000) {
     if (cycle.collected.length) consecutive.push(cycle);
     if (consecutive.length === 3) break;
   }
-  const verified = mandatoryCollectors.every(id => services.find(row => row.id === id)?.quotas.some(quota => quota.used != null));
+  const verified = privateBalancesReady(services) &&
+    mandatoryCollectors.every(id => services.find(row => row.id === id)?.quotas.some(quota => quota.used != null));
   console.log(JSON.stringify({ at: new Date().toISOString(), consecutive: consecutive.length, monitor: overview.operational, verified }));
   if (consecutive.length >= 3 && verified) break;
   await setTimeout(15000);
 }
 assert.equal(consecutive.length, 3);
 for (const id of mandatoryCollectors) assert.ok(services.find(row => row.id === id)?.quotas.some(quota => quota.used != null), id);
+assert.ok(privateBalancesReady(services), 'Saldos oficiais retornados pelo Worker auxiliar');
 const git = services.find(row => row.id === 'github');
 const comparisons = [];
 for (const [project, repo] of projects.map((project, index) => [project, ['free-seach-hub', 'job-agent-ai', 'poker-senha-freeroll'][index]])) {
@@ -90,7 +96,7 @@ await writeFile(join(folder, 'producao.json'), JSON.stringify({
   checkedAt: new Date().toISOString(), base, overview: { ...overview, recentCycles: undefined }, consecutive, comparisons, checks, isolation,
   services: services.map(({ id, coverage, state, billing, sync, quotas }) => ({
     id, coverage, state, billing, lastSuccess: sync?.lastSuccess, quotas: quotas.map(({
-      id: metric, project, source, unit, observedAt, used, limit, available, resetAt, window, status, stale,
-    }) => ({ metric, project, source, unit, observedAt, used, limit, available, resetAt, window, status, stale })),
+      id: metric, project, source, evidence, unit, observedAt, used, limit, available, resetAt, window, status, stale,
+    }) => ({ metric, project, source, evidence, unit, observedAt, used, limit, available, resetAt, window, status, stale })),
   })),
 }, null, 2) + '\n');

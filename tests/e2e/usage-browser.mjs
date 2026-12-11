@@ -31,6 +31,8 @@ async function visit(device, viewport) {
   const signed = await context.request.post(url('/api/admin/session'), { headers: { Authorization: 'Bearer ' + admin } });
   assert.equal(signed.status(), 200);
   assert.equal((await signed.json()).authenticated, true);
+  const capture = name => page.screenshot({ path: join(folder, device + '-' + name + '.png'), animations: 'disabled',
+    maskColor: '#dce5ed', mask: ['#apiKeyDisplay', '#userInfo', '#ownerAdminKey', '#loginAdminKey'].map(selector => page.locator(selector)) });
 
   for (const [view, heading] of views) {
     const response = await page.goto(url('/admin#usage-' + view));
@@ -40,9 +42,19 @@ async function visit(device, viewport) {
     await root.locator('.usage-card').first().waitFor();
     assert.equal(await page.locator('#pageError').isVisible(), false);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.screenshot({ path: join(folder, device + '-' + view + '.png'), animations: 'disabled', maskColor: '#dce5ed',
-      mask: ['#apiKeyDisplay', '#userInfo', '#ownerAdminKey', '#loginAdminKey'].map(selector => page.locator(selector)) });
+    await capture(view);
     delivered.push({ device, view, url: page.url() });
+  }
+
+  if (device === 'desktop' && process.env.FSH_BROWSER_WRITE_TEST !== '1') {
+    await page.goto(url('/admin#usage-services'));
+    await page.getByRole('button', { name: 'GitHub e GitHub Actions', exact: true }).click();
+    await page.getByRole('heading', { name: 'GitHub e GitHub Actions', exact: true }).waitFor();
+    await capture('service-github');
+    await page.goto(url('/admin#usage-projects'));
+    await page.getByRole('button', { name: 'JOB AGENT AI', exact: true }).click();
+    await page.getByRole('heading', { name: 'JOB AGENT AI', exact: true }).waitFor();
+    await capture('project-job-agent');
   }
 
   if (device === 'desktop' && process.env.FSH_BROWSER_WRITE_TEST === '1') {

@@ -50,6 +50,21 @@ async function open(filename: string) {
 }
 
 describe('Usage Monitor', () => {
+  it('consulta o endpoint público com redirecionamentos manuais e recusa respostas de redirecionamento', async () => {
+    const project = seed.projects[0]!;
+    const service = serviceSchema.parse({ id: 'job-production', name: 'Aplicação', category: 'Operação', url: 'https://example.com',
+      adapter: 'production-health', target: 'job-agent-ai' });
+    const context = { service, now: new Date(now), projects: [{ ...project, id: 'job-agent-ai' }] };
+    const adapter = createUsageAdapters({}, async (url, options) => {
+      expect(String(url)).toBe('https://job-agent-ai.alfredogomes1995.workers.dev/api/health');
+      expect(options?.redirect).toBe('manual');
+      return Response.json({ status: 'ok' });
+    });
+    expect((await adapter['production-health']!.collect(context)).readings).toMatchObject([{ used: 1 }]);
+    const redirected = createUsageAdapters({}, async () => Response.redirect('https://example.com', 302));
+    await expect(redirected['production-health']!.collect(context)).rejects.toThrow('HTTP 302');
+  });
+
   it('registra eventos de forma idempotente, atribui por chave, retoma após renovar e persiste após reinício', async () => {
     const filename = await path();
     const { monitor, storage } = await open(filename);

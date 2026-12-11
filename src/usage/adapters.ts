@@ -38,7 +38,7 @@ function utcMonth(now: Date) {
 
 async function get<T>(fetcher: typeof fetch, url: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, token?: string, body?: object) {
   const response = await fetcher(url, {
-    redirect: 'error', signal: AbortSignal.timeout(5500), method: body ? 'POST' : 'GET',
+    redirect: 'manual', signal: AbortSignal.timeout(5500), method: body ? 'POST' : 'GET',
     headers: { ...publicHeaders, ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },

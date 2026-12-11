@@ -130,19 +130,26 @@ export async function createHubUsage(hub: SearchEngine, projectQuota: ProjectQuo
       const id = service.id as AccountProvider;
       const unit = Object.hasOwn(accountUnits, id) ? accountUnits[id] : undefined;
       let account;
+      let throughBinding = false;
       const extra = id === 'scrapingbee' ? credentials.usageScrapingbee : id === 'searchapi' ? credentials.usageSearchapi : undefined;
       let detail = configured ? 'Uso medido no Hub. Saldo oficial indisponível para esta modalidade.'
         : 'Provedor de busca desabilitado ou sem configuração.';
       const useBinding = telemetry && (id === 'scrapingbee' || id === 'searchapi');
       if (unit && (provider.canReadAccount || extra || useBinding)) {
         try {
-          if (provider.canReadAccount) account = await hub.readProviderAccount(id, 5000);
-          else if (extra) account = await readAccountUsage(id, extra, 5000);
-          else if (telemetry) {
-            const response = await telemetry.fetch(new Request('https://usage.internal/account/' + id));
-            if (!response.ok && response.status !== 404) throw new Error('HTTP ' + response.status);
-            if (response.ok) account = await response.json() as Awaited<ReturnType<typeof readAccountUsage>>;
+          if (useBinding && telemetry) {
+            try {
+              const response = await telemetry.fetch(new Request('https://usage.internal/account/' + id));
+              if (response.ok) {
+                account = await response.json() as Awaited<ReturnType<typeof readAccountUsage>>;
+                throughBinding = true;
+              } else if (!provider.canReadAccount && !extra && response.status !== 404) throw new Error('HTTP ' + response.status);
+            } catch (error) {
+              if (!provider.canReadAccount && !extra) throw error;
+            }
           }
+          if (!account && provider.canReadAccount) account = await hub.readProviderAccount(id, 5000);
+          else if (!account && extra) account = await readAccountUsage(id, extra, 5000);
           if (account) detail = 'Saldo oficial confirmado em endpoint de conta.';
         } catch {
           detail = configured ? 'Tentativas do Hub disponíveis. A leitura do saldo oficial falhou.' : 'A leitura do saldo oficial falhou.';
@@ -150,7 +157,7 @@ export async function createHubUsage(hub: SearchEngine, projectQuota: ProjectQuo
       }
       const reset = account?.resetAt && /T.+(Z|[+-]\d{2}:\d{2})$/.test(account.resetAt) ? Date.parse(account.resetAt) : NaN;
       const official = unit && account ? [reading(now, 'account-quota', 'Cota externa da conta', unit,
-        { source: 'official', evidence: provider.documentation + ' · endpoint de saldo da conta' },
+        { source: 'official', evidence: provider.documentation + ' · endpoint de saldo' + (throughBinding ? ' via Worker privado' : '') },
         { used: account.used, remaining: account.remaining, limit: account.limit && account.limit > 0 ? account.limit : undefined,
           resetAt: Number.isFinite(reset) ? new Date(reset).toISOString() : null,
           window: id === 'firecrawl' ? 'month' : id === 'socialcrawl' ? 'nonrenewing' : 'unknown',
