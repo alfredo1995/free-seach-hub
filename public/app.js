@@ -10,6 +10,7 @@ const label = {
   temporary_error: 'Temporariamente indisponível', quota_exhausted: 'Cota esgotada', circuit_open: 'Circuit breaker aberto',
   auth_error: 'Erro de autenticação', operational_error: 'Erro operacional', cost_blocked: 'Custo zero não confirmado',
   unimplemented: 'Sem adaptador', stale: 'Verificação vencida', unavailable: 'Indisponível', unchecked: 'Aguardando verificação',
+  excellent: 'Excelente', relevant: 'Relevante', potential: 'Potencial', low: 'Baixa relevância', unproductive: 'Improdutiva',
   search: 'Pesquisa web', scraping: 'Scraping', crawling: 'Crawling', discovery: 'Descoberta',
   required: 'Chave obrigatória', optional: 'Chave opcional', none: 'Sem chave',
   limited: 'Limitada', unknown: 'Desconhecida', unlimited: 'Sem cota de créditos do Hub', exhausted: 'Esgotada',
@@ -57,6 +58,10 @@ class AdminPanel {
   async checkSession() {
     try {
       let session = await this.api('/admin/session');
+      if (session.projectAccount) {
+        location.assign('/account');
+        return;
+      }
       if (!session.authenticated && ['localhost', '127.0.0.1'].includes(location.hostname)) {
         const local = await this.api('/admin/session', { method: 'POST', headers: { 'x-hub-local': '1' } });
         session = await this.api('/admin/session', { method: 'POST', headers: { Authorization: 'Bearer ' + local.adminApiKey } });
@@ -154,6 +159,41 @@ class AdminPanel {
         text(button, id(field).type === 'password' ? 'Mostrar' : 'Ocultar');
       };
     }
+    id('createConsumerForm').onsubmit = event => {
+      event.preventDefault();
+      void this.handle(async () => {
+        const created = await this.api('/admin/consumers', { method: 'POST', body: {
+          id: value('consumerIdInput'), label: value('consumerName'),
+        } });
+        id('consumerNewKey').value = created.apiKey;
+        id('consumerNewKeyLabel').hidden = false;
+        event.target.reset();
+        await this.loadSettings();
+      });
+    };
+    id('copyConsumerNewKey').onclick = () => this.handle(async () => {
+      await navigator.clipboard.writeText(id('consumerNewKey').value);
+      this.toast('Chave copiada');
+    });
+    id('consumerList').onclick = event => {
+      const button = event.target.closest('button[data-consumer]');
+      if (!button) return;
+      const name = button.dataset.consumer;
+      const task = button.dataset.action;
+      let body;
+      if (task === 'rename') {
+        const nextLabel = window.prompt('Novo nome do consumidor', button.dataset.label);
+        if (!nextLabel?.trim()) return;
+        body = { label: nextLabel.trim() };
+      } else if (task === 'remove') {
+        if (!window.confirm('Excluir o consumidor? A chave e o agendamento serão desativados.')) return;
+        body = { remove: true };
+      } else body = { paused: task === 'pause' };
+      void this.handle(async () => {
+        await this.api('/admin/consumers/' + encodeURIComponent(name), { method: 'PATCH', body });
+        await this.loadSettings();
+      });
+    };
     id('saveApiKeysBtn').onclick = () => this.handle(() => this.saveKeys());
     id('saveOriginsBtn').onclick = () => this.handle(async () => {
       await this.api('/admin/origins', { method: 'PUT', body: { origins: list(value('allowedOrigins')) } });
@@ -282,7 +322,7 @@ class AdminPanel {
   }
 
   async dashboard() {
-    const { providers, health, metrics, productivity } = await this.api('/admin/dashboard');
+    const { providers, health, metrics, productivity, fallback } = await this.api('/admin/dashboard');
     this.systemHealth(health);
     this.productivity = productivity;
     this.renderProductivity();
@@ -295,14 +335,27 @@ class AdminPanel {
     text('metricSuccessRate', metrics.totalSearches ? (100 * metrics.successfulSearches / metrics.totalSearches).toFixed(1) + '%' : '—');
     text('dashboardTotals', metrics.providerAttempts + ' tentativas · ' + metrics.cachedSearches + ' respostas em cache · ' +
       metrics.fallbacks + ' fallbacks · horário de Brasília');
+    const rate = (accepted, evaluated) => evaluated ? (100 * accepted / evaluated).toFixed(1) + '%' : '—';
+    html('qualityMetrics', [
+      ['Consumidores ativos', productivity.activeConsumers],
+      ['Provedores temporariamente indisponíveis', providers.filter(row => ['temporary_error', 'circuit_open'].includes(row.status)).length],
+      ['Resultados úteis confirmados', productivity.usefulResults], ['Fontes relevantes verificadas', productivity.relevantSources],
+      ['Fontes improdutivas', productivity.unproductiveSources],
+      ['Aproveitamento dos resultados avaliados', rate(productivity.usefulResults, productivity.evaluatedResults)],
+    ].map(([name, count]) => '<div class="metric-card"><div><span class="metric-value">' + esc(count) +
+      '</span><span class="metric-label">' + esc(name) + '</span></div></div>').join(''));
     html('dashboardProjects', productivity.projects.map(row => '<tr><td><strong>' + esc(row.label) + '</strong><br><small>' +
       esc(row.id) + '</small></td><td>' + row.searches + '</td><td>' + row.newSources + '</td><td>' + row.totalSources +
-      '</td><td>' + date(row.lastRun) + '</td><td>' + date(row.nextRun) + '</td></tr>').join('') ||
-      '<tr><td colspan="6">Nenhum projeto registrado.</td></tr>');
+      '</td><td>' + row.relevantSources + '</td><td>' + row.received + '</td><td>' + row.accepted + '</td><td>' + row.rejected +
+      '</td><td>' + rate(row.accepted, row.accepted + row.rejected) + '</td><td>' + date(row.lastRun) + '</td><td>' + date(row.nextRun) + '</td></tr>').join('') ||
+      '<tr><td colspan="11">Nenhum projeto registrado.</td></tr>');
     html('dashboardProviders', [...providers].sort((a, b) => Number(b.healthy) - Number(a.healthy) || a.name.localeCompare(b.name)).map(row => {
       const stats = metrics.providerBreakdown[row.name];
       const usage = productivity.usageByProvider[row.name];
       const account = row.quota.account;
+      const evaluated = productivity.feedbackByProvider[row.name];
+      const position = fallback.effectiveOrder.indexOf(row.name);
+      const reason = fallback.skipped.find(item => item.name === row.name)?.reason;
       const local = [row.quota.daily, row.quota.monthly].map((quota, index) => quota?.limit == null ? '' :
         quota.used + ' / ' + quota.limit + (index === 0 ? ' hoje' : ' no mês')).filter(Boolean);
       if (account?.remaining != null) local.push(account.remaining + ' créditos disponíveis');
@@ -313,7 +366,9 @@ class AdminPanel {
         (stats?.searches ?? 0) + '</td><td>' + (stats?.successes ?? 0) + '</td><td>' + (stats?.failures ?? 0) + '</td><td>' +
         (productivity.sourcesByProvider[row.name] ?? 0) + '</td><td>' +
         (stats ? Math.round(stats.avgLatencyMs) + ' ms' : '—') + '</td><td>' +
-        esc(local.join(' · ') || label[row.quota.state] || '—') + '</td><td>' + date(stats?.lastExecutionAt ?? row.observation?.timestamp) + '</td></tr>';
+        esc(local.join(' · ') || label[row.quota.state] || '—') + '</td><td>' + date(stats?.lastExecutionAt ?? row.observation?.timestamp) +
+        '</td><td>' + (evaluated?.accepted ?? 0) + '</td><td>' + rate(evaluated?.accepted ?? 0, (evaluated?.accepted ?? 0) + (evaluated?.rejected ?? 0)) +
+        '</td><td>' + (position >= 0 ? '#' + (position + 1) + ' no fallback' : esc(reason || 'Prioridade configurada ' + row.priority)) + '</td></tr>';
     }).join(''));
   }
 
@@ -592,12 +647,17 @@ class AdminPanel {
       ' <strong>' + esc(row.provider) + '</strong> ' + (row.latencyMs == null ? '' : row.latencyMs + ' ms') +
       '<p>' + esc(row.reason) + '</p><small>' + esc(row.id) + '</small></article>';
     if (route === 'sources') return '<article class="hub-entry"><h3>' + external(row.url, row.title) + '</h3><small>' +
-      esc(row.url) + '</small><p>' + esc(row.project + ' · ' + row.type) + ' · ' +
+      esc(row.url) + '</small><p>' + esc(row.project + ' · ' + row.type + ' · ' + (row.domain ?? '')) + ' · ' +
       (row.kind === 'source' ? 'Fonte permanente' : 'Conteúdo') + ' · relevância ' + Math.round(row.score * 100) +
       '% · última descoberta ' + date(row.lastSeen) + '</p><small>' + (row.lastChecked
         ? 'Verificada ' + date(row.lastChecked) + ' · ' + esc(label[row.availability] || 'Disponível') +
           (row.monitoringError ? ' · ' + esc(row.monitoringError) : '')
-        : 'Aguardando verificação') + (row.lastChanged ? ' · atualização detectada ' + date(row.lastChanged) : '') + '</small></article>';
+        : 'Aguardando verificação') + (row.lastChanged ? ' · atualização detectada ' + date(row.lastChanged) : '') + '</small>' +
+      (row.quality ? '<p><strong>' + row.quality.score + '/100</strong> · ' + esc(label[row.quality.classification]) +
+        ' · ' + row.usefulResults + ' resultados úteis · verificação a cada ' + row.monitoringMinutes + ' min</p>' +
+        (row.nextCheck ? '<small>Próxima verificação ' + date(row.nextCheck) + '</small>' : '') +
+        '<details><summary>Evidências</summary><ul>' + row.quality.reasons.map(reason =>
+          '<li>' + esc(reason.detail) + ' · ' + reason.value + '/100</li>').join('') + '</ul></details>' : '') + '</article>';
     return '<article class="hub-entry"><strong>' + esc(row.project) + '</strong> ' + tag(row.status) + ' · ' + label[row.trigger] +
       '<p>' + date(row.started) + ' → ' + date(row.ended) + ' · ' + row.found + ' encontradas · ' + row.added +
       ' novas' + (row.domainsAdded == null ? '' : ' · ' + row.domainsAdded + ' domínios inéditos') + '</p>' +
@@ -626,23 +686,32 @@ class AdminPanel {
       projectKeywords: row.keywords.join(', '), projectDomains: row.domains.join(', '),
       projectRelevance: row.minRelevance, projectLanguage: row.language,
       projectConsumer: row.consumerId, projectSearchProvider: row.searchProvider,
+      projectMinQuality: row.minQuality, projectMonitor: row.monitorMinutes,
     })) id(field).value = content ?? '';
     id('projectAutoQueries').checked = row.autoQueries === true;
+    id('projectAdaptive').checked = row.adaptiveSchedule === true;
+    id('projectPaused').checked = row.paused === true;
     id('projectTopic').focus();
   }
 
   async saveProject() {
+    const saved = this.projects.find(row => row.id === value('projectId')) ?? {};
+    const { nextRun, lastRun, cycles, ...previous } = saved;
     const seeds = list(value('projectSeeds'), '\n').map(line => {
       const [type, url] = line.split(/\s+/, 2);
       return { type, url };
     });
     await this.api('/discovery/projects', { method: 'PUT', body: {
+      ...previous,
       id: value('projectId'), topic: value('projectTopic'), queries: list(value('projectQueries'), '\n'), seeds,
       autoQueries: id('projectAutoQueries').checked,
       intervalMinutes: Number(value('projectInterval')) || null, maxResults: Number(value('projectMax')),
       keywords: list(value('projectKeywords')), domains: list(value('projectDomains')),
       minRelevance: Number(value('projectRelevance')), language: value('projectLanguage') || undefined,
       consumerId: value('projectConsumer') || undefined, searchProvider: value('projectSearchProvider') || undefined,
+      minQuality: value('projectMinQuality') ? Number(value('projectMinQuality')) : undefined,
+      monitorMinutes: Number(value('projectMonitor')) || undefined,
+      adaptiveSchedule: id('projectAdaptive').checked, paused: id('projectPaused').checked,
     } });
     await this.loadProjects();
     this.toast('Projeto salvo');
@@ -661,7 +730,13 @@ class AdminPanel {
     id('allowedOrigins').value = settings.allowedOrigins.join(', ');
     text('keyValue', '••••••••' + settings.apiKey.slice(-4));
     const { consumers } = await this.api('/admin/consumers');
-    html('consumerList', consumers.map(row => '<li>' + esc(row.label) + ' · ' + esc(row.id) + '</li>').join('') ||
+    html('consumerList', consumers.map(row => {
+      const attrs = ' data-consumer="' + esc(row.id) + '"';
+      return '<li><strong>' + esc(row.label) + '</strong> · ' + esc(row.id) + ' · ' + (row.paused ? 'Pausado' : 'Ativo') +
+        '<div class="hub-actions">' + action('Editar nome', attrs + ' data-action="rename" data-label="' + esc(row.label) + '"') +
+        action(row.paused ? 'Reativar' : 'Pausar', attrs + ' data-action="' + (row.paused ? 'resume' : 'pause') + '"') +
+        action('Excluir', attrs + ' data-action="remove"') + '</div></li>';
+    }).join('') ||
       '<li>Nenhum consumidor com chave individual.</li>');
   }
 

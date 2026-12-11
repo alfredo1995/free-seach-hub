@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conta de projeto · FREE SEARCH HUB</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/account.js" defer></script>
+</head>
+<body>
+  <main class="account-layout">
+    <header class="account-heading">
+      <div><p class="account-brand">FREE SEARCH HUB</p><h1 id="accountTitle">Conta de projeto</h1></div>
+      <button type="button" class="btn btn-secondary" id="accountLogout">Sair</button>
+    </header>
+    <p id="accountStatus" role="status"></p>
+    <div class="metrics-grid">
+      <div class="metric-card"><div><span id="accountSearches" class="metric-value">—</span><span class="metric-label">Pesquisas registradas</span></div></div>
+      <div class="metric-card"><div><span id="accountProducts" class="metric-value">—</span><span class="metric-label">Pesquisas com resultados</span></div></div>
+      <div class="metric-card"><div><span id="accountQuota" class="metric-value">—</span><span class="metric-label">Pesquisas grátis restantes hoje</span></div></div>
+    </div>
+    <section class="card">
+      <div class="card-header"><h2>Chave de API</h2></div>
+      <div class="card-body account-section">
+        <p>Identificador do projeto <strong id="accountId">—</strong></p>
+        <p>Use a chave no cabeçalho <code>Authorization: Bearer …</code> em <code>POST /api/search</code> ou <code>GET /api/metrics</code>.</p>
+        <div class="hub-actions"><button class="btn btn-primary" type="button" id="generateKey" disabled>Gerar chave</button></div>
+        <div id="issuedKey" class="account-issued-key" hidden>
+          <label for="projectKey">Guarde a chave em local seguro. Ela é exibida somente nesta emissão.</label>
+          <input type="password" id="projectKey" readonly autocomplete="off">
+          <div class="hub-actions">
+            <button class="btn btn-secondary" type="button" id="toggleProjectKey">Mostrar</button>
+            <button class="btn btn-secondary" type="button" id="copyProjectKey">Copiar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card" aria-labelledby="discoveryTitle">
+      <div class="card-header"><h2 id="discoveryTitle">Configurar descoberta</h2></div>
+      <form id="accountProject" class="card-body account-section">
+        <div class="form-group"><label for="objective">Objetivo do projeto</label><input id="objective" name="topic" maxlength="500" required></div>
+        <div class="hub-form-grid">
+          <div class="form-group"><label for="categories">Categorias</label><input id="categories" name="categories"></div>
+          <div class="form-group"><label for="keywords">Palavras-chave</label><input id="keywords" name="keywords"></div>
+          <div class="form-group"><label for="negativeKeywords">Palavras-chave excluídas</label><input id="negativeKeywords" name="negativeKeywords"></div>
+          <div class="form-group"><label for="relatedTerms">Sinônimos e outros idiomas</label><input id="relatedTerms" name="relatedTerms"></div>
+          <div class="form-group"><label for="languages">Idiomas</label><input id="languages" name="languages" placeholder="pt-BR, en"></div>
+          <div class="form-group"><label for="regions">Regiões</label><input id="regions" name="regions" placeholder="BR, US"></div>
+          <div class="form-group"><label for="preferredDomains">Domínios preferenciais</label><input id="preferredDomains" name="preferredDomains"></div>
+          <div class="form-group"><label for="excludedDomains">Domínios excluídos</label><input id="excludedDomains" name="excludedDomains"></div>
+          <div class="form-group"><label for="sourceTypes">Tipos de fonte</label><input id="sourceTypes" name="sourceTypes" placeholder="web, html, rss, atom, sitemap, api"></div>
+          <div class="form-group"><label for="seed">Semente pública opcional</label><input id="seed" name="seed" placeholder="rss https://exemplo.org/feed.xml"></div>
+          <div class="form-group"><label for="intervalMinutes">Intervalo de descoberta em minutos</label><input id="intervalMinutes" name="intervalMinutes" type="number" min="30" max="43200" placeholder="Manual"></div>
+          <div class="form-group"><label for="monitorMinutes">Intervalo mínimo de verificação em minutos</label><input id="monitorMinutes" name="monitorMinutes" type="number" min="15" max="43200" placeholder="Adaptativo"></div>
+          <div class="form-group"><label for="minQuality">Score mínimo</label><input id="minQuality" name="minQuality" type="number" min="0" max="100" value="50"></div>
+          <div class="form-group"><label for="maxResults">Máximo de fontes por busca</label><input id="maxResults" name="maxResults" type="number" min="1" max="50" value="10"></div>
+          <div class="form-group"><label for="webhookUrl">Webhook HTTPS opcional</label><input id="webhookUrl" name="webhookUrl" type="url"></div>
+        </div>
+        <p class="help-text">Separe valores múltiplos por vírgulas.</p>
+        <label><input type="checkbox" name="adaptiveSchedule" checked> Ajustar intervalos com base nos resultados</label>
+        <label><input type="checkbox" name="paused"> Pausar descoberta</label>
+        <div class="hub-actions">
+          <button class="btn btn-primary" type="submit">Salvar configuração</button>
+          <button class="btn btn-secondary" id="accountRun" type="button" disabled>Executar agora</button>
+        </div>
+        <p id="projectSchedule"></p>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

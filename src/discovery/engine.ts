@@ -2,18 +2,37 @@ import { createHash, randomUUID } from 'node:crypto';
 import { load } from 'cheerio';
 import { z } from 'zod';
 import type { SearchEngine } from '@/core/search-engine';
-import { errorMessage, SearchExecutionError, writeState } from '@/core/operations';
-import { fetchPublicText, publicUrl } from '@/utils/public-fetch';
+import { errorMessage, type SearchExecution, SearchExecutionError, writeState } from '@/core/operations';
+import { fetchPublicText, postPublicJson, publicUrl } from '@/utils/public-fetch';
+import { feedbackAccepted, type FeedbackStatus, monitoringMinutes, qualityWeights, scoreSource } from './quality';
 
 const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
 const input = z.string().trim().min(1).max(500);
+const domain = z.string().toLowerCase().regex(/^[a-z0-9.-]+$/).max(253);
 export const discoveryProjectSchema = z.object({
   id: slug,
   topic: input,
   queries: z.array(input).max(10).default([]),
   autoQueries: z.boolean().optional(),
   keywords: z.array(input).max(25).default([]),
-  domains: z.array(z.string().toLowerCase().regex(/^[a-z0-9.-]+$/).max(253)).max(25).default([]),
+  domains: z.array(domain).max(25).default([]),
+  preferredDomains: z.array(domain).max(25).optional(),
+  excludedDomains: z.array(domain).max(25).optional(),
+  negativeKeywords: z.array(input).max(25).optional(),
+  categories: z.array(input).max(12).optional(),
+  relatedTerms: z.array(input).max(25).optional(),
+  languages: z.array(z.string().regex(/^[a-z]{2,3}(-[a-z]{2})?$/i)).max(5).optional(),
+  regions: z.array(z.string().regex(/^[a-z]{2}(-[a-z]{2})?$/i)).max(5).optional(),
+  sourceTypes: z.array(z.enum(['rss', 'atom', 'sitemap', 'html', 'web', 'api'])).min(1).max(6).optional(),
+  monitorMinutes: z.number().int().min(15).max(43200).optional(),
+  maxQueries: z.number().int().min(1).max(10).optional(),
+  minQuality: z.number().int().min(0).max(100).optional(),
+  qualityWeights: qualityWeights.optional(),
+  adaptiveSchedule: z.boolean().optional(),
+  paused: z.boolean().optional(),
+  webhookUrl: z.string().url().max(2000).refine(value => {
+    try { return publicUrl(value).protocol === 'https:'; } catch { return false; }
+  }, 'Informe um webhook HTTPS público').optional(),
   seeds: z.array(z.object({
     type: z.enum(['rss', 'atom', 'sitemap', 'html']),
     url: z.string().url().max(2000).refine(value => {
@@ -47,6 +66,11 @@ interface DiscoveredSource {
   discoveredFrom?: string;
   lastAvailable?: string;
   consecutiveFailures?: number;
+  checks?: number;
+  successfulChecks?: number;
+  changes?: number;
+  contentLength?: number;
+  query?: string;
 }
 
 interface DiscoveryRun {
@@ -66,6 +90,19 @@ interface DiscoveryRun {
   domainsAdded?: number;
   providerSearches?: Record<string, number>;
   unavailableCandidates?: string[];
+  queryResults?: Array<{ query: string; received: number; added: number }>;
+  webhook?: 'delivered' | 'failed';
+}
+
+export interface DiscoveryFeedback {
+  searchId: string;
+  consumer: string;
+  project?: string;
+  query: string;
+  provider: string;
+  url: string;
+  status: FeedbackStatus;
+  at: string;
 }
 
 type ScheduledProject = DiscoveryProject & { nextRun?: string; cycles?: number };
@@ -73,6 +110,7 @@ interface DiscoveryState {
   projects: ScheduledProject[];
   sources: DiscoveredSource[];
   runs: DiscoveryRun[];
+  feedback?: DiscoveryFeedback[];
 }
 
 export function normalizeSourceUrl(raw: string, base?: string): string {
@@ -100,7 +138,6 @@ const urlKey = (href: string) => {
   return hostKey(href) + url.pathname.replace(/\/$/, '') + url.search;
 };
 const day = 86400000;
-const recheckDelay = (source: DiscoveredSource) => source.monitoringError ? 3600000 : day;
 const availability = (source: DiscoveredSource, now: number) => source.monitoringError ? 'unavailable'
   : !source.lastChecked ? 'unchecked'
     : now - Date.parse(source.lastChecked) > 7 * day ? 'stale' : 'available';
@@ -112,7 +149,10 @@ export class DiscoveryEngine {
   private stopped = false;
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly hub: SearchEngine) {}
+  constructor(private readonly hub: SearchEngine, private readonly controls?: {
+    active: (consumer: string) => boolean;
+    reserve: (consumer: string) => Promise<boolean>;
+  }) {}
 
   async initialize(schedule = true): Promise<void> {
     await this.hub.initialize();
@@ -137,7 +177,7 @@ export class DiscoveryEngine {
   async runDue(now = Date.now()) {
     if (this.active || this.stopped) return;
     const due = this.state.projects
-      .filter(project => project.nextRun && Date.parse(project.nextRun) <= now)
+      .filter(project => this.isActive(project) && project.nextRun && Date.parse(project.nextRun) <= now)
       .sort((a, b) => a.nextRun!.localeCompare(b.nextRun!))[0];
     if (due) return this.run(due.id, 'scheduled');
   }
@@ -159,10 +199,56 @@ export class DiscoveryEngine {
     return this.state.projects.map(project => ({ ...project, lastRun: latest.get(project.id) }));
   }
 
+  private isActive(project: DiscoveryProject) {
+    return !project.paused && (!project.consumerId || !this.controls || this.controls.active(project.consumerId));
+  }
+
+  feedback(consumer?: string) {
+    return (this.state.feedback ?? []).filter(row => !consumer || row.consumer === consumer);
+  }
+
+  async recordFeedback(execution: SearchExecution, url: string, status: FeedbackStatus) {
+    const consumer = execution.consumer!;
+    const project = execution.project ?? this.state.projects.find(row => row.consumerId === consumer)?.id;
+    const normalized = normalizeSourceUrl(url);
+    return this.change(state => {
+      const events = state.feedback ?? [];
+      const index = events.findIndex(row => row.searchId === execution.id && urlKey(row.url) === urlKey(normalized));
+      const previous = events[index];
+      if (previous?.status === status) return previous;
+      const row: DiscoveryFeedback = { searchId: execution.id, consumer, project, query: execution.query,
+        provider: execution.provider!, url: normalized, status, at: new Date().toISOString() };
+      state.feedback = [...events.filter((_, position) => position !== index).slice(-4999), row];
+      return row;
+    });
+  }
+
+  private sourceFeedback(project?: string) {
+    const byUrl = new Map<string, FeedbackStatus[]>();
+    for (const entry of this.state.feedback ?? []) {
+      if (!entry.project || project && entry.project !== project) continue;
+      const key = entry.project + ' ' + urlKey(entry.url);
+      const values = byUrl.get(key) ?? [];
+      values.push(entry.status);
+      byUrl.set(key, values);
+    }
+    return byUrl;
+  }
+
   sources(project?: string) {
+    const feedback = this.sourceFeedback(project);
+    const definitions = new Map(this.state.projects.map(row => [row.id, row]));
     return this.state.sources.filter(row => !project || row.project === project)
       .map(source => {
-        const row = { ...source, kind: source.kind ?? sourceKind(source.url, source.type), availability: availability(source, Date.now()) };
+        const definition = definitions.get(source.project);
+        const history = feedback.get(source.project + ' ' + urlKey(source.url)) ?? [];
+        const quality = scoreSource(source, history, definition?.qualityWeights);
+        const frequency = monitoringMinutes(source, quality.score, Boolean(definition?.adaptiveSchedule), definition?.monitorMinutes);
+        const row = {
+          ...source, kind: source.kind ?? sourceKind(source.url, source.type), availability: availability(source, Date.now()),
+          quality, domain: hostKey(source.url), monitoringMinutes: frequency, usefulResults: history.filter(feedbackAccepted).length,
+          nextCheck: source.lastChecked ? new Date(Date.parse(source.lastChecked) + frequency * 60000).toISOString() : undefined,
+        };
         delete row.fingerprint;
         return row;
       });
@@ -171,7 +257,8 @@ export class DiscoveryEngine {
 
   async saveProject(project: DiscoveryProject) {
     return this.change(state => {
-      const nextRun = project.intervalMinutes ? new Date(Date.now() + project.intervalMinutes * 60000).toISOString() : undefined;
+      const nextRun = this.isActive(project) && project.intervalMinutes
+        ? new Date(Date.now() + project.intervalMinutes * 60000).toISOString() : undefined;
       const index = state.projects.findIndex(entry => entry.id === project.id);
       const row = { ...project, nextRun, cycles: state.projects[index]?.cycles };
       if (index < 0) state.projects.push(row);
@@ -183,6 +270,7 @@ export class DiscoveryEngine {
   run(id: string, trigger: DiscoveryRun['trigger'] = 'manual'): Promise<DiscoveryRun> {
     const project = this.state.projects.find(row => row.id === id);
     if (!project) return Promise.reject(Object.assign(new Error('Projeto inexistente'), { statusCode: 404 }));
+    if (!this.isActive(project)) return Promise.reject(Object.assign(new Error('Projeto pausado'), { statusCode: 409 }));
     if (this.active || this.stopped) return Promise.reject(Object.assign(new Error('Discovery já está em execução'), { statusCode: 409 }));
     this.active = this.execute(project, trigger).finally(() => { this.active = undefined; });
     return this.active;
@@ -201,14 +289,38 @@ export class DiscoveryEngine {
     const domains = [...new Set([...project.domains, ...productive])];
     const open = [...new Set([
       project.topic,
-      ...project.keywords.map(keyword => `${project.topic} ${keyword}`),
+      ...[...project.keywords, ...(project.relatedTerms ?? []), ...(project.categories ?? [])].map(keyword => `${project.topic} ${keyword}`),
       ...project.keywords.map(keyword => `${keyword} ${project.topic}`),
     ].map(query => query.slice(0, 500)))].filter(query => !project.queries.includes(query));
-    const targeted = domains.map(domain => `${project.topic.slice(0, 240)} site:${domain}`);
+    const targeted = [...new Set([...(project.preferredDomains ?? []), ...domains])]
+      .map(domain => `${project.topic.slice(0, 240)} site:${domain}`);
     const previous = runs.find(run => run.generatedQueries?.length)?.generatedQueries?.[0];
     const pool = (previous && open.includes(previous) && targeted.length) || !open.length ? targeted : open;
     const last = runs.find(run => run.generatedQueries?.some(query => pool.includes(query)))?.generatedQueries?.[0];
     return pool.length ? [pool[(pool.indexOf(last ?? '') + 1) % pool.length]!] : [];
+  }
+
+  private selectScheduledQuery(project: ScheduledProject, generated: string[], history: DiscoveryRun[]) {
+    const candidates = [...new Set([...generated, ...project.queries])];
+    const past = history.flatMap(run => run.queryResults ?? []);
+    const reviews = this.feedback(project.consumerId).filter(row => row.project === project.id);
+    const ranked = candidates.map((query, index) => {
+      const results = past.filter(row => row.query === query);
+      const recent = results.slice(0, 2);
+      const votes = reviews.filter(row => row.query === query);
+      const accepted = votes.filter(row => feedbackAccepted(row.status)).length;
+      const score = (results.reduce((sum, row) => sum + row.added, 0) + 2 * accepted - (votes.length - accepted)) / (2 + results.length + votes.length);
+      return { query, index, score, experiments: results.length,
+        exhausted: recent.length === 2 && recent.every(row => row.added === 0) && !accepted,
+        recency: past.findIndex(row => row.query === query) };
+    });
+    const eligible = ranked.filter(row => !row.exhausted);
+    const pool = eligible.length ? eligible : ranked;
+    const exploring = (project.cycles ?? 0) % 3 !== 2;
+    pool.sort((a, b) => exploring
+      ? a.experiments - b.experiments || b.recency - a.recency || a.index - b.index
+      : b.score - a.score || b.recency - a.recency || a.index - b.index);
+    return pool[0]?.query;
   }
 
   private async check(source: DiscoveredSource) {
@@ -217,28 +329,43 @@ export class DiscoveryEngine {
     try {
       const page = await fetchPublicText(source.url, config);
       const fingerprint = createHash('sha256').update(page.text).digest('hex');
+      const changed = Boolean(source.fingerprint && source.fingerprint !== fingerprint);
+      const contentLength = page.text.slice(0, 10000).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().length;
       return {
         page,
-        source: { ...source, lastChecked, fingerprint,
-          lastChanged: source.fingerprint && source.fingerprint !== fingerprint ? lastChecked : source.lastChanged ?? lastChecked,
+        source: { ...source, lastChecked, fingerprint, contentLength, checks: (source.checks ?? 0) + 1,
+          successfulChecks: (source.successfulChecks ?? 0) + 1, changes: (source.changes ?? 0) + Number(changed),
+          lastChanged: changed ? lastChecked : source.lastChanged ?? lastChecked,
           lastAvailable: lastChecked, monitoringError: undefined, consecutiveFailures: 0 },
       };
     } catch (error) {
-      return { page: undefined, source: { ...source, lastChecked,
+      return { page: undefined, source: { ...source, lastChecked, checks: (source.checks ?? 0) + 1,
         consecutiveFailures: (source.consecutiveFailures ?? 0) + 1, monitoringError: errorMessage(error) } };
     }
   }
 
   private async execute(project: ScheduledProject, trigger: DiscoveryRun['trigger']) {
+    if (project.consumerId && this.controls && !await this.controls.reserve(project.consumerId)) {
+      if (trigger === 'scheduled') {
+        await this.change(state => {
+          const row = state.projects.find(entry => entry.id === project.id && entry.nextRun === project.nextRun);
+          if (row?.nextRun) row.nextRun = new Date(Date.now() + 3600000).toISOString();
+        });
+      }
+      throw Object.assign(new Error('Projeto sem cota de descoberta disponível'), { statusCode: 429 });
+    }
     const generatedQueries = this.generatedQueries(project);
     const run: DiscoveryRun = {
       id: randomUUID(), project: project.id, trigger, started: new Date().toISOString(),
       status: 'running', found: 0, added: 0, errors: [], searchIds: [],
-      generatedQueries, providerSearches: {},
+      generatedQueries, providerSearches: {}, queryResults: [],
     };
     await this.change(state => { state.runs = [...state.runs.slice(-999), structuredClone(run)]; });
     const found = new Map<string, DiscoveredSource>();
     const known = this.state.sources.filter(source => source.project === project.id);
+    const sourceFeedback = this.sourceFeedback(project.id);
+    const qualityOf = (row: DiscoveredSource) =>
+      scoreSource(row, sourceFeedback.get(project.id + ' ' + urlKey(row.url)) ?? [], project.qualityWeights).score;
     const knownUrls = new Map(known.map(source => [urlKey(source.url), source]));
     const knownDomains = new Set(known.map(source => hostKey(source.url)));
     const projectRuns = this.runs(project.id).slice(0, 50);
@@ -256,27 +383,40 @@ export class DiscoveryEngine {
         newByProvider.set(source.provider, (newByProvider.get(source.provider) ?? 0) + 1);
       }
     }
-    const yieldByProvider = Object.fromEntries([...newByProvider].map(([name, count]) => [name, count / (4 + (providerSearches.get(name) ?? 0))]));
+    const votes = this.feedback(project.consumerId).filter(row => row.project === project.id);
+    const evaluated = new Set([...newByProvider.keys(), ...votes.map(row => row.provider)]);
+    const yieldByProvider = Object.fromEntries([...evaluated].map(name => {
+      const feedback = votes.filter(row => row.provider === name);
+      const accepted = feedback.filter(row => feedbackAccepted(row.status)).length;
+      const novelty = (newByProvider.get(name) ?? 0) / (4 + (providerSearches.get(name) ?? 0));
+      return [name, novelty + (2 * accepted - (feedback.length - accepted)) / (4 + feedback.length)];
+    }));
     const terms = [...new Set(project.keywords.join(' ').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])];
     const topicTerms = project.topic.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [];
     let completed = 0;
-    const inScope = (url: string) => !project.domains.length || project.domains.some(domain => {
-      const host = new URL(url).hostname;
-      return host === domain || host.endsWith('.' + domain) || hostKey(url) === domain.replace(/^www\./, '');
-    });
-    const add = (raw: string, title: string, type: string, snippet = '', base?: string, provider?: string, discoveredFrom?: string) => {
+    const inDomain = (url: string, domain: string) => {
+      const host = hostKey(url);
+      const target = domain.replace(/^www\./, '');
+      return host === target || host.endsWith('.' + target);
+    };
+    const inScope = (url: string) => !project.excludedDomains?.some(domain => inDomain(url, domain))
+      && (!project.domains.length || project.domains.some(domain => inDomain(url, domain)));
+    const add = (raw: string, title: string, type: string, snippet = '', base?: string, provider?: string, discoveredFrom?: string, query?: string) => {
       try {
         const url = normalizeSourceUrl(raw, base);
         if (!inScope(url)) return;
+        if (project.sourceTypes && !project.sourceTypes.some(value => value === type)) return;
         const text = `${title} ${url} ${snippet}`.toLowerCase();
+        if (project.negativeKeywords?.some(word => text.includes(word.toLowerCase()))) return;
         const words = terms.length ? terms : topicTerms;
-        const score = words.length ? words.filter(word => text.includes(word)).length / words.length : 1;
+        const match = words.length ? words.filter(word => text.includes(word)).length / words.length : 1;
+        const score = Math.min(1, match + (project.preferredDomains?.some(domain => inDomain(url, domain)) ? 0.12 : 0));
         if (score < project.minRelevance) return;
         const identity = urlKey(url);
         const previous = found.get(identity);
         if (!previous || score > previous.score) found.set(identity, {
           project: project.id, url, title: title.trim().slice(0, 300) || hostKey(url), type,
-          kind: discoveredFrom ? 'source' : sourceKind(url, type), score, provider, discoveredFrom,
+          kind: discoveredFrom ? 'source' : sourceKind(url, type), score, provider, discoveredFrom, query,
           firstSeen: run.started, lastSeen: run.started,
         });
       } catch { /* Ignore non-public links in third-party documents. */ }
@@ -284,18 +424,22 @@ export class DiscoveryEngine {
     const attribution = { project: project.id, consumer: project.consumerId };
     const queries = [...new Set([...project.queries, ...generatedQueries])];
     const nth = project.cycles ?? 0;
-    const scheduledQuery = generatedQueries.length && nth % 2 === 0 ? generatedQueries[0]
-      : project.queries[Math.floor(nth / (generatedQueries.length ? 2 : 1)) % project.queries.length] ?? generatedQueries[0];
-    const selectedQueries = trigger === 'scheduled' ? (scheduledQuery ? [scheduledQuery] : []) : queries;
+    const scheduledQuery = this.selectScheduledQuery(project, generatedQueries, settledRuns);
+    const selectedQueries = trigger === 'scheduled' ? (scheduledQuery ? [scheduledQuery] : []) : queries.slice(0, project.maxQueries ?? queries.length);
     run.generatedQueries = generatedQueries.filter(query => selectedQueries.includes(query));
     for (const query of selectedQueries) {
+      const outcome = { query, received: 0, added: 0 };
+      run.queryResults!.push(outcome);
       try {
         const response = await this.hub.search({ query, options: {
-          maxResults: project.maxResults, language: project.language, provider: project.searchProvider, bypassCache: trigger === 'scheduled',
+          maxResults: project.maxResults, language: project.languages?.[nth % project.languages.length] ?? project.language,
+          region: project.regions?.[nth % project.regions.length], provider: project.searchProvider, bypassCache: trigger === 'scheduled',
+          excludeDomains: project.excludedDomains,
         } }, attribution, yieldByProvider);
         if (response.execution) run.searchIds.push(response.execution.id);
         if (!response.fromCache) run.providerSearches![response.provider] = (run.providerSearches![response.provider] ?? 0) + 1;
-        for (const result of response.results) add(result.url, result.title, 'web', result.snippet, undefined, response.provider);
+        outcome.received = response.results.length;
+        for (const result of response.results) add(result.url, result.title, 'web', result.snippet, undefined, response.provider, undefined, query);
         completed++;
       } catch (error) {
         if (error instanceof SearchExecutionError) run.searchIds.push(error.execution.id);
@@ -333,8 +477,9 @@ export class DiscoveryEngine {
       }
     }
     const capacity = Math.min(config.maxConcurrent, config.maxPagesPerDomain, 5);
-    const due = known.filter(source => !source.lastChecked || Date.now() - Date.parse(source.lastChecked) >= recheckDelay(source))
-      .sort((a, b) => (a.lastChecked ?? '').localeCompare(b.lastChecked ?? '') || b.score - a.score);
+    const due = known.filter(source => !source.lastChecked || Date.now() - Date.parse(source.lastChecked) >=
+      monitoringMinutes(source, qualityOf(source), Boolean(project.adaptiveSchedule), project.monitorMinutes) * 60000)
+      .sort((a, b) => (a.lastChecked ?? '').localeCompare(b.lastChecked ?? '') || qualityOf(b) - qualityOf(a));
     const recentlyUnavailable = new Set(settledRuns
       .filter(row => Date.now() - Date.parse(row.started) < 3600000).flatMap(row => row.unavailableCandidates ?? []));
     const ranked = [...found.values()].filter(source => !knownUrls.has(urlKey(source.url)) && !recentlyUnavailable.has(urlKey(source.url)))
@@ -350,13 +495,16 @@ export class DiscoveryEngine {
     const monitored = due.slice(0, capacity - selected.length);
     const checks = (await Promise.all(monitored.map(source => this.check(source)))).map(check => check.source);
     const candidates = await Promise.all(selected.map(source => this.check(source)));
-    const available = candidates.flatMap(({ page, source }) => page && inScope(page.url)
+    const available = candidates.flatMap(({ page, source }) => page && inScope(page.url) && qualityOf(source) >= (project.minQuality ?? 0)
       ? [{ ...source, url: normalizeSourceUrl(page.url) }] : []);
     run.unavailableCandidates = candidates.filter(({ page }) => !page || !inScope(page.url)).map(({ source }) => urlKey(source.url));
     if (project.autoQueries && available.length < project.maxResults) {
       const page = candidates.find(row => row.page && /<html[\s>]/i.test(row.page.text.slice(0, 1000)));
       if (page?.page) {
         const $ = load(page.page.text);
+        for (const sitemap of page.page.sitemaps) {
+          add(sitemap, page.source.title, 'sitemap', page.source.title, page.page.url, page.source.provider, page.source.url);
+        }
         $('link[rel="alternate"][type="application/rss+xml"], link[rel="alternate"][type="application/atom+xml"], link[rel="sitemap"]')
           .slice(0, 2).each((_, element) => {
             const link = $(element);
@@ -365,11 +513,21 @@ export class DiscoveryEngine {
             const href = link.attr('href');
             if (href) add(href, link.attr('title') ?? page.source.title, type, page.source.title, page.page!.url, page.source.provider, page.source.url);
           });
-        const feeds = [...found.values()].filter(source => source.discoveredFrom && !knownUrls.has(urlKey(source.url)));
+        $('main a[href], article a[href], link[rel="service-desc"][href]').slice(0, 25).each((_, element) => {
+          const link = $(element);
+          const href = link.attr('href');
+          const title = link.text().trim() || link.attr('title');
+          if (href && title) add(href, title, link.attr('rel') === 'service-desc' ? 'api' : 'html',
+            '', page.page!.url, page.source.provider, page.source.url, page.source.query);
+        });
+        const feeds = [...found.values()].filter(source => source.discoveredFrom && !knownUrls.has(urlKey(source.url)))
+          .sort((a, b) => b.score - a.score).filter(source => !recentlyUnavailable.has(urlKey(source.url)));
         if (feeds[0] && available.length < project.maxResults) {
           const checked = await this.check(feeds[0]);
           run.monitored = 1;
-          if (checked.page && inScope(checked.page.url) && /<(?:rss|feed|urlset|sitemapindex)\b/i.test(checked.page.text.slice(0, 2048))) {
+          const documentFeed = ['rss', 'atom', 'sitemap'].includes(checked.source.type);
+          if (checked.page && inScope(checked.page.url) && qualityOf(checked.source) >= (project.minQuality ?? 0) &&
+              (!documentFeed || /<(?:rss|feed|urlset|sitemapindex)\b/i.test(checked.page.text.slice(0, 2048)))) {
             available.push({ ...checked.source, url: normalizeSourceUrl(checked.page.url) });
           } else {
             run.unavailableCandidates.push(urlKey(checked.source.url));
@@ -383,7 +541,8 @@ export class DiscoveryEngine {
     run.domainsAdded = 0;
     run.status = run.errors.length ? completed ? 'partial' : 'error' : 'success';
     run.ended = new Date().toISOString();
-    return this.change(state => {
+    const newSources: DiscoveredSource[] = [];
+    await this.change(state => {
       const existing = new Map(state.sources.filter(row => row.project === project.id).map(row => [urlKey(row.url), row]));
       for (const check of checks) Object.assign(existing.get(urlKey(check.url))!, check);
       for (const item of found.values()) {
@@ -394,8 +553,11 @@ export class DiscoveryEngine {
         const identity = urlKey(item.url);
         if (!existing.has(identity)) {
           state.sources.push(item);
+          newSources.push(item);
           existing.set(identity, item);
           run.added++;
+          const query = run.queryResults?.find(row => row.query === item.query);
+          if (query) query.added++;
           const host = hostKey(item.url);
           if (!knownDomains.has(host)) {
             knownDomains.add(host);
@@ -406,12 +568,32 @@ export class DiscoveryEngine {
       const definition = state.projects.find(row => row.id === project.id);
       if (definition && trigger === 'scheduled') definition.cycles = nth + 1;
       if (definition?.intervalMinutes && definition.nextRun === project.nextRun) {
-        definition.nextRun = new Date(Date.now() + definition.intervalMinutes * 60000).toISOString();
+        const runs = settledRuns.slice(0, 2);
+        const inactive = project.adaptiveSchedule && runs.length === 2 && run.added === 0 && runs.every(row => row.added === 0)
+          && !votes.some(row => feedbackAccepted(row.status) && Date.parse(row.at) > Date.now() - day);
+        const interval = inactive ? Math.min(1440, Math.max(definition.intervalMinutes, 2 * definition.intervalMinutes)) : definition.intervalMinutes;
+        definition.nextRun = new Date(Date.now() + interval * 60000).toISOString();
       }
       const index = state.runs.findIndex(row => row.id === run.id);
-      state.runs[index] = run;
+      state.runs[index] = structuredClone(run);
       return run;
     });
+    if (project.webhookUrl && newSources.length) {
+      try {
+        await postPublicJson(project.webhookUrl, { event: 'discovery.sources', id: run.id, project: project.id,
+          sources: newSources.map(({ url, title, type, provider }) => ({ url, title, type, provider })) },
+        { timeoutMs: Math.min(5000, config.timeoutMs), userAgent: config.userAgent });
+        run.webhook = 'delivered';
+      } catch (error) {
+        run.webhook = 'failed';
+        run.errors.push(errorMessage(error));
+      }
+      await this.change(state => {
+        const index = state.runs.findIndex(row => row.id === run.id);
+        if (index >= 0) state.runs[index] = run;
+      });
+    }
+    return run;
   }
 
   async close(): Promise<void> {

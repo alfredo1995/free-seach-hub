@@ -10,12 +10,14 @@ import { readAccountUsage, supportedAccountUsage, type AccountProvider } from '@
 import { ProviderManager } from './provider-manager';
 import { QuotaManager } from './quota-manager';
 import { DeduplicationEngine, ResultNormalizer } from './result-processor';
+import { recordSearch, reportingDay, searchRollups, type SearchRollups } from './search-rollups';
 import {
-  attachExecution, errorMessage, SEARCH_HISTORY_KEY, SearchExecutionError, SETTINGS_KEY, writeState,
+  attachExecution, errorMessage, resultProof, SEARCH_HISTORY_KEY, SearchExecutionError, SETTINGS_KEY, writeState,
   type ManagedSettings, type ProviderAttempt, type ProviderObservation, type SearchExecution,
 } from './operations';
 
 const observationKey = (name: string) => `hub:observation:${name}`;
+const searchJournalKey = 'hub:search-journal:v2';
 const integratedProviders = new Set(ProviderFactory.getAvailableProviders());
 const keylessProviders = new Set(['contextdev', 'exa', 'parallel', 'youcom']);
 const verifiedProviders = ['firecrawl', 'tavily', 'langsearch', 'socialcrawl'];
@@ -51,6 +53,7 @@ export class SearchEngine {
   private settings: ManagedSettings = {};
   private settingsQueue: Promise<unknown> = Promise.resolve();
   private history: SearchExecution[] = [];
+  private rollups: SearchRollups = {};
   private observations = new Map<string, ProviderObservation>();
   private configured = new Set<string>();
   private accountUsage = new Map<string, Awaited<ReturnType<typeof readAccountUsage>>>();
@@ -86,7 +89,11 @@ export class SearchEngine {
     this.providerManager.setDependencies(this.quotaManager, this.storage);
     if (this.config.metrics.enabled) await this.storage.cleanupMetrics(this.config.metrics.retentionDays);
     if (this.managed) this.settings = await this.storage.get<ManagedSettings>(SETTINGS_KEY) ?? {};
-    this.history = this.recentHistory(await this.storage.get<SearchExecution[]>(SEARCH_HISTORY_KEY) ?? []);
+    const journal = await this.storage.get<{ history: SearchExecution[]; rollups: SearchRollups }>(searchJournalKey);
+    const savedHistory = journal?.history ?? await this.storage.get<SearchExecution[]>(SEARCH_HISTORY_KEY) ?? [];
+    this.history = this.recentHistory(savedHistory);
+    this.rollups = journal?.rollups ?? {};
+    if (!journal) for (const run of savedHistory) recordSearch(this.rollups, run);
     for (const name of Object.keys(this.config.providers)) {
       const saved = await this.storage.get<ProviderObservation>(observationKey(name));
       if (saved) this.observations.set(name, saved);
@@ -293,6 +300,7 @@ export class SearchEngine {
     execution.results = response.results.length;
     execution.status = response.results.length ? 'success' : 'empty';
     execution.fromCache = response.fromCache;
+    if (execution.consumer) execution.resultProofs = response.results.map(result => resultProof(result.url));
     await this.finish(execution, start);
     response = attachExecution({ ...response, tookMs: execution.latencyMs }, execution);
     if (cache && !response.fromCache && response.results.length) {
@@ -311,7 +319,10 @@ export class SearchEngine {
     execution.fallbacks = Math.max(0, execution.attempts.filter(row => row.status !== 'skipped').length - 1);
     if (!this.managed && !this.config.metrics.enabled) return;
     this.history = this.recentHistory([...this.history, execution]);
-    await writeState(this.storage, SEARCH_HISTORY_KEY, this.history);
+    recordSearch(this.rollups, execution);
+    const cutoff = reportingDay(Date.now() - 400 * 86400000);
+    for (const day of Object.keys(this.rollups)) if (day < cutoff) delete this.rollups[day];
+    await writeState(this.storage, searchJournalKey, { history: this.history, rollups: this.rollups });
   }
 
   private async observe(attempt: ProviderAttempt, count: number): Promise<void> {
@@ -504,6 +515,7 @@ export class SearchEngine {
       fallbacks: history.reduce((sum, run) => sum + run.fallbacks, 0),
       averageLatencyMs: totalSearches ? history.reduce((sum, run) => sum + run.latencyMs, 0) / totalSearches : 0,
       providerBreakdown, searchesByConsumer, searchesByProject,
+      aggregates: searchRollups(this.rollups, consumer),
     };
   }
 

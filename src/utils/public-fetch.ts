@@ -41,6 +41,36 @@ export interface PublicFetchOptions {
   respectRobotsTxt?: boolean;
 }
 
+export async function postPublicJson(raw: string, data: object, options: PublicFetchOptions) {
+  const url = publicUrl(raw);
+  if (url.protocol !== 'https:') throw new Error('Webhook exige HTTPS');
+  const ips = isIP(url.hostname) === 4 ? [url.hostname] : await resolve4(url.hostname);
+  const address = ips[0];
+  if (!address || ips.some(ip => !isPublicIPv4(ip))) throw new Error('Destino privado ou reservado');
+  const signal = AbortSignal.timeout(options.timeoutMs);
+  const headers = { 'Content-Type': 'application/json', 'User-Agent': options.userAgent ?? 'FreeSearchHub/1.0' };
+  const body = JSON.stringify(data);
+  if (Buffer.byteLength(body) > 65536) throw new Error('Evento excede o limite de 64 KiB');
+  let status: number;
+  if (workerTransport) {
+    const response = await fetch(url.href, { method: 'POST', body, headers, signal, redirect: 'manual' });
+    status = response.status;
+    await response.body?.cancel();
+  } else {
+    const httpsAgent = new HttpsAgent();
+    const lookup: AxiosRequestConfig['lookup'] = async () => [{ address, family: 4 }];
+    try {
+      const response = await axios.post(url.href, body, {
+        headers, signal, httpsAgent, lookup, proxy: false, maxRedirects: 0,
+        timeout: options.timeoutMs, responseType: 'stream', validateStatus: () => true,
+      });
+      status = response.status;
+      response.data.destroy();
+    } finally { httpsAgent.destroy(); }
+  }
+  if (status < 200 || status >= 300) throw new Error(`Webhook HTTP ${status}`);
+}
+
 async function download(raw: string, options: PublicFetchOptions) {
   const signal = AbortSignal.timeout(options.timeoutMs);
   let url = publicUrl(raw);
@@ -84,6 +114,7 @@ async function download(raw: string, options: PublicFetchOptions) {
 }
 
 export async function fetchPublicText(raw: string, options: PublicFetchOptions) {
+  let sitemaps: string[] = [];
   if (options.respectRobotsTxt) {
     const url = publicUrl(raw);
     const robotsUrl = new URL('/robots.txt', url).href;
@@ -93,8 +124,11 @@ export async function fetchPublicText(raw: string, options: PublicFetchOptions) 
         && robotsParser(robotsUrl, robots.text).isAllowed(url.href, options.userAgent ?? 'FreeSearchHub/1.0') === false) {
       throw new Error('Acesso a esta URL bloqueado pelo robots.txt');
     }
+    if (robots.status >= 200 && robots.status < 300) {
+      sitemaps = [...robots.text.matchAll(/^\s*sitemap:\s*(\S+)/gim)].slice(0, 3).map(match => match[1]!);
+    }
   }
   const response = await download(raw, options);
   if (response.status < 200 || response.status >= 300) throw new Error(`HTTP ${response.status} em ${new URL(response.url).origin}`);
-  return response;
+  return { ...response, sitemaps };
 }

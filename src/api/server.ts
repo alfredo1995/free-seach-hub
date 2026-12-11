@@ -31,7 +31,7 @@ function adapt(request: FastifyRequest): HubRequest {
 export async function createServer(config?: Partial<AppConfig>): Promise<FastifyInstance> {
   const service = await createHubService(config);
   const server = Fastify({ logger: false, bodyLimit: 262144 });
-  const identities = new WeakMap<FastifyRequest, Pick<HubRequest, 'consumer' | 'session'>>();
+  const identities = new WeakMap<FastifyRequest, Pick<HubRequest, 'consumer' | 'session' | 'account'>>();
   server.addHook('onClose', service.close);
   await server.register(helmet, { contentSecurityPolicy: {
     directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:'], styleSrc: ["'self'", "'unsafe-inline'"] },
@@ -48,15 +48,14 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
     reply.header('Cache-Control', 'no-store');
     const failure = service.authorize(adapted);
     if (failure) return reply.code(failure.status).send({ message: failure.message });
-    if (adapted.consumer || adapted.session) identities.set(request, { consumer: adapted.consumer, session: adapted.session });
+    if (adapted.consumer || adapted.session || adapted.account) {
+      identities.set(request, { consumer: adapted.consumer, session: adapted.session, account: adapted.account });
+    }
   });
-  for (const route of ['/', '/admin', '/admin/*', '/login']) {
-    server.get(route, (_request, reply) => {
-      if (route === '/login') {
-        return reply.header('Cache-Control', 'no-cache').sendFile('login.html');
-      }
-      return reply.header('Cache-Control', 'no-cache').sendFile('index.html');
-    });
+  for (const [route, file] of Object.entries({
+    '/': 'index.html', '/admin': 'index.html', '/admin/*': 'index.html', '/login': 'login.html', '/account': 'account.html',
+  })) {
+    server.get(route, (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile(file));
   }
   for (const route of service.routes) {
     server.route({

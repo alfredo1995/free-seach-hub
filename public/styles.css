@@ -382,6 +382,18 @@ body {
 .productivity-details { margin: 6px 20px 16px; font-size: 13px; }
 .productivity-details summary { cursor: pointer; }
 
+.account-layout { width: min(100% - 32px, 960px); margin: 34px auto; }
+.account-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.account-brand { color: var(--primary); font-weight: 700; font-size: 13px; }
+.account-heading h1 { font-size: clamp(22px, 4vw, 32px); overflow-wrap: anywhere; }
+.account-section { display: grid; gap: 12px; padding: 20px; }
+.account-layout > .card { margin-bottom: 18px; }
+.hub-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+.account-section p { overflow-wrap: anywhere; }
+.account-issued-key { display: grid; gap: 8px; }
+.account-issued-key[hidden], .account-section [hidden] { display: none; }
+#accountStatus:not(:empty) { margin-bottom: 12px; }
+
 /* Dashboard Grid */
 .dashboard-grid {
   display: grid;

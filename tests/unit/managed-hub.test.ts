@@ -107,6 +107,44 @@ describe('HTTP e operação persistente do Hub', () => {
     expect(outgoing).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ contents: { text: false }, count: 3 }) }));
   });
 
+  it('cadastra uma conta, isola a chave e registra feedback idempotente', async () => {
+    const factory = ProviderFactory.createProvider.bind(ProviderFactory);
+    vi.spyOn(ProviderFactory, 'createProvider').mockImplementation((name, config) => {
+      const adapter = factory(name, config);
+      adapter.search = async ({ query }) => ({
+        results: [{ id: 'sample', title: 'TypeScript Docs', url: 'https://www.typescriptlang.org/docs/', snippet: 'Referência', source: 'web', provider: name }],
+        provider: name, query, tookMs: 1, page: 1, perPage: 1, fromCache: false,
+      });
+      return adapter;
+    });
+    server = await createServer(config);
+    const payload = { username: 'sample-project', project: 'Sample project', password: 'a-local-test-password' };
+    const signup = await server.inject({ method: 'POST', url: '/api/register', payload });
+    expect(signup.statusCode).toBe(201);
+    const cookie = extractSessionCookie(signup.headers['set-cookie']);
+    expect(cookie).toBeDefined();
+    expect((await server.inject({ url: '/api/admin/dashboard', headers: { cookie } })).statusCode).toBe(401);
+    const login = await server.inject({ method: 'POST', url: '/api/login', payload: { username: payload.username, password: payload.password } });
+    expect(login.json()).toMatchObject({ role: 'account', authenticated: true });
+    const issue = await server.inject({ method: 'POST', url: '/api/account/key', headers: { cookie } });
+    const headers = { authorization: 'Bearer ' + issue.json().apiKey };
+    const response = await server.inject({ method: 'POST', url: '/api/search', headers,
+      payload: { query: 'TypeScript docs', options: { provider: 'duckduckgo' } } });
+    const result = response.json();
+    const body = { searchId: result.execution.id, url: result.results[0].url, status: 'converted' };
+    const feedback = () => server.inject({ url: '/api/feedback', method: 'POST', headers, payload: body });
+    expect((await feedback()).statusCode).toBe(200);
+    expect((await feedback()).statusCode).toBe(200);
+    expect((await server.inject({ url: '/api/feedback', method: 'POST', headers, payload: { ...body, url: 'https://example.org/' } })).statusCode).toBe(404);
+    expect((await server.inject({ url: '/api/metrics', headers })).json()).toMatchObject({
+      totalSearches: 1, searchesByConsumer: { 'sample-project': 1 }, feedback: { accepted: 1, evaluated: 1 },
+    });
+    expect((await server.inject({ url: '/api/account', headers: { cookie } })).json()).toMatchObject({
+      id: 'sample-project', quota: { used: 1, remaining: 19 },
+    });
+    expect((await server.inject({ url: '/api/account', headers })).statusCode).toBe(401);
+  });
+
   it('autoriza uma chave temporária sem substituir a chave do consumidor', async () => {
     server = await createServer(config);
     const authorization = { authorization: 'Bearer ' + config.server!.adminApiKey };

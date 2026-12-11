@@ -1,17 +1,30 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { SearchEngine } from '@/core/search-engine';
-import { errorMessage, SearchExecutionError } from '@/core/operations';
+import { errorMessage, resultProof, SearchExecutionError } from '@/core/operations';
 import { DiscoveryEngine, discoveryProjectSchema } from '@/discovery/engine';
+import { feedbackStatus } from '@/discovery/quality';
+import { publicUrl } from '@/utils/public-fetch';
 import { discoveryProductivity } from '@/discovery/productivity';
 import { resolveAppConfig } from '@/config';
 import { getLogger } from '@/utils/logger';
 import type { AppConfig } from '@/types';
 import { supportedAccountUsage } from '@/providers/account-usage';
 import type { StorageBackend } from '@/storage';
+import { createAccountControls, readAccountSession, signAccountSession } from './accounts';
 
 const logger = getLogger().child({ component: 'api' });
 const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
+const registerInput = z.object({
+  username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9-]{2,39}$/, 'Use de 3 a 40 letras minúsculas, números ou hífens'),
+  project: z.string().trim().min(2).max(100),
+  password: z.string().min(15).max(128),
+}).strict();
+const loginInput = z.object({
+  username: z.string().trim().min(1).max(256),
+  password: z.string().min(1).max(256),
+  adminKey: z.string().max(2048).optional(),
+}).strict();
 const domain = z.string().regex(/^[a-z0-9.-]+$/i).max(253);
 const sourceTypes = ['rss', 'atom', 'sitemap'];
 const categories = z.enum(['search', 'scraping', 'crawling', 'discovery']);
@@ -77,6 +90,7 @@ export interface HubRequest {
   params: Record<string, string>;
   consumer?: string;
   session?: { username: string; exp: number };
+  account?: string;
 }
 
 export type HubMethod = 'GET' | 'POST' | 'PUT' | 'PATCH';
@@ -145,13 +159,10 @@ function getSessionSecret(adminKey?: string): string {
   return createHash('sha256').update(adminApiKey + 'session-signing').digest('hex');
 }
 
-function getAdminCredentials(): { username: string; password: string } {
+function getAdminCredentials() {
   const username = process.env.ADMIN_USERNAME;
   const password = process.env.ADMIN_PASSWORD;
-  if (!username || !password) {
-    throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD must be set');
-  }
-  return { username, password };
+  return username && password ? { username, password } : undefined;
 }
 
 function signSession(data: object, adminKey?: string): string {
@@ -164,8 +175,8 @@ function signSession(data: object, adminKey?: string): string {
 function verifySession(token: string, adminKey?: string): { username: string; exp: number } | null {
   try {
     const secret = getSessionSecret(adminKey);
-    const [payload, signature] = token.split('.');
-    if (!payload || !signature) return null;
+    const [payload, signature, extra] = token.split('.');
+    if (!payload || !signature || extra !== undefined) return null;
     const expected = createHash('sha256').update(payload + '.' + secret).digest('base64url');
     const sigBuf = Buffer.from(signature);
     const expBuf = Buffer.from(expected);
@@ -214,7 +225,16 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
       ...(!admin() ? { adminApiKey: randomBytes(32).toString('base64url') } : {}),
     }));
   }
-  const discovery = new DiscoveryEngine(hub);
+  const accounts = createAccountControls(hub.storageBackend());
+  const consumerById = (id: string) => hub.managedSettings().consumers?.find(row => row.id === id);
+  const projectAccount = (id: string) => {
+    const consumer = consumerById(id);
+    return consumer?.password && !consumer.paused ? consumer : undefined;
+  };
+  const discovery = new DiscoveryEngine(hub, {
+    active: id => !consumerById(id)?.paused,
+    reserve: async id => !projectAccount(id) || accounts.reserveSearch(id),
+  });
   await discovery.initialize(options.scheduleDiscovery);
   const routes: HubRoute[] = [];
   const register = (method: HubMethod) => (path: string, handle: HubHandler) => { routes.push({ method, path, handle }); };
@@ -223,20 +243,32 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   function authorize(request: HubRequest) {
     const { path } = request;
     if (!path.startsWith('/api/')) return;
-    if (path === '/api/health' || path === '/api/admin/login' || path === '/api/admin/logout') return;
+    if (['/api/health', '/api/admin/login', '/api/admin/logout', '/api/login', '/api/register'].includes(path)) return;
 
     const cookies = parseCookies(request.headers.cookie);
     const sessionToken = cookies[SESSION_COOKIE_NAME];
+    const accountRoute = path === '/api/account' || path.startsWith('/api/account/');
+    const consumerRoute = request.method === 'POST' && ['/api/search', '/api/feedback', '/api/discovery/run'].includes(path)
+      || ['GET', 'HEAD'].includes(request.method) && ['/api/metrics', '/api/sources', '/api/discovery/status', '/api/providers'].includes(path);
+    const auth = request.headers.authorization;
+    const provided = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : undefined;
     if (sessionToken) {
-      const session = verifySession(sessionToken, admin());
+      const account = readAccountSession(sessionToken, getSessionSecret(admin()));
+      if (account && projectAccount(account)) {
+        request.account = account;
+        if (accountRoute || (consumerRoute && !provided)) {
+          request.consumer = account;
+          return;
+        }
+      }
+      const session = accountRoute ? null : verifySession(sessionToken, admin());
       if (session) {
         request.session = session;
         return;
       }
     }
 
-    const auth = request.headers.authorization;
-    const provided = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : undefined;
+    if (accountRoute) return { status: 401, message: 'Entre na sua conta de projeto' };
     if (path === '/api/admin/session') {
       if (equal(provided, admin())) request.session = { username: 'Administrador', exp: 0 };
       return;
@@ -244,11 +276,10 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     const privileged = path.startsWith('/api/admin/') || ['/api/history', '/api/logs'].includes(path)
       || (request.method !== 'GET' && path.startsWith('/api/providers/'));
     if (equal(provided, admin()) || (!privileged && equal(provided, key()))) return;
-    if (provided?.startsWith('fsh_') &&
-      ((path === '/api/search' && request.method === 'POST') || (path === '/api/metrics' && request.method === 'GET'))) {
+    if (provided?.startsWith('fsh_') && consumerRoute) {
       const hash = tokenHash(provided);
-      const consumer = hub.managedSettings().consumers?.find(row => equal(row.tokenHash, hash) ||
-        Boolean(row.validationKey && row.validationKey.expiresAt > Date.now() && equal(row.validationKey.tokenHash, hash)));
+      const consumer = hub.managedSettings().consumers?.find(row => !row.paused && (equal(row.tokenHash, hash) ||
+        Boolean(row.validationKey && row.validationKey.expiresAt > Date.now() && equal(row.validationKey.tokenHash, hash))));
       if (consumer) {
         request.consumer = consumer.id;
         return;
@@ -260,32 +291,71 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     };
   }
 
-  server.post('/api/admin/login', async (request, reply) => {
+  function startAccountSession(id: string, reply: HubReply) {
+    const token = signAccountSession(id, Date.now() + SESSION_TTL_SECONDS * 1000, getSessionSecret(admin()));
+    setSessionCookie(reply, token, SESSION_TTL_SECONDS);
+    return { authenticated: true, username: id, role: 'account' };
+  }
+
+  async function login(request: HubRequest, reply: HubReply, allowAccounts: boolean) {
     const ip = getClientIp(request);
     const rateLimit = checkLoginRateLimit(ip);
     if (!rateLimit.allowed) {
       return reply.code(429).send({ message: `Muitas tentativas. Tente novamente em ${rateLimit.retryAfter} segundos.` });
     }
 
-    const input = z.object({
-      username: z.string().min(1).max(256),
-      password: z.string().min(1).max(256),
-    }).strict().parse(request.body);
+    const input = loginInput.parse(request.body);
 
     let success = false;
     try {
       const credentials = getAdminCredentials();
-      if (equal(input.username, credentials.username) && equal(input.password, credentials.password)) {
+      const owner = hub.managedSettings().ownerLogin;
+      const environmentAdmin = credentials && equal(input.username, credentials.username) && equal(input.password, credentials.password);
+      const ownerAdmin = owner && equal(input.username.toLowerCase(), owner.username) && equal(input.adminKey, admin())
+        && await accounts.matchesPassword(input.password, owner.password);
+      if (environmentAdmin || ownerAdmin) {
         success = true;
-        const sessionData = { username: credentials.username, exp: Date.now() + SESSION_TTL_SECONDS * 1000 };
+        const sessionData = { username: input.username, exp: Date.now() + SESSION_TTL_SECONDS * 1000 };
         const signedToken = signSession(sessionData, admin());
         setSessionCookie(reply, signedToken, SESSION_TTL_SECONDS);
-        return { authenticated: true, username: credentials.username, sessionToken: signedToken };
+        return allowAccounts ? { authenticated: true, username: sessionData.username, role: 'admin' }
+          : { authenticated: true, username: sessionData.username, sessionToken: signedToken };
+      }
+      if (allowAccounts) {
+        const account = projectAccount(input.username.toLowerCase());
+        if (await accounts.matchesPassword(input.password, account?.password) && account) {
+          success = true;
+          return startAccountSession(account.id, reply);
+        }
       }
     } finally {
       recordLoginAttempt(ip, success);
     }
     return reply.code(401).send({ message: 'Credenciais inválidas' });
+  }
+  server.post('/api/admin/login', (request, reply) => login(request, reply, false));
+  server.post('/api/login', (request, reply) => login(request, reply, true));
+  server.post('/api/register', async (request, reply) => {
+    const { username, project, password } = registerInput.parse(request.body);
+    if (!accounts.reserveSignup(getClientIp(request))) {
+      throw httpError('Limite de cadastros atingido. Tente novamente na próxima hora.', 429);
+    }
+    if (['admin', 'administrador', getAdminCredentials()?.username.toLowerCase()].includes(username)) {
+      throw httpError('Escolha outro nome de usuário', 409);
+    }
+    if (hub.managedSettings().consumers?.some(row => row.id === username)) {
+      throw httpError('Esse nome de usuário já está em uso', 409);
+    }
+    const credentials = await accounts.hashPassword(password);
+    await hub.updateSettings(saved => {
+      const consumers = saved.consumers ?? [];
+      if (consumers.some(row => row.id === username)) throw httpError('Esse nome de usuário já está em uso', 409);
+      return {
+        ...saved, consumers: [...consumers, { id: username, label: project, createdAt: new Date().toISOString(), password: credentials }],
+      };
+    });
+    reply.code(201);
+    return startAccountSession(username, reply);
   });
 
   server.post('/api/admin/logout', async (_request, reply) => {
@@ -297,6 +367,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     if (request.session) {
       return { authenticated: true, username: request.session.username };
     }
+    if (request.account) return { authenticated: false, projectAccount: true };
     return { authenticated: false };
   });
 
@@ -318,14 +389,98 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     reply.code(state.status === 'unhealthy' ? 503 : 200);
     return state;
   });
-  server.post('/api/search', async request => hub.search(searchInput.parse(request.body), { consumer: request.consumer }));
-  const inventory = async () => ({ providers: await hub.getProvidersStatus() });
+  server.post('/api/search', async request => {
+    const input = searchInput.parse(request.body);
+    if (request.consumer && projectAccount(request.consumer) && !await accounts.reserveSearch(request.consumer)) {
+      throw httpError('Cota diária de pesquisas atingida. A cota é renovada às 00:00 UTC.', 429);
+    }
+    return hub.search(input, { consumer: request.consumer });
+  });
+  server.get('/api/account', async request => {
+    const account = projectAccount(request.account!);
+    if (!account) throw httpError('Conta de projeto inexistente', 404);
+    const { id, label, tokenHash: existingHash } = account;
+    const [metrics, quota] = await Promise.all([hub.getMetrics(id), accounts.quota(id)]);
+    const project = discovery.projects().find(row => row.consumerId === id);
+    return { id, label, hasKey: Boolean(existingHash), metrics, quota, project };
+  });
+  server.put('/api/account/project', async request => {
+    const consumerId = request.account!;
+    const existing = discovery.projects().find(row => row.consumerId === consumerId);
+    const projectId = existing?.id ?? consumerId;
+    if (!existing && discovery.projects().some(row => row.id === projectId)) {
+      throw httpError('Identificador de descoberta indisponível', 409);
+    }
+    const project = discoveryProjectSchema.parse({
+      ...(request.body as object), id: projectId, consumerId, searchProvider: undefined, maxQueries: 1,
+    });
+    if (project.intervalMinutes && project.intervalMinutes < 30) {
+      throw httpError('Use um intervalo de pelo menos 30 minutos', 422);
+    }
+    if (project.seeds.length > 1) throw httpError('Informe até uma semente por projeto', 422);
+    return discovery.saveProject(project);
+  });
+  server.post('/api/account/key', async request => {
+    const { replace } = z.object({ replace: z.boolean().default(false) }).strict().parse(request.body ?? {});
+    const apiKey = `fsh_${randomBytes(32).toString('base64url')}`;
+    await hub.updateSettings(saved => {
+      const consumers = saved.consumers ?? [];
+      const account = consumers.find(row => row.id === request.account && row.password);
+      if (!account) throw httpError('Conta de projeto inexistente', 404);
+      if (account.tokenHash && !replace) throw httpError('O projeto já tem uma chave ativa', 409);
+      return { ...saved, consumers: consumers.map(row => row.id === account.id ? { ...row, tokenHash: tokenHash(apiKey) } : row) };
+    });
+    return { apiKey };
+  });
+  const inventory = async (request: HubRequest) => {
+    const providers = await hub.getProvidersStatus();
+    return { providers: request.consumer ? providers.map(({ name, category, status, eligible }) => ({ name, category, status, eligible })) : providers };
+  };
   server.get('/api/providers', inventory);
   server.get('/api/providers/status', inventory);
   server.get('/api/providers/quotas', async () => ({
     quotas: (await hub.getProvidersStatus()).map(row => ({ name: row.name, ...row.quota })),
   }));
-  server.get('/api/metrics', async request => hub.getMetrics(request.consumer));
+  server.get('/api/metrics', async request => {
+    const metrics = await hub.getMetrics(request.consumer);
+    const feedback = discovery.feedback(request.consumer);
+    const accepted = feedback.filter(row => row.status === 'accepted' || row.status === 'converted').length;
+    return { ...metrics, feedback: { evaluated: feedback.length, accepted, rejected: feedback.length - accepted } };
+  });
+  const scopedProjects = (request: HubRequest, selected?: string) => discovery.projects()
+    .filter(row => (!request.consumer || row.consumerId === request.consumer) && (!selected || row.id === selected));
+  server.get('/api/sources', async request => {
+    const query = pageInput.extend({ minScore: z.coerce.number().min(0).max(100).optional() }).parse(request.query);
+    const scope = new Set(scopedProjects(request, query.project).map(row => row.id));
+    const rows = discovery.sources(query.project).filter(row => scope.has(row.project) &&
+      (!query.status || row.quality.classification === query.status || row.availability === query.status) &&
+      (query.minScore === undefined || row.quality.score >= query.minScore) &&
+      (!query.q || `${row.title} ${row.url}`.toLowerCase().includes(query.q.toLowerCase())));
+    return page(rows.sort((a, b) => b.quality.score - a.quality.score || b.lastSeen.localeCompare(a.lastSeen)), query);
+  });
+  server.get('/api/discovery/status', async request => {
+    const query = pageInput.parse(request.query);
+    const projects = scopedProjects(request, query.project);
+    const scope = new Set(projects.map(row => row.id));
+    return { projects, runs: page(discovery.runs(query.project).filter(row => scope.has(row.project)), query) };
+  });
+  server.post('/api/discovery/run', async request => {
+    const { project: requested } = z.object({ project: slug.optional() }).strict().parse(request.body ?? {});
+    const scope = scopedProjects(request, requested);
+    if (!scope.length) throw httpError('Projeto inexistente', 404);
+    if (scope.length > 1) throw httpError('Informe o identificador do projeto', 422);
+    return discovery.run(scope[0]!.id);
+  });
+  server.post('/api/feedback', async request => {
+    if (!request.consumer) throw httpError('Use a chave ou a sessão do consumidor', 403);
+    const { searchId, url, status } = z.object({
+      searchId: z.string().uuid(), url: z.string().url().max(2000), status: feedbackStatus,
+    }).strict().parse(request.body);
+    try { publicUrl(url); } catch { throw httpError('URL de resultado inválida', 422); }
+    const run = hub.searchHistory().find(row => row.id === searchId && row.consumer === request.consumer);
+    if (!run?.resultProofs?.includes(resultProof(url))) throw httpError('Resultado inexistente para este consumidor', 404);
+    return discovery.recordFeedback(run, url, status);
+  });
 
   for (const action of ['enable', 'disable'] as const) {
     server.post(`/api/providers/:provider/${action}`, async request => {
@@ -366,8 +521,18 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   });
 
   server.get('/api/admin/settings', async () => ({ apiKey: key(), adminApiKey: admin(), allowedOrigins: origins() }));
+  server.put('/api/admin/owner-login', async request => {
+    const auth = request.headers.authorization;
+    if (typeof auth !== 'string' || !equal(auth, `Bearer ${admin()}`)) throw httpError('Informe a chave administrativa', 403);
+    const input = z.object({ username: z.string().email().max(254).toLowerCase(), password: z.string().min(4).max(128) })
+      .strict().parse(request.body);
+    const password = await accounts.hashPassword(input.password);
+    await hub.updateSettings(saved => ({ ...saved, ownerLogin: { username: input.username, password } }));
+    return { username: input.username, requiresAdminKey: true };
+  });
   server.get('/api/admin/consumers', async () => ({
-    consumers: (hub.managedSettings().consumers ?? []).map(({ id, label, createdAt }) => ({ id, label, createdAt })),
+    consumers: (hub.managedSettings().consumers ?? []).filter(row => !row.removedAt)
+      .map(({ id, label, createdAt, paused }) => ({ id, label, createdAt, paused: Boolean(paused) })),
   }));
   server.post('/api/admin/consumers', async request => {
     const input = z.object({ id: slug, label: z.string().trim().min(1).max(100) }).strict().parse(request.body);
@@ -380,6 +545,20 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     });
     return { ...row, apiKey };
   });
+  server.patch('/api/admin/consumers/:id', async request => {
+    const id = slug.parse(request.params.id);
+    const patch = z.object({ label: z.string().trim().min(1).max(100).optional(), paused: z.boolean().optional(), remove: z.literal(true).optional() })
+      .strict().parse(request.body);
+    await hub.updateSettings(saved => {
+      const consumers = saved.consumers ?? [];
+      if (!consumers.some(row => row.id === id && !row.removedAt)) throw httpError('Consumidor inexistente', 404);
+      return { ...saved, consumers: consumers.map(row => row.id !== id ? row : {
+        ...row, label: patch.label ?? row.label, paused: patch.remove ? true : patch.paused ?? row.paused,
+        removedAt: patch.remove ? new Date().toISOString() : undefined,
+      }) };
+    });
+    return { success: true };
+  });
   server.post('/api/admin/consumers/:id/validation-key', async request => {
     const id = slug.parse(request.params.id);
     const apiKey = `fsh_${randomBytes(32).toString('base64url')}`;
@@ -388,7 +567,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     await hub.updateSettings(saved => {
       const consumers = saved.consumers ?? [];
       const consumer = consumers.find(row => row.id === id);
-      if (!consumer) throw httpError('Consumidor inexistente', 404);
+      if (!consumer || consumer.paused) throw httpError('Consumidor inexistente ou pausado', 404);
       if (consumer.validationKey && consumer.validationKey.expiresAt > Date.now()) {
         throw httpError('O consumidor já possui uma chave de validação vigente', 409);
       }
@@ -413,9 +592,11 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   });
   server.get('/api/admin/dashboard', async () => {
     const providers = await hub.getProvidersStatus();
+    const metrics = await hub.getMetrics();
+    const fallback = await hub.fallbackPlan({ query: '', options: { category: 'search' } });
     return {
-      providers, metrics: await hub.getMetrics(), health: await hub.healthCheck(providers),
-      productivity: discoveryProductivity(discovery, hub.searchHistory(), hub.managedSettings().consumers ?? []),
+      providers, metrics, health: await hub.healthCheck(providers), fallback,
+      productivity: discoveryProductivity(discovery, hub.searchHistory(), hub.managedSettings().consumers ?? [], metrics.aggregates.daily),
     };
   });
   server.get('/api/admin/fallback', async request => {
@@ -451,9 +632,12 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   server.put('/api/discovery/projects', async request => discovery.saveProject(discoveryProjectSchema.parse(request.body)));
   server.post('/api/discovery/projects/:id/run', async request => discovery.run(slug.parse(request.params.id)));
   server.get('/api/discovery/sources', async request => {
-    const query = pageInput.parse(request.query);
-    const items = discovery.sources(query.project).filter(row => !query.q || `${row.title} ${row.url}`.toLowerCase().includes(query.q.toLowerCase()));
-    return page(items.slice().sort((a, b) => b.score - a.score || b.lastSeen.localeCompare(a.lastSeen)), query);
+    const query = pageInput.extend({ minScore: z.coerce.number().min(0).max(100).optional() }).parse(request.query);
+    const items = discovery.sources(query.project).filter(row =>
+      (!query.status || row.quality.classification === query.status || row.availability === query.status) &&
+      (query.minScore === undefined || row.quality.score >= query.minScore) &&
+      (!query.q || `${row.title} ${row.url}`.toLowerCase().includes(query.q.toLowerCase())));
+    return page(items.sort((a, b) => b.quality.score - a.quality.score || b.lastSeen.localeCompare(a.lastSeen)), query);
   });
   server.get('/api/discovery/runs', async request => {
     const query = pageInput.parse(request.query);

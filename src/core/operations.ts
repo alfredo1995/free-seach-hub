@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { ProviderConfig, SearchResponse } from '@/types';
 import type { StorageBackend } from '@/storage';
 
@@ -27,7 +28,10 @@ export interface SearchExecution {
   error?: string;
   attempts: ProviderAttempt[];
   usage?: Record<string, unknown>;
+  resultProofs?: string[];
 }
+
+export const resultProof = (url: string) => createHash('sha256').update(url).digest('hex').slice(0, 32);
 
 export interface ProviderObservation {
   timestamp: string;
@@ -52,14 +56,18 @@ export interface ManagedSettings {
   apiKey?: string;
   adminApiKey?: string;
   allowedOrigins?: string[];
+  ownerLogin?: { username: string; password: { salt: string; hash: string } };
   fallbackOrder?: string[];
   providers?: Record<string, ProviderOverrides>;
   consumers?: Array<{
     id: string;
     label: string;
-    tokenHash: string;
+    tokenHash?: string;
     createdAt: string;
     validationKey?: { tokenHash: string; expiresAt: number };
+    password?: { salt: string; hash: string };
+    paused?: boolean;
+    removedAt?: string;
   }>;
 }
 

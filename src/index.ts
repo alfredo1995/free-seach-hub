@@ -27,6 +27,8 @@ export {
 // Types
 export * from '@/types';
 export { DiscoveryEngine, discoveryProjectSchema, normalizeSourceUrl, type DiscoveryProject } from '@/discovery/engine';
+export { createHubClient, HubApiError, type HubSource } from '@/client';
+export type { FeedbackStatus, QualityWeights } from '@/discovery/quality';
 
 // Adapters
 export * from '@/adapters';

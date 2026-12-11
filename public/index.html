@@ -150,6 +150,7 @@
           </div></div>
         </div>
         <p class="help-text dashboard-history"><span id="metricTotalSearches">—</span> pesquisas no histórico · <span id="dashboardTotals"></span></p>
+        <div class="metrics-grid" id="qualityMetrics"></div>
 
         <div class="card dashboard-card">
           <div class="card-header chart-header">
@@ -181,7 +182,9 @@
           <div class="table-container" tabindex="0" aria-label="Dados de projetos consumidores">
             <table class="data-table"><thead><tr>
               <th scope="col">Projeto</th><th scope="col">Pesquisas hoje</th><th scope="col">Fontes novas hoje</th>
-              <th scope="col">Total de fontes</th><th scope="col">Última execução</th><th scope="col">Próxima execução</th>
+              <th scope="col">Total de fontes</th><th scope="col">Fontes relevantes</th><th scope="col">Recebidos</th>
+              <th scope="col">Aceitos</th><th scope="col">Rejeitados</th><th scope="col">Aproveitamento</th>
+              <th scope="col">Última execução</th><th scope="col">Próxima execução</th>
             </tr></thead><tbody id="dashboardProjects"></tbody></table>
           </div>
         </div>
@@ -193,6 +196,7 @@
               <th scope="col">Provedor</th><th scope="col">Status</th><th scope="col">Pesquisas</th>
               <th scope="col">Sucessos</th><th scope="col">Falhas</th><th scope="col">Fontes novas</th>
               <th scope="col">Latência média</th><th scope="col">Cota</th><th scope="col">Última execução</th>
+              <th scope="col">Úteis</th><th scope="col">Aproveitamento</th><th scope="col">Prioridade</th>
             </tr></thead><tbody id="dashboardProviders"></tbody></table>
           </div>
         </div>
@@ -435,6 +439,15 @@
             <div class="settings-section">
               <h3>Consumidores registrados</h3>
               <ul id="consumerList"></ul>
+              <form id="createConsumerForm" class="hub-form">
+                <div class="form-group"><label for="consumerName">Nome do consumidor</label><input id="consumerName" maxlength="100" required></div>
+                <div class="form-group"><label for="consumerIdInput">Identificador</label><input id="consumerIdInput" pattern="[a-z0-9][a-z0-9\-]{0,63}" required></div>
+                <button class="btn btn-primary" type="submit">Cadastrar consumidor</button>
+              </form>
+              <p id="consumerNewKeyLabel" hidden><label for="consumerNewKey">Chave da nova integração</label>
+                <input id="consumerNewKey" type="password" readonly autocomplete="off">
+                <button type="button" id="copyConsumerNewKey" class="btn btn-secondary">Copiar chave</button>
+              </p>
             </div>
             <div class="settings-section">
               <h3>CORS - Origens Permitidas</h3>
@@ -478,6 +491,12 @@
                 <div class="form-group"><label for="projectConsumer">Identificador do consumidor</label><input id="projectConsumer" pattern="[a-z0-9][a-z0-9-]{0,63}"></div>
                 <div class="form-group"><label for="projectSearchProvider">Provedor de busca específico</label><input id="projectSearchProvider" pattern="[a-z0-9][a-z0-9-]{0,63}" placeholder="Seleção automática"></div>
               </div>
+              <div class="form-row">
+                <div class="form-group"><label for="projectMinQuality">Score mínimo (0 a 100)</label><input id="projectMinQuality" type="number" min="0" max="100"></div>
+                <div class="form-group"><label for="projectMonitor">Frequência mínima de verificação em minutos</label><input id="projectMonitor" type="number" min="15" max="43200"></div>
+              </div>
+              <label><input type="checkbox" id="projectAdaptive"> Ajustar frequência com base nos resultados</label>
+              <label><input type="checkbox" id="projectPaused"> Projeto pausado</label>
               <button class="btn btn-primary" id="saveProject">Salvar projeto</button>
               <button class="btn btn-secondary" type="reset">Novo</button>
             </form>
