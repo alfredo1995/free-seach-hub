@@ -12,7 +12,6 @@ import axios from 'axios';
 import type { AppConfig, ProviderConfig, SearchQuery } from '@/types';
 
 const consumer = { authorization: 'Bearer consumer-test-key' };
-const admin = { authorization: 'Bearer administrator-test-key' };
 const provider = (name: string, priority: number): ProviderConfig =>
   ({ name, priority, enabled: true, maxRetries: 0, timeoutMs: 1000 });
 const providers = {
@@ -20,6 +19,12 @@ const providers = {
   brave: { ...provider('brave', 0), apiKey: 'local-fake', monthlyQuota: 100 },
   rss: provider('rss', 3),
 };
+
+function extractSessionCookie(setCookie: string | string[] | undefined): string | undefined {
+  const arr = Array.isArray(setCookie) ? setCookie : [setCookie];
+  const cookie = arr.find(c => c.startsWith('fsh_admin_session='));
+  return cookie?.split(';')[0];
+}
 
 describe('HTTP e operação persistente do Hub', () => {
   let directory: string;
@@ -31,9 +36,12 @@ describe('HTTP e operação persistente do Hub', () => {
 
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'fsh-managed-'));
+    process.env.ADMIN_USERNAME = 'admin';
+    process.env.ADMIN_PASSWORD = 'FreeSearchHub2026!Admin';
+    process.env.ADMIN_API_KEY = 'administrator-test-key-32-chars-minimum';
     config = {
       databaseUrl: `sqlite:${join(directory, 'data.db')}`,
-      server: { host: '127.0.0.1', port: 3000, nodeEnv: 'test', logLevel: 'silent', apiKey: 'consumer-test-key', adminApiKey: 'administrator-test-key' },
+      server: { host: '127.0.0.1', port: 3000, nodeEnv: 'test', logLevel: 'silent', apiKey: 'consumer-test-key', adminApiKey: 'administrator-test-key-32-chars-minimum' },
       providers,
       fallback: { providers: [], maxFallbacks: 4, cooldownMs: 1500, respectRetryAfter: true },
     };
@@ -42,19 +50,41 @@ describe('HTTP e operação persistente do Hub', () => {
   afterEach(async () => {
     await server?.close();
     vi.restoreAllMocks();
+    delete process.env.ADMIN_USERNAME;
+    delete process.env.ADMIN_PASSWORD;
+    delete process.env.ADMIN_API_KEY;
     await rm(directory, { recursive: true, force: true });
   });
 
-  it('valida a sessão administrativa sem expor as chaves ou depender das configurações', async () => {
+  it('valida a sessão administrativa via cookie', async () => {
     server = await createServer(config);
     const url = '/api/admin/session';
-    expect((await server.inject({ url })).statusCode).toBe(401);
-    expect((await server.inject({ url, headers: consumer })).statusCode).toBe(403);
-    const verified = await server.inject({ url, headers: admin });
+    // Sem sessão - não autenticado
+    expect((await server.inject({ url })).statusCode).toBe(200);
+    expect((await server.inject({ url })).json()).toEqual({ authenticated: false });
+    // Login com credenciais corretas
+    const login = await server.inject({
+      method: 'POST', url: '/api/admin/login',
+      payload: { username: 'admin', password: 'FreeSearchHub2026!Admin' }
+    });
+    expect(login.statusCode).toBe(200);
+    expect(login.json()).toEqual({ authenticated: true, username: 'admin', sessionToken: expect.any(String) });
+    const cookie = extractSessionCookie(login.headers['set-cookie']);
+    expect(cookie).toBeDefined();
+    // Sessão válida com cookie
+    const verified = await server.inject({ url, headers: { cookie } });
     expect(verified.statusCode).toBe(200);
-    expect(verified.json()).toEqual({ authenticated: true });
+    expect(verified.json()).toEqual({ authenticated: true, username: 'admin' });
     expect(verified.headers['cache-control']).toBe('no-store');
-    for (const asset of ['/app.js', '/styles.css']) {
+    // Logout
+    const logout = await server.inject({ method: 'POST', url: '/api/admin/logout', headers: { cookie } });
+    expect(logout.statusCode).toBe(200);
+    expect(logout.json()).toEqual({ success: true });
+    const logoutCookie = extractSessionCookie(logout.headers['set-cookie']);
+    // Após logout - não autenticado
+    const afterLogout = await server.inject({ url, headers: { cookie: logoutCookie } });
+    expect(afterLogout.json()).toEqual({ authenticated: false });
+    for (const asset of ['/app.js', '/styles.css', '/login.html']) {
       expect((await server.inject({ url: asset })).headers['cache-control']).toBe('no-cache');
     }
   });
@@ -75,6 +105,15 @@ describe('HTTP e operação persistente do Hub', () => {
       return adapter;
     });
     server = await createServer(config);
+    // Login admin
+    const login = await server.inject({
+      method: 'POST', url: '/api/admin/login',
+      payload: { username: 'admin', password: 'FreeSearchHub2026!Admin' }
+    });
+    expect(login.statusCode).toBe(200);
+    const adminSetCookie = login.headers['set-cookie'];
+    const adminCookie = extractSessionCookie(adminSetCookie);
+    const adminHeaders = { cookie: adminCookie };
     expect((await server.inject({ method: 'POST', url: '/api/providers/brave/enable' })).statusCode).toBe(401);
     expect((await server.inject({ method: 'POST', url: '/api/providers/brave/enable', headers: consumer })).statusCode).toBe(403);
     expect((await server.inject({ method: 'GET', url: '/api/admin/settings', headers: consumer })).statusCode).toBe(403);
@@ -101,24 +140,32 @@ describe('HTTP e operação persistente do Hub', () => {
     expect(absent.statusCode).toBe(503);
     expect(absent.json().execution.attempts).toHaveLength(1);
 
-    const dashboard = (await server.inject({ url: '/api/admin/dashboard', headers: admin })).json();
+    const dashboard = (await server.inject({ url: '/api/admin/dashboard', headers: adminHeaders })).json();
     expect(dashboard.providers).toHaveLength(4);
     expect(dashboard.metrics).toMatchObject({ totalSearches: 4, successfulSearches: 3, failedSearches: 1,
       providerAttempts: 3, cachedSearches: 1, fallbacks: 1 });
     expect(dashboard.providers.find((row: { name: string }) => row.name === 'duckduckgo').quota.daily.used).toBe(1);
-    expect((await server.inject({ method: 'PATCH', url: '/api/providers/duckduckgo', headers: admin,
+    expect((await server.inject({ method: 'PATCH', url: '/api/providers/duckduckgo', headers: adminHeaders,
       payload: { priority: 9, enabled: false } })).statusCode).toBe(200);
-    expect((await server.inject({ method: 'PUT', url: '/api/admin/origins', headers: admin,
+    expect((await server.inject({ method: 'PUT', url: '/api/admin/origins', headers: adminHeaders,
       payload: { origins: ['https://example.com'] } })).statusCode).toBe(200);
     expect((await server.inject({ url: '/api/health', headers: { origin: 'https://example.com' } })).headers['access-control-allow-origin']).toBe('https://example.com');
     await server.close();
     server = await createServer(config);
-    const history = await server.inject({ url: '/api/history?provider=firecrawl&limit=1', headers: admin });
+    // Login again after restart
+    const login2 = await server.inject({
+      method: 'POST', url: '/api/admin/login',
+      payload: { username: 'admin', password: 'FreeSearchHub2026!Admin' }
+    });
+    const adminSetCookie2 = login2.headers['set-cookie'];
+    const adminCookie2 = extractSessionCookie(adminSetCookie2);
+    const adminHeaders2 = { cookie: adminCookie2 };
+    const history = await server.inject({ url: '/api/history?provider=firecrawl&limit=1', headers: adminHeaders2 });
     expect(history.json()).toMatchObject({ total: 3, page: 1, limit: 1 });
     expect(history.json().items).toHaveLength(1);
     const inventory = (await server.inject({ url: '/api/providers', headers: consumer })).json().providers;
     expect(inventory).toContainEqual(expect.objectContaining({ name: 'duckduckgo', priority: 9, status: 'disabled' }));
-    expect((await server.inject({ url: '/api/admin/settings', headers: admin })).json().allowedOrigins).toEqual(['https://example.com']);
+    expect((await server.inject({ url: '/api/admin/settings', headers: adminHeaders2 })).json().allowedOrigins).toEqual(['https://example.com']);
   });
 
   it('bloqueia reservas simultâneas depois que uma tentativa falha e consome a cota', async () => {
@@ -152,9 +199,18 @@ describe('HTTP e operação persistente do Hub', () => {
     });
     config.providers = { duckduckgo: providers.duckduckgo };
     server = await createServer(config);
+    // Login admin
+    const login = await server.inject({
+      method: 'POST', url: '/api/admin/login',
+      payload: { username: 'admin', password: 'FreeSearchHub2026!Admin' }
+    });
+    expect(login.statusCode).toBe(200);
+    const adminSetCookie = login.headers['set-cookie'];
+    const adminCookie = extractSessionCookie(adminSetCookie);
+    const adminHeaders = { cookie: adminCookie };
     const createConsumer = async (id: string) => {
       const result = await server.inject({
-        method: 'POST', url: '/api/admin/consumers', headers: admin, payload: { id, label: id },
+        method: 'POST', url: '/api/admin/consumers', headers: adminHeaders, payload: { id, label: id },
       });
       expect(result.statusCode).toBe(200);
       return { authorization: 'Bearer ' + result.json().apiKey };
@@ -163,7 +219,7 @@ describe('HTTP e operação persistente do Hub', () => {
     const b = await createConsumer('consumer-b');
     expect((await server.inject({ url: '/api/admin/settings', headers: a })).statusCode).toBe(403);
     expect((await server.inject({ url: '/api/discovery/projects', headers: a })).statusCode).toBe(401);
-    const registered = (await server.inject({ url: '/api/admin/consumers', headers: admin })).json().consumers;
+    const registered = (await server.inject({ url: '/api/admin/consumers', headers: adminHeaders })).json().consumers;
     expect(registered).toHaveLength(2);
     expect(registered[0]).not.toHaveProperty('apiKey');
     expect(registered[0]).not.toHaveProperty('tokenHash');

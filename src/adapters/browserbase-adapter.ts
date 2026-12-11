@@ -95,7 +95,7 @@ export class BrowserbaseProvider extends BaseProviderAdapter {
         mode: 'fast',
         numResults: 1,
       }, undefined, {
-        'X-BB-API-Key': config.apiKey,
+        'X-BB-API-Key': config.apiKey || '',
         'Content-Type': 'application/json',
       });
       return {
@@ -119,7 +119,7 @@ export class BrowserbaseProvider extends BaseProviderAdapter {
     }
   }
 
-  override async healthCheck(config: ProviderConfig): Promise<ProviderHealthStatus> {
+  override async getAccountUsage(config: ProviderConfig): Promise<ProviderQuotaStatus> {
     const startTime = Date.now();
     try {
       await this.makeRequest('post', '/v1/search', {
@@ -131,13 +131,23 @@ export class BrowserbaseProvider extends BaseProviderAdapter {
         'X-BB-API-Key': config.apiKey || '',
         'Content-Type': 'application/json',
       });
-    return {
-      provider: this.providerName,
-      used: 0,
-      limit: config.monthlyQuota || this.freeTierLimits.monthly || 1000,
-      remaining: config.monthlyQuota || this.freeTierLimits.monthly || 1000,
-      resetAt: new Date(Date.now() + 86400000),
-      isExhausted: false,
-    };
+      return {
+        provider: this.providerName,
+        used: 0,
+        limit: config.monthlyQuota || this.freeTierLimits.monthly || 1000,
+        remaining: config.monthlyQuota || this.freeTierLimits.monthly || 1000,
+        resetAt: new Date(Date.now() + 86400000),
+        isExhausted: false,
+      };
+    } catch (error) {
+      return {
+        provider: this.providerName,
+        used: 0,
+        limit: config.monthlyQuota || this.freeTierLimits.monthly || 1000,
+        remaining: config.monthlyQuota || this.freeTierLimits.monthly || 1000,
+        resetAt: new Date(Date.now() + 86400000),
+        isExhausted: false,
+      };
+    }
   }
 }

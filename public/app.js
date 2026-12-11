@@ -40,17 +40,62 @@ class AdminPanel {
   fallbackOrder = [];
   fallbackChanged = false;
   filters = { history: { page: 1 }, logs: { page: 1 }, sources: { page: 1 }, runs: { page: 1 } };
+  adminUser = '';
+  sessionChecked = false;
 
   async init() {
     this.bind();
     this.requestedView = location.hash.slice(1) || 'dashboard';
-    await this.openSession();
+    await this.checkSession();
     setInterval(() => {
       if (this.adminKey && !document.hidden && id('pageError').hidden && !this.dialogAction &&
           ['dashboard', 'providers', 'quotas', 'history', 'logs', 'sources', 'runs'].includes(this.view)) {
         void this.loadView();
       }
     }, 12000);
+  }
+
+  async checkSession() {
+    try {
+      const session = await this.api('/admin/session');
+      if (session.authenticated) {
+        this.adminUser = session.username;
+        this.updateUserInfo();
+        await this.navigate(this.requestedView);
+      } else {
+        this.redirectToLogin();
+      }
+    } catch (error) {
+      this.redirectToLogin();
+    }
+  }
+
+  redirectToLogin() {
+    if (location.pathname !== '/login') {
+      location.href = '/login';
+    }
+  }
+
+  updateUserInfo() {
+    const userInfo = id('userInfo');
+    if (userInfo) {
+      userInfo.innerHTML = `
+        <span class="user-name">${esc(this.adminUser)}</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="logoutBtn" title="Sair">Sair</button>
+      `;
+      id('logoutBtn').onclick = () => this.handle(() => this.logout());
+    }
+  }
+
+  async logout() {
+    try {
+      await this.api('/admin/logout', { method: 'POST' });
+    } finally {
+      this.adminKey = '';
+      this.adminUser = '';
+      this.consumerKey = '';
+      this.redirectToLogin();
+    }
   }
 
   async openSession() {
@@ -71,20 +116,10 @@ class AdminPanel {
   }
 
   async connect() {
-    for (const candidate of new Set([this.storedKey('sessionStorage'), this.storedKey('localStorage')])) {
-      if (!candidate) continue;
-      try {
-        await this.verifySession(candidate);
-        this.remember(candidate);
-        return;
-      } catch (error) {
-        if (![401, 403].includes(error.status)) throw error;
-      }
-    }
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return;
-    const session = await this.api('/admin/session', { method: 'POST', headers: { 'X-Hub-Local': '1' } });
-    if (!session?.adminApiKey) throw new Error('A sessão local não retornou a chave administrativa.');
-    this.remember(session.adminApiKey);
+    const session = await this.api('/admin/session');
+    if (!session?.authenticated) throw new Error('Sessão não autenticada');
+    this.adminUser = session.username;
+    this.updateUserInfo();
   }
 
   async verifySession(key) {
@@ -106,14 +141,12 @@ class AdminPanel {
   }
 
   async api(path, { method = 'GET', body, headers = {}, timeout = 15000 } = {}) {
-    const endpoint = '/api' + path.split('?')[0];
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
     try {
       const response = await fetch('/api' + path, {
-        method, cache: 'no-store', signal: controller.signal,
-        headers: { ...(this.adminKey ? { Authorization: 'Bearer ' + this.adminKey } : {}),
-          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+        method, cache: 'no-store', signal: controller.signal, credentials: 'include',
+        headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : null;
@@ -121,14 +154,14 @@ class AdminPanel {
         const detail = data?.issues?.map(row => row.path.join('.') + ' ' + row.message).join(' · ');
         const message = detail || data?.message || 'Resposta inesperada do servidor';
         const reference = data?.requestId ? ' Referência: ' + data.requestId + '.' : '';
-        throw Object.assign(new Error(message + ' (HTTP ' + response.status + ', ' + endpoint + ').' + reference), { data, status: response.status });
+        throw Object.assign(new Error(message + ' (HTTP ' + response.status + ', ' + path + ').' + reference), { data, status: response.status });
       }
-      if (data === null) throw new Error('Resposta fora do formato JSON (' + endpoint + ').');
+      if (data === null) throw new Error('Resposta fora do formato JSON (' + path + ').');
       return data;
     } catch (error) {
-      if (controller.signal.aborted) throw new Error('O servidor demorou para responder (' + endpoint + '). Tente novamente.');
-      if (error instanceof TypeError) throw new Error('Não foi possível conectar ao Hub (' + endpoint + '). Verifique se o servidor está em execução.');
-      if (error instanceof SyntaxError) throw new Error('O Hub retornou JSON inválido (' + endpoint + ').');
+      if (controller.signal.aborted) throw new Error('O servidor demorou para responder (' + path + '). Tente novamente.');
+      if (error instanceof TypeError) throw new Error('Não foi possível conectar ao Hub (' + path + '). Verifique se o servidor está em execução.');
+      if (error instanceof SyntaxError) throw new Error('O Hub retornou JSON inválido (' + path + ').');
       throw error;
     } finally {
       clearTimeout(timer);
@@ -208,8 +241,7 @@ class AdminPanel {
       const button = id('retryView');
       button.disabled = true;
       try {
-        if (this.adminKey) await this.loadView();
-        else await this.openSession();
+        await this.loadView();
       } finally { button.disabled = false; }
     });
     for (const route of Object.keys(this.filters)) this.bindFilters(route);
@@ -245,9 +277,8 @@ class AdminPanel {
     } catch (error) {
       if (this.view === view) {
         if ([401, 403].includes(error.status)) {
-          this.adminKey = '';
-          this.consumerKey = '';
-          if (view !== 'settings') this.requestedView = view;
+          this.redirectToLogin();
+          return;
         }
         this.report(error);
       }
@@ -258,11 +289,10 @@ class AdminPanel {
 
   async load(view = this.view) {
     if (view === 'settings') {
-      if (this.adminKey) await this.loadSettings();
+      await this.loadSettings();
       await this.loadHealth();
       return;
     }
-    if (!this.adminKey) throw new Error('Abra Configurações e entre com a chave administrativa');
     if (view === 'dashboard') return this.dashboard();
     if (view === 'discovery') return this.loadProjects();
     if (this.filters[view]) return this.loadPage(view);
@@ -630,7 +660,9 @@ class AdminPanel {
       throw new Error('Configurações incompletas na resposta do Hub (/api/admin/settings).');
     }
     this.consumerKey = settings.apiKey;
-    id('adminApiKey').value = settings.adminApiKey;
+    const adminApiKeyInput = id('adminApiKey');
+    adminApiKeyInput.value = settings.adminApiKey;
+    adminApiKeyInput.defaultValue = settings.adminApiKey;
     id('apiKey').value = settings.apiKey;
     id('allowedOrigins').value = settings.allowedOrigins.join(', ');
     text('keyValue', '••••••••' + settings.apiKey.slice(-4));
@@ -642,20 +674,11 @@ class AdminPanel {
   async saveKeys() {
     const adminApiKey = value('adminApiKey');
     const apiKey = value('apiKey');
-    if (!this.adminKey) {
-      if (!adminApiKey) throw new Error('Informe a chave administrativa.');
-      await this.verifySession(adminApiKey);
-      this.remember(adminApiKey);
-      await this.navigate(this.requestedView);
-      return;
-    } else {
-      if (!this.consumerKey) throw new Error('Carregue as configurações antes de alterar as chaves.');
-      const body = {};
-      if (adminApiKey !== this.adminKey) body.adminApiKey = adminApiKey;
-      if (apiKey !== this.consumerKey) body.apiKey = apiKey;
-      await this.api('/admin/keys', { method: 'PUT', body });
-    }
-    this.remember(adminApiKey);
+    if (!this.consumerKey) throw new Error('Carregue as configurações antes de alterar as chaves.');
+    const body = {};
+    if (adminApiKey !== id('adminApiKey').defaultValue) body.adminApiKey = adminApiKey;
+    if (apiKey !== this.consumerKey) body.apiKey = apiKey;
+    await this.api('/admin/keys', { method: 'PUT', body });
     await this.loadSettings();
     this.toast('Chaves salvas');
   }

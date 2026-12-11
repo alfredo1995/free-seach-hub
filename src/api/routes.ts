@@ -75,15 +75,140 @@ export interface HubRequest {
   query?: unknown;
   params: Record<string, string>;
   consumer?: string;
+  session?: { username: string; exp: number };
 }
 
 export type HubMethod = 'GET' | 'POST' | 'PUT' | 'PATCH';
-type HubHandler = (request: HubRequest, reply: { code(status: number): void }) => unknown;
+interface HubReply {
+  code(status: number): HubReply;
+  send(payload: unknown): HubReply;
+  setCookie(name: string, value: string, options: { httpOnly: boolean; secure: boolean; sameSite: 'lax' | 'strict' | 'none'; path: string; maxAge: number }): HubReply;
+  clearCookie(name: string, options: { path: string }): HubReply;
+  header(name: string, value: string): HubReply;
+}
+type HubHandler = (request: HubRequest, reply: HubReply) => unknown;
 interface HubRoute { method: HubMethod; path: string; handle: HubHandler }
 
 interface ServiceOptions {
   storage?: StorageBackend;
   scheduleDiscovery?: boolean;
+}
+
+const SESSION_COOKIE_NAME = 'fsh_admin_session';
+const SESSION_TTL_SECONDS = 8 * 60 * 60;
+const MAX_LOGIN_ATTEMPTS = 5;
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const loginAttempts = new Map<string, { count: number; firstAttempt: number }>();
+
+function cleanupLoginAttempts() {
+  const now = Date.now();
+  for (const [ip, data] of loginAttempts.entries()) {
+    if (now - data.firstAttempt > LOGIN_WINDOW_MS) {
+      loginAttempts.delete(ip);
+    }
+  }
+}
+
+function checkLoginRateLimit(ip: string): { allowed: boolean; retryAfter?: number } {
+  cleanupLoginAttempts();
+  const data = loginAttempts.get(ip);
+  if (!data) return { allowed: true };
+  if (data.count >= MAX_LOGIN_ATTEMPTS) {
+    const retryAfter = Math.ceil((data.firstAttempt + LOGIN_WINDOW_MS - Date.now()) / 1000);
+    return { allowed: false, retryAfter: Math.max(1, retryAfter) };
+  }
+  return { allowed: true };
+}
+
+function recordLoginAttempt(ip: string, success: boolean) {
+  if (success) {
+    loginAttempts.delete(ip);
+    return;
+  }
+  const now = Date.now();
+  const data = loginAttempts.get(ip);
+  if (!data) {
+    loginAttempts.set(ip, { count: 1, firstAttempt: now });
+  } else {
+    data.count += 1;
+  }
+}
+
+function getSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (secret && secret.length >= 32) {
+    return secret;
+  }
+  const adminApiKey = process.env.ADMIN_API_KEY || process.env.FREE_SEARCH_HUB_ADMIN_API_KEY;
+  if (!adminApiKey || adminApiKey.length < 32) {
+    throw new Error('SESSION_SECRET or ADMIN_API_KEY (min 32 chars) must be set for session signing');
+  }
+  return createHash('sha256').update(adminApiKey + 'session-signing').digest('hex');
+}
+
+function getAdminCredentials(): { username: string; password: string } {
+  const username = process.env.ADMIN_USERNAME;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!username || !password) {
+    throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD must be set');
+  }
+  return { username, password };
+}
+
+function signSession(data: object): string {
+  const secret = getSessionSecret();
+  const payload = Buffer.from(JSON.stringify(data)).toString('base64url');
+  const signature = createHash('sha256').update(payload + '.' + secret).digest('base64url');
+  return payload + '.' + signature;
+}
+
+function verifySession(token: string): { username: string; exp: number } | null {
+  try {
+    const secret = getSessionSecret();
+    const [payload, signature] = token.split('.');
+    if (!payload || !signature) return null;
+    const expected = createHash('sha256').update(payload + '.' + secret).digest('base64url');
+    const sigBuf = Buffer.from(signature);
+    const expBuf = Buffer.from(expected);
+    if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) return null;
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    if (typeof data.username !== 'string' || typeof data.exp !== 'number') return null;
+    if (Date.now() > data.exp) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function parseCookies(cookieHeader: string | string[] | undefined): Record<string, string> {
+  const cookies: Record<string, string> = {};
+  if (!cookieHeader) return cookies;
+  const header = Array.isArray(cookieHeader) ? cookieHeader.join('; ') : cookieHeader;
+  for (const part of header.split(';')) {
+    const [name, ...rest] = part.split('=');
+    if (name && rest.length) {
+      cookies[name.trim()] = rest.join('=').trim();
+    }
+  }
+  return cookies;
+}
+
+function getClientIp(request: HubRequest): string {
+  return request.remoteAddress ?? request.headers['x-forwarded-for'] as string ?? 'unknown';
+}
+
+function setSessionCookie(reply: HubReply, token: string, maxAge: number) {
+  reply.setCookie(SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge,
+  });
+}
+
+function clearSessionCookie(reply: HubReply) {
+  reply.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
 }
 
 export async function createHubService(config?: Partial<AppConfig>, options: ServiceOptions = {}) {
@@ -109,7 +234,21 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   function authorize(request: HubRequest) {
     const { path } = request;
     if (!path.startsWith('/api/')) return;
-    if (path === '/api/health' || (path === '/api/admin/session' && request.method === 'POST')) return;
+    if (path === '/api/health' || path === '/api/admin/login' || path === '/api/admin/logout') return;
+
+    const cookies = parseCookies(request.headers.cookie);
+    const sessionToken = cookies[SESSION_COOKIE_NAME];
+    if (sessionToken) {
+      const session = verifySession(sessionToken);
+      if (session) {
+        request.session = session;
+        if (path.startsWith('/api/admin/') || path === '/api/admin/session' || path === '/api/history' || path === '/api/logs' || (request.method !== 'GET' && path.startsWith('/api/providers/'))) return;
+      }
+    }
+
+    // Allow /api/admin/session GET/POST to pass through without auth (handler checks request.session or x-hub-local)
+    if (path === '/api/admin/session' && (request.method === 'GET' || request.method === 'POST')) return;
+
     const auth = request.headers.authorization;
     const provided = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7) : undefined;
     const privileged = path.startsWith('/api/admin/') || ['/api/history', '/api/logs'].includes(path)
@@ -130,13 +269,54 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     };
   }
 
+  server.post('/api/admin/login', async (request, reply) => {
+    const ip = getClientIp(request);
+    const rateLimit = checkLoginRateLimit(ip);
+    if (!rateLimit.allowed) {
+      return reply.code(429).send({ message: `Muitas tentativas. Tente novamente em ${rateLimit.retryAfter} segundos.` });
+    }
+
+    const input = z.object({
+      username: z.string().min(1).max(256),
+      password: z.string().min(1).max(256),
+    }).strict().parse(request.body);
+
+    let success = false;
+    try {
+      const credentials = getAdminCredentials();
+      if (timingSafeEqual(Buffer.from(input.username), Buffer.from(credentials.username)) &&
+          timingSafeEqual(Buffer.from(input.password), Buffer.from(credentials.password))) {
+        success = true;
+        const sessionData = { username: credentials.username, exp: Date.now() + SESSION_TTL_SECONDS * 1000 };
+        const signedToken = signSession(sessionData);
+        setSessionCookie(reply, signedToken, SESSION_TTL_SECONDS);
+        return { authenticated: true, username: credentials.username, sessionToken: signedToken };
+      }
+    } finally {
+      recordLoginAttempt(ip, success);
+    }
+    return reply.code(401).send({ message: 'Credenciais inválidas' });
+  });
+
+  server.post('/api/admin/logout', async (_request, reply) => {
+    clearSessionCookie(reply);
+    return { success: true };
+  });
+
+  server.get('/api/admin/session', async request => {
+    if (request.session) {
+      return { authenticated: true, username: request.session.username };
+    }
+    return { authenticated: false };
+  });
+
   server.post('/api/admin/session', async request => {
     if (!request.headers['x-hub-local'] || !localBrowser(request) || app.server.nodeEnv === 'production' || app.server.adminApiKey) {
       throw httpError('Entre com a chave administrativa', 403);
     }
     return { adminApiKey: admin() };
   });
-  server.get('/api/admin/session', async () => ({ authenticated: true }));
+
   server.get('/api/health', async (_request, reply) => {
     const state = await hub.healthCheck();
     reply.code(state.status === 'unhealthy' ? 503 : 200);
