@@ -1,0 +1,262 @@
+{
+  "provedores": {
+    "medidoEm": "2026-12-11T18:43:47.922Z",
+    "resultados": [
+      {
+        "name": "brave",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Falta confirmar a política de cobrança da chave e a permissão de retenção de resultados"
+      },
+      {
+        "name": "tavily",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "A conta precisa confirmar limite PAYGO zero e plano Researcher"
+      },
+      {
+        "name": "exa",
+        "http": 503,
+        "count": 0,
+        "status": "error",
+        "latencyMs": 36,
+        "reason": "Authentication failed: 403"
+      },
+      {
+        "name": "jina",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "A modalidade de busca exige chave com cobrança e recarga verificadas"
+      },
+      {
+        "name": "scraperapi",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "O saldo da conta está separado da confirmação de plano gratuito e de excedente"
+      },
+      {
+        "name": "scrapingbee",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Os créditos disponíveis podem pertencer ao período de teste"
+      },
+      {
+        "name": "zenrows",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Falta confirmar se a chave pertence ao plano gratuito sem compra de créditos"
+      },
+      {
+        "name": "apify",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Falta confirmar o plano da conta e a disponibilidade e o preço do Actor"
+      },
+      {
+        "name": "zyte",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "A oferta gratuita é um teste de 30 dias e a franquia da chave está sem confirmação"
+      },
+      {
+        "name": "firecrawl",
+        "http": 200,
+        "count": 3,
+        "status": "success",
+        "latencyMs": 544,
+        "urls": [
+          "https://nodejs.org/en/about/previous-releases",
+          "https://nodejs.org/en/blog/release",
+          "https://en.wikipedia.org/wiki/Node.js"
+        ]
+      },
+      {
+        "name": "contextdev",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Aguarde até 2026-12-12T00:00:00.799Z"
+      },
+      {
+        "name": "linkup",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Falta verificar a renovação dos créditos grátis e o bloqueio de cobrança"
+      },
+      {
+        "name": "searchapi",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "O saldo informado não comprova franquia mensal ou teto zero"
+      },
+      {
+        "name": "serper",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Os créditos de entrada exigem verificação de saldo e de recarga"
+      },
+      {
+        "name": "youcom",
+        "http": 503,
+        "count": 0,
+        "status": "error",
+        "latencyMs": 211,
+        "reason": "Rate limited (429)"
+      },
+      {
+        "name": "parallel",
+        "http": 200,
+        "count": 3,
+        "status": "success",
+        "latencyMs": 719,
+        "urls": [
+          "https://nodejs.org/en/about/previous-releases",
+          "https://nodejs.org/en/blog/release/v26.13.0",
+          "http://nodejs.org/en/feed/releases.xml"
+        ]
+      },
+      {
+        "name": "crawl4ai",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Configuração obrigatória ausente"
+      },
+      {
+        "name": "duckduckgo",
+        "http": 503,
+        "count": 0,
+        "status": "error",
+        "latencyMs": 280,
+        "reason": "DuckDuckGo retornou um desafio automatizado (429)"
+      },
+      {
+        "name": "rss",
+        "http": 200,
+        "count": 3,
+        "status": "success",
+        "latencyMs": 128,
+        "urls": [
+          "https://nodejs.org/en/blog/release/v27.0.0-alpha.0.3.0",
+          "https://nodejs.org/en/blog/release/v26.15.0",
+          "https://nodejs.org/en/blog/release/v24.24.0"
+        ]
+      },
+      {
+        "name": "atom",
+        "http": 200,
+        "count": 3,
+        "status": "success",
+        "latencyMs": 467,
+        "urls": [
+          "https://go.dev/blog/17years",
+          "https://go.dev/blog/jsonv2",
+          "https://go.dev/blog/emudhra-incident"
+        ]
+      },
+      {
+        "name": "sitemap",
+        "http": 200,
+        "count": 3,
+        "status": "success",
+        "latencyMs": 149,
+        "urls": [
+          "https://nodejs.org/en/download/alpha",
+          "https://nodejs.org/en/download/current",
+          "https://nodejs.org/en/download"
+        ]
+      },
+      {
+        "name": "langsearch",
+        "http": 200,
+        "count": 3,
+        "status": "success",
+        "latencyMs": 2738,
+        "urls": [
+          "https://github.com/RafaelGSS/node/blob/082f8fd6f725d7b976bfcd96ee985535cd339a1c/doc/contributing/releases.md",
+          "https://github.com/Mhmonicox/node/tree/snyk-upgrade-edff86cf36aae2c74124518fbf81667a",
+          "https://pulsar.apache.org/release-notes/client-node/"
+        ]
+      },
+      {
+        "name": "hasdata",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Configuração obrigatória ausente"
+      },
+      {
+        "name": "browserbase",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Configuração obrigatória ausente"
+      },
+      {
+        "name": "socialcrawl",
+        "http": 200,
+        "count": 3,
+        "status": "success",
+        "latencyMs": 1002,
+        "urls": [
+          "https://nodejs.org/en/about/previous-releases",
+          "https://nodejs.org/en/blog/release",
+          "https://github.com/nodejs/node/blob/main/CHANGELOG.md"
+        ]
+      },
+      {
+        "name": "apish",
+        "http": 503,
+        "count": 0,
+        "status": "skipped",
+        "reason": "Entrada de catálogo sem adaptador HTTP"
+      },
+      {
+        "name": "hackernews",
+        "http": 200,
+        "count": 3,
+        "status": "success",
+        "latencyMs": 261,
+        "urls": [
+          "https://devblogs.microsoft.com/typescript/typescript-native-port/",
+          "https://www.youtube.com/watch?v=0mCsluv5FXA",
+          "https://github.com/nodejs/node/pull/53725"
+        ]
+      }
+    ]
+  },
+  "agendamento": {
+    "measuredAt": "2026-12-11T18:55:35.144Z",
+    "cadence": [
+      {
+        "id": "job-agent-ai-fontes",
+        "nextRun": "2026-12-11T19:12:40.124Z",
+        "interval": 30,
+        "adaptiveSchedule": true
+      },
+      {
+        "id": "validacao-senha-freeroll-poker",
+        "nextRun": "2026-12-11T19:13:42.834Z",
+        "interval": 30,
+        "adaptiveSchedule": true
+      }
+    ]
+  },
+  "poker": {
+    "url": "https://www.pokerstars.com/help/articles/finding-freerolls-fr/10918/",
+    "duplicatas": 0,
+    "conteudoVerificado": true,
+    "workflow": "https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48851801077"
+  }
+}

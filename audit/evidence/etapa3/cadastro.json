@@ -1,0 +1,14 @@
+{
+  "registration": 201,
+  "results": 3,
+  "feedback": {
+    "evaluated": 1,
+    "accepted": 1,
+    "rejected": 0
+  },
+  "isolatedMetrics": true,
+  "projectSaved": true,
+  "desktop": true,
+  "mobile": true,
+  "browserErrors": 0
+}

@@ -1,5 +1,36 @@
 # Estado operacional do FREE SEARCH HUB
 
+## Etapa 3 · 11 de dezembro de 2026
+
+O [Hub foi publicado em produção](https://free-search-hub.alfredogomes1995.workers.dev) no Worker `fa8ba408-169a-4f4a-9421-63b4ce1e13cc`. A opção **Criar conta** vincula um projeto a uma chave individual, configura a descoberta e mostra sua produtividade. O painel administrativo permite editar os consumidores, ajustar cotas, pausar, reativar e excluir o acesso preservando os registros históricos.
+
+### Descoberta e produtividade
+
+O Discovery Engine agora alterna exploração e reutilização de consultas historicamente produtivas. Ele expande objetivos com termos de fontes verificadas, sinônimos, idiomas, categorias e domínios preferenciais. O score de 0 a 100 registra seus critérios e é recalculado com disponibilidade, estabilidade, atualizações e feedback autenticado. Os projetos podem definir pesos e um score mínimo. O controle adaptativo está habilitado para os dois consumidores existentes e começou com os mesmos intervalos de 30 minutos.
+
+O histórico detalhado continua limitado a 5.000 pesquisas. Os agregados de pesquisas diárias, semanais e mensais persistem até 400 dias e podem ser filtrados por chave. A migração usa os registros presentes na base anterior. Os dados que já tinham expirado antes da migração ficaram fora do agregado retroativo. O SDK e os exemplos HTTP e Python usam as rotas de pesquisa, descoberta, métricas e feedback. [Guia de operação](./OPERACAO.md)
+
+### Verificação em produção
+
+| Indicador | Etapa 2 | Etapa 3, medição das 16:00 |
+| --- | ---: | ---: |
+| Provedores operacionais no reteste | 8 | 8 |
+| Fontes persistidas | 71 | 80 |
+| Fontes disponíveis com score 70 ou maior | — | 38 |
+| Testes aprovados no Hub | 261 | 264 |
+| Resultados aceitos pelos consumidores em produção | — | 4, todos do Senha Freeroll Poker |
+
+O teste de cadastro no Edge criou e removeu uma identidade de validação. A chave consultou o Hacker News, obteve três resultados e registrou uma avaliação idempotente. O teste também verificou o bloqueio de acesso a outro projeto. O painel administrativo abriu em 11 telas no desktop e três no mobile, com zero erros de página. A versão empacotada do SDK acessou a saúde pública em produção. [Cadastro no desktop](./audit/evidence/etapa3/02-cadastro.png) · [Conta no mobile](./audit/evidence/etapa3/03-conta-mobile.png) · [Dashboard no desktop](./audit/evidence/etapa3/04-dashboard.png) · [Dashboard no mobile](./audit/evidence/etapa3/05-dashboard-mobile.png) · [Gestão de fontes](./audit/evidence/etapa3/06-fontes.png) · [Resultado do cadastro](./audit/evidence/etapa3/cadastro.json)
+
+O reteste confirmou Firecrawl, Parallel, RSS, Atom, Sitemap, LangSearch, SocialCrawl e Hacker News. Context.dev permaneceu em cooldown. Exa respondeu 403. DuckDuckGo apresentou um desafio automatizado e You.com respondeu 429. As chaves cuja cobrança não pôde ser verificada permaneceram bloqueadas. [Resultados individuais e configuração do agendamento](./audit/evidence/etapa3/verificacoes.json)
+
+### Consumidores
+
+- **Senha Freeroll Poker.** O cliente passou a aproveitar fontes verificadas do Hub e a devolver avaliações após a persistência. A verificação real buscou a documentação pública de freerolls da PokerStars, confirmou o conteúdo e executou duas gravações idempotentes, com uma única linha para a URL. O workflow da revisão publicada concluiu com sucesso. [Site em produção](https://www.senhafreeroll.com) · [Código do consumidor](https://github.com/alfredo1995/poker-senha-freeroll/commit/d156d4a) · [Execução do GitHub Actions](https://github.com/alfredo1995/poker-senha-freeroll/actions/runs/48851801077)
+- **Job Agent AI.** O Worker foi publicado na versão `77895609-fcf5-4fde-a3a7-b0bb563dd00a`. O cliente usa as fontes verificadas, seleciona URLs de vagas individuais e registra feedback após a confirmação de persistência. O teste encontrou uma página de vaga com metadados `JobPosting`, mas a credencial Supabase disponível no ambiente local retornou HTTP 401 `Unregistered API key`. A validação direta da gravação ficou bloqueada. A execução autorizada pelo Inngest foi enviada para verificar o ambiente publicado. [Worker em produção](https://job-agent-ai.alfredogomes1995.workers.dev) · [Código do consumidor](https://github.com/alfredo1995/job-agent-ai/commit/a917467)
+
+Os ciclos do Cron após a publicação estão sendo acompanhados em produção. A primeira execução de cada consumidor concluiu com sucesso e adicionou cinco fontes para vagas e quatro para poker.
+
 ## Etapa 2 em produção · 11 de dezembro de 2026
 
 O [painel público do Hub](https://free-search-hub.alfredogomes1995.workers.dev) e a API autenticada operam no Workers Free. O Worker em produção usa a versão `37740e91-9fea-478c-8020-4bba9608445d`. A medição final ocorreu às 15:12, horário de Brasília.
