@@ -74,14 +74,12 @@ function equal(value?: string, expected?: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
-function localBrowser(request: HubRequest) {
-  const ip = request.remoteAddress;
+function sessionSecure(request: HubRequest) {
+  const proto = String(request.headers['x-forwarded-proto'] ?? '').split(',')[0]!.trim().toLowerCase();
+  if (proto === 'https') return true;
+  if (proto === 'http') return false;
   const host = typeof request.headers.host === 'string' ? request.headers.host : '';
-  const origin = request.headers.origin;
-  return ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(ip ?? '')
-    && /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host)
-    && (!origin || origin === `http://${host}` || origin === `https://${host}`)
-    && (!request.headers['sec-fetch-site'] || request.headers['sec-fetch-site'] === 'same-origin');
+  return !/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(host);
 }
 function httpError(message: string, statusCode: number) {
   return Object.assign(new Error(message), { statusCode });
@@ -214,8 +212,8 @@ function getClientIp(request: HubRequest): string {
   return request.remoteAddress ?? request.headers['x-forwarded-for'] as string ?? 'unknown';
 }
 
-function setSessionCookie(reply: HubReply, token: string, maxAge: number) {
-  reply.header('Set-Cookie', `${SESSION_COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`);
+function setSessionCookie(reply: HubReply, token: string, maxAge: number, secure = true) {
+  reply.header('Set-Cookie', `${SESSION_COOKIE_NAME}=${token}; HttpOnly; ${secure ? 'Secure; ' : ''}SameSite=Strict; Path=/; Max-Age=${maxAge}`);
 }
 
 export async function createHubService(config?: Partial<AppConfig>, options: ServiceOptions = {}) {
@@ -303,9 +301,9 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     };
   }
 
-  function startAccountSession(id: string, reply: HubReply) {
+  function startAccountSession(id: string, reply: HubReply, request: HubRequest) {
     const token = signAccountSession(id, Date.now() + SESSION_TTL_SECONDS * 1000, getSessionSecret(admin()));
-    setSessionCookie(reply, token, SESSION_TTL_SECONDS);
+    setSessionCookie(reply, token, SESSION_TTL_SECONDS, sessionSecure(request));
     return { authenticated: true, username: id, role: 'account' };
   }
 
@@ -329,7 +327,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
         success = true;
         const sessionData = { username: input.username, exp: Date.now() + SESSION_TTL_SECONDS * 1000 };
         const signedToken = signSession(sessionData, admin());
-        setSessionCookie(reply, signedToken, SESSION_TTL_SECONDS);
+        setSessionCookie(reply, signedToken, SESSION_TTL_SECONDS, sessionSecure(request));
         return allowAccounts ? { authenticated: true, username: sessionData.username, role: 'admin' }
           : { authenticated: true, username: sessionData.username, sessionToken: signedToken };
       }
@@ -337,7 +335,7 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
         const account = projectAccount(input.username.toLowerCase());
         if (await accounts.matchesPassword(input.password, account?.password) && account) {
           success = true;
-          return startAccountSession(account.id, reply);
+          return startAccountSession(account.id, reply, request);
         }
       }
     } finally {
@@ -367,11 +365,11 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
       };
     });
     reply.code(201);
-    return startAccountSession(username, reply);
+    return startAccountSession(username, reply, request);
   });
 
-  server.post('/api/admin/logout', async (_request, reply) => {
-    setSessionCookie(reply, '', 0);
+  server.post('/api/admin/logout', async (request, reply) => {
+    setSessionCookie(reply, '', 0, sessionSecure(request));
     return { success: true };
   });
 
@@ -387,13 +385,10 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     const auth = request.headers.authorization;
     if (typeof auth === 'string' && auth.startsWith('Bearer ') && equal(auth.slice(7), admin())) {
       const username = 'Administrador';
-      setSessionCookie(reply, signSession({ username, exp: Date.now() + SESSION_TTL_SECONDS * 1000 }, admin()), SESSION_TTL_SECONDS);
+      setSessionCookie(reply, signSession({ username, exp: Date.now() + SESSION_TTL_SECONDS * 1000 }, admin()), SESSION_TTL_SECONDS, sessionSecure(request));
       return { authenticated: true, username };
     }
-    if (!request.headers['x-hub-local'] || !localBrowser(request) || app.server.nodeEnv === 'production' || app.server.adminApiKey) {
-      throw httpError('Entre com a chave administrativa', 403);
-    }
-    return { adminApiKey: admin() };
+    throw httpError('Entre com a chave administrativa', 403);
   });
 
   server.get('/api/health', async (_request, reply) => {
@@ -556,7 +551,8 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
   });
   server.get('/api/admin/consumers', async () => ({
     consumers: (hub.managedSettings().consumers ?? []).filter(row => !row.removedAt)
-      .map(({ id, label, createdAt, paused, dailySearchLimit }) => ({ id, label, createdAt, paused: Boolean(paused), dailySearchLimit })),
+      .map(({ id, label, createdAt, paused, dailySearchLimit, password }) => (
+        { id, label, createdAt, paused: Boolean(paused), dailySearchLimit, hasPassword: Boolean(password) })),
   }));
   server.post('/api/admin/consumers', async request => {
     const input = z.object({ id: slug, label: z.string().trim().min(1).max(100) }).strict().parse(request.body);
@@ -584,6 +580,17 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
       }) };
     });
     return { success: true };
+  });
+  server.put('/api/admin/consumers/:id/password', async request => {
+    const id = slug.parse(request.params.id);
+    const { password } = z.object({ password: z.string().min(15).max(128) }).strict().parse(request.body);
+    const credentials = await accounts.hashPassword(password);
+    await hub.updateSettings(saved => {
+      const consumers = saved.consumers ?? [];
+      if (!consumers.some(row => row.id === id && !row.removedAt)) throw httpError('Consumidor inexistente', 404);
+      return { ...saved, consumers: consumers.map(row => row.id === id ? { ...row, password: credentials } : row) };
+    });
+    return { id, passwordSet: true };
   });
   server.post('/api/admin/consumers/:id/validation-key', async request => {
     const id = slug.parse(request.params.id);

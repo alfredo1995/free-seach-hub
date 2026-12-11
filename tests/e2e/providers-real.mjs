@@ -3,11 +3,8 @@ import { writeFile } from 'node:fs/promises';
 
 const base = process.env.FSH_BROWSER_URL ?? 'http://localhost:3000';
 const url = path => base + '/api' + path;
-const session = process.env.FSH_ADMIN_KEY || await fetch(url('/admin/session'), { method: 'POST', headers: { 'x-hub-local': '1' } })
-  .then(async response => {
-    if (!response.ok) throw new Error('Não foi possível entrar no Hub local');
-    return (await response.json()).adminApiKey;
-  });
+const session = process.env.FSH_ADMIN_KEY;
+if (!session) throw new Error('Defina FSH_ADMIN_KEY com a chave administrativa para executar este teste.');
 const headers = { Authorization: 'Bearer ' + session, 'Content-Type': 'application/json' };
 const results = {};
 for (const [name, query, options] of [

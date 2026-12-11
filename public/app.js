@@ -62,10 +62,6 @@ class AdminPanel {
         location.assign('/account');
         return;
       }
-      if (!session.authenticated && ['localhost', '127.0.0.1'].includes(location.hostname)) {
-        const local = await this.api('/admin/session', { method: 'POST', headers: { 'x-hub-local': '1' } });
-        session = await this.api('/admin/session', { method: 'POST', headers: { Authorization: 'Bearer ' + local.adminApiKey } });
-      }
       if (session.authenticated) {
         this.adminUser = session.username;
         this.updateUserInfo();
@@ -189,6 +185,14 @@ class AdminPanel {
         const nextLabel = window.prompt('Novo nome do consumidor', button.dataset.label);
         if (!nextLabel?.trim()) return;
         body = { label: nextLabel.trim() };
+      } else if (task === 'password') {
+        const password = window.prompt('Nova senha de acesso do consumidor (mínimo 15 caracteres)');
+        if (!password) return;
+        void this.handle(async () => {
+          await this.api('/admin/consumers/' + encodeURIComponent(name) + '/password', { method: 'PUT', body: { password } });
+          this.toast('Senha de acesso atualizada');
+        });
+        return;
       } else if (task === 'remove') {
         if (!window.confirm('Excluir o consumidor? A chave e o agendamento serão desativados.')) return;
         body = { remove: true };
@@ -742,7 +746,9 @@ class AdminPanel {
     html('consumerList', consumers.map(row => {
       const attrs = ' data-consumer="' + esc(row.id) + '"';
       return '<li><strong>' + esc(row.label) + '</strong> · ' + esc(row.id) + ' · ' + (row.paused ? 'Pausado' : 'Ativo') +
+        (row.hasPassword ? ' · com senha de acesso' : ' · sem senha de acesso') +
         '<div class="hub-actions">' + action('Editar nome', attrs + ' data-action="rename" data-label="' + esc(row.label) + '"') +
+        action('Senha de acesso', attrs + ' data-action="password"') +
         action(row.paused ? 'Reativar' : 'Pausar', attrs + ' data-action="' + (row.paused ? 'resume' : 'pause') + '"') +
         action('Cota diária', attrs + ' data-action="quota" data-limit="' + esc(row.dailySearchLimit ?? '') + '"') +
         action('Excluir', attrs + ' data-action="remove"') + '</div></li>';

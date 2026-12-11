@@ -90,7 +90,7 @@ describe('HTTP e operação persistente do Hub', () => {
     // Após logout - não autenticado
     const afterLogout = await server.inject({ url, headers: { cookie: logoutCookie } });
     expect(afterLogout.json()).toEqual({ authenticated: false });
-    for (const asset of ['/app.js', '/styles.css', '/login.html']) {
+    for (const asset of ['/app.js', '/styles.css', '/login.html', '/consumer-login']) {
       expect((await server.inject({ url: asset })).headers['cache-control']).toBe('no-cache');
     }
   });
@@ -162,6 +162,54 @@ describe('HTTP e operação persistente do Hub', () => {
     expect((await server.inject({
       url: '/api/metrics', headers: { authorization: 'Bearer ' + created.json().apiKey },
     })).statusCode).toBe(200);
+  });
+
+  it('define a senha de um consumidor e isola seu acesso às próprias informações', async () => {
+    server = await createServer(config);
+    const authorization = { authorization: 'Bearer ' + config.server!.adminApiKey };
+    for (const [id, label] of [['jobs', 'Jobs'], ['poker', 'Poker']] as const) {
+      expect((await server.inject({ method: 'POST', url: '/api/admin/consumers', headers: authorization,
+        payload: { id, label } })).statusCode).toBe(200);
+    }
+    const projects = [
+      { id: 'jobs-fontes', consumerId: 'jobs', topic: 'Vagas', queries: ['vagas remotas'], intervalMinutes: null },
+      { id: 'poker-fontes', consumerId: 'poker', topic: 'Freerolls', queries: ['freerolls'], intervalMinutes: null },
+    ];
+    for (const project of projects) {
+      expect((await server.inject({ method: 'PUT', url: '/api/discovery/projects', headers: authorization,
+        payload: project })).statusCode).toBe(200);
+    }
+    const password = 'senha-do-consumidor-jobs';
+    expect((await server.inject({ method: 'PUT', url: '/api/admin/consumers/jobs/password',
+      payload: { password } })).statusCode).toBe(401);
+    expect((await server.inject({ method: 'PUT', url: '/api/admin/consumers/jobs/password', headers: authorization,
+      payload: { password } })).json()).toMatchObject({ id: 'jobs', passwordSet: true });
+    expect((await server.inject({ method: 'PUT', url: '/api/admin/consumers/poker/password', headers: authorization,
+      payload: { password: 'senha-do-consumidor-poker' } })).statusCode).toBe(200);
+    const loginHttp = await server.inject({ method: 'POST', url: '/api/login',
+      headers: { 'x-forwarded-proto': 'http' }, payload: { username: 'jobs', password } });
+    expect(loginHttp.json()).toMatchObject({ role: 'account', authenticated: true });
+    expect(String(loginHttp.headers['set-cookie'])).not.toContain('Secure');
+    const login = await server.inject({ method: 'POST', url: '/api/login', headers: { 'x-forwarded-proto': 'https' },
+      payload: { username: 'jobs', password } });
+    expect(String(login.headers['set-cookie'])).toContain('Secure');
+    const cookie = extractSessionCookie(login.headers['set-cookie']);
+    expect(cookie).toBeDefined();
+    expect((await server.inject({ url: '/api/account', headers: { cookie } })).json())
+      .toMatchObject({ id: 'jobs', label: 'Jobs' });
+    for (const url of ['/api/admin/settings', '/api/admin/consumers', '/api/admin/dashboard']) {
+      expect((await server.inject({ url, headers: { cookie } })).statusCode).toBe(401);
+    }
+    expect((await server.inject({ method: 'PUT', url: '/api/admin/consumers/poker/password', headers: { cookie },
+      payload: { password: 'outra-senha-de-consumidor' } })).statusCode).toBe(401);
+    const status = await server.inject({ url: '/api/discovery/status', headers: { cookie } });
+    expect(status.json().projects.map((row: { id: string }) => row.id)).toEqual(['jobs-fontes']);
+    expect((await server.inject({ url: '/api/sources?project=poker-fontes', headers: { cookie } })).json())
+      .toMatchObject({ total: 0 });
+    expect((await server.inject({ method: 'POST', url: '/api/login',
+      payload: { username: 'jobs', password: 'senha-errada-de-consumidor' } })).statusCode).toBe(401);
+    expect((await server.inject({ method: 'POST', url: '/api/admin/session',
+      headers: { 'x-hub-local': '1' } })).statusCode).toBe(403);
   });
 
   it('bloqueia a pesquisa SocialCrawl sem comprovar recarga desligada e saldo', async () => {

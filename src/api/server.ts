@@ -53,7 +53,8 @@ export async function createServer(config?: Partial<AppConfig>): Promise<Fastify
     }
   });
   for (const [route, file] of Object.entries({
-    '/': 'index.html', '/admin': 'index.html', '/admin/*': 'index.html', '/login': 'login.html', '/account': 'account.html',
+    '/': 'index.html', '/admin': 'index.html', '/admin/*': 'index.html', '/login': 'login.html',
+    '/consumer-login': 'login.html', '/account': 'account.html',
   })) {
     server.get(route, (_request, reply) => reply.header('Cache-Control', 'no-cache').sendFile(file));
   }

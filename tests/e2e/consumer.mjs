@@ -14,9 +14,8 @@ async function request(path, { method = 'GET', token, headers = {}, body } = {})
   return { status: response.status, data: await response.json() };
 }
 
-const session = await request('/admin/session', { method: 'POST', headers: { 'x-hub-local': '1' } });
-assert.equal(session.status, 200);
-const admin = session.data.adminApiKey;
+const admin = process.env.FSH_ADMIN_KEY;
+if (!admin) throw new Error('Defina FSH_ADMIN_KEY com a chave administrativa para executar este teste.');
 const settings = await request('/admin/settings', { token: admin });
 const token = settings.data.apiKey;
 assert.equal((await request('/admin/settings', { token })).status, 403);
