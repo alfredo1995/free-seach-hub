@@ -208,7 +208,6 @@ class AdminPanel {
       await this.api('/admin/origins', { method: 'PUT', body: { origins: list(value('allowedOrigins')) } });
       this.toast('Origens salvas');
     });
-    id('logoutBtnSettings').onclick = () => this.handle(() => this.logout());
     id('providersTableBody').onclick = event => {
       const button = event.target.closest('button[data-provider]');
       if (button) void this.handle(() => this.manageProvider(button.dataset.provider, button.dataset.action));
@@ -762,6 +761,7 @@ class AdminPanel {
         action('Excluir', attrs + ' data-action="remove"') + '</div></li>';
     }).join('') ||
       '<li>Nenhum consumidor com chave individual.</li>');
+    id('logoutBtnSettings').onclick = () => this.handle(() => this.logout());
   }
 
   async saveKeys() {
