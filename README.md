@@ -20,7 +20,7 @@ Desacoplado de consumidores específicos, pode ser usado de três formas:
 
 **Requisitos:** Node.js ≥ 20, npm ≥ 10
 
-```bash
+bash
 git clone [https://github.com/alfredo1995/free-seach-hub](https://github.com/alfredo1995/free-seach-hub)
 cd free-seach-hub
 npm install
