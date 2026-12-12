@@ -257,5 +257,131 @@ export function createUsageAdapters(credentials: UsageCredentials = {}, fetcher:
         ] };
       },
     },
+    inngest: {
+      label: 'Inngest', partial: true,
+      async collect({ now, service, projects }) {
+        if (!credentials.inngest) return { readings: [], detail: 'Requer chave de API Inngest (Event Key).' };
+        if (!service.target) return { readings: [], detail: 'Informe o App ID do Inngest no adaptador.' };
+        const { data } = await get(fetcher, `https://api.inngest.com/v1/apps/${service.target}/functions`, z.object({
+          functions: z.array(z.object({
+            id: z.string(), name: z.string(), status: z.string(), runs: z.object({
+              total: nonnegative, succeeded: nonnegative, failed: nonnegative, running: nonnegative,
+            }).optional(),
+          })),
+        }), credentials.inngest);
+        const source = { source: 'official' as const, evidence: 'Inngest REST · List functions' };
+        const project = projects.length === 1 ? projects[0]?.id : undefined;
+        const readings: UsageReading[] = [
+          reading(now, 'functions-total', 'Funções registradas', 'funções', source,
+            { project, kind: 'gauge', window: 'point', used: data.functions.length }),
+        ];
+        for (const fn of data.functions) {
+          if (fn.runs) {
+            readings.push(
+              reading(now, 'function-runs-total', `Execuções: ${fn.name}`, 'execuções', source,
+                { project, kind: 'counter', window: 'month', used: fn.runs.total }),
+              reading(now, 'function-runs-failed', `Falhas: ${fn.name}`, 'falhas', source,
+                { project, kind: 'counter', window: 'month', used: fn.runs.failed }),
+            );
+          }
+        }
+        return { readings, detail: 'Funções e execuções. Métricas de steps, retries e concorrência dependem de plano superior.' };
+      },
+    },
+    groq: {
+      label: 'Groq', partial: true,
+      async collect({ now }) {
+        if (!credentials.groq) return { readings: [], detail: 'Requer chave de API Groq.' };
+        const { data } = await get(fetcher, 'https://api.groq.com/openai/v1/models', z.object({
+          data: z.array(z.object({ id: z.string(), owned_by: z.string() })),
+        }), credentials.groq);
+        const source = { source: 'official' as const, evidence: 'Groq REST · List models (proxy para validar chave)' };
+        return { readings: [
+          reading(now, 'models-available', 'Modelos disponíveis', 'modelos', source,
+            { kind: 'gauge', window: 'point', used: data.data.length }),
+        ], detail: 'Validação de chave. Consumo de tokens, RPM/TPM e limites por modelo requerem headers de resposta das chamadas reais ou dashboard.' };
+      },
+    },
+    openai: {
+      label: 'OpenAI API', partial: true,
+      async collect({ now }) {
+        if (!credentials.openai) return { readings: [], detail: 'Requer chave de API OpenAI.' };
+        const { data } = await get(fetcher, 'https://api.openai.com/v1/models', z.object({
+          data: z.array(z.object({ id: z.string(), owned_by: z.string() })),
+        }), credentials.openai);
+        const source = { source: 'official' as const, evidence: 'OpenAI REST · List models (proxy para validar chave)' };
+        return { readings: [
+          reading(now, 'models-available', 'Modelos disponíveis', 'modelos', source,
+            { kind: 'gauge', window: 'point', used: data.data.length }),
+        ], detail: 'Validação de chave. Usage API (tokens, requests, custos) requer permissão Organization Read + Billing Read.' };
+      },
+    },
+    gemini: {
+      label: 'Google Gemini', partial: true,
+      async collect({ now }) {
+        if (!credentials.gemini) return { readings: [], detail: 'Requer chave de API Gemini.' };
+        const { data } = await get(fetcher, 'https://generativelanguage.googleapis.com/v1beta/models?key=' + credentials.gemini, z.object({
+          models: z.array(z.object({ name: z.string(), displayName: z.string() })),
+        }));
+        const source = { source: 'official' as const, evidence: 'Gemini REST · List models' };
+        return { readings: [
+          reading(now, 'models-available', 'Modelos disponíveis', 'modelos', source,
+            { kind: 'gauge', window: 'point', used: data.models.length }),
+        ], detail: 'Validação de chave. Métricas de uso (tokens, requests, quotas) dependem do painel do Google AI Studio.' };
+      },
+    },
+    huggingface: {
+      label: 'Hugging Face', partial: true,
+      async collect({ now }) {
+        if (!credentials.huggingface) return { readings: [], detail: 'Requer token Hugging Face.' };
+        const { data } = await get(fetcher, 'https://huggingface.co/api/whoami', z.object({
+          name: z.string(), type: z.string(), auth: z.object({ accessToken: z.object({ role: z.string() }).optional() }).optional(),
+        }), credentials.huggingface);
+        const source = { source: 'official' as const, evidence: 'Hugging Face REST · Whoami' };
+        return { readings: [
+          reading(now, 'account-type', 'Tipo de conta', 'estado', source,
+            { kind: 'gauge', window: 'point', used: data.type === 'USER' ? 1 : 0 }),
+        ], detail: 'Validação de token. Inference API endpoints, Spaces e AutoTrain têm métricas próprias no dashboard.' };
+      },
+    },
+    codex: {
+      label: 'Codex', partial: true, manual: true,
+      async collect() {
+        return { readings: [], detail: 'Sem API oficial de consumo. Use eventos autenticados do projeto para reportar uso.' };
+      },
+    },
+    kilo: {
+      label: 'Kilo Code', partial: true, manual: true,
+      async collect() {
+        return { readings: [], detail: 'Sem API oficial de consumo. Use eventos autenticados do projeto para reportar uso.' };
+      },
+    },
+    cline: {
+      label: 'Cline', partial: true, manual: true,
+      async collect() {
+        return { readings: [], detail: 'Sem API oficial de consumo. Use eventos autenticados do projeto para reportar uso.' };
+      },
+    },
+    'claude-code': {
+      label: 'Claude Code', partial: true, manual: true,
+      async collect() {
+        return { readings: [], detail: 'Sem API oficial de consumo. Use eventos autenticados do projeto para reportar uso.' };
+      },
+    },
+    copilot: {
+      label: 'GitHub Copilot', partial: true,
+      async collect({ now }) {
+        if (!credentials.github) return { readings: [], detail: 'Requer token GitHub com permissão Plan Read + Billing Read.' };
+        const { data } = await get(fetcher, 'https://api.github.com/user/copilot', z.object({
+          plan: z.object({ is_free_trial: z.boolean(), plan_type: z.string(), cycle: z.string() }).optional(),
+          usages: z.array(z.object({ date: z.string(), total_engaged_users: nonnegative })).optional(),
+        }), credentials.github);
+        const source = { source: 'official' as const, evidence: 'GitHub REST · Copilot usage' };
+        return { readings: data.plan ? [
+          reading(now, 'copilot-plan', 'Plano Copilot', 'estado', source,
+            { kind: 'gauge', window: 'point', used: data.plan.plan_type === 'business' ? 1 : 0 }),
+        ] : [], detail: data.plan ? `Plano: ${data.plan.plan_type}, trial: ${data.plan.is_free_trial}` : 'Sem acesso a dados de Copilot.' };
+      },
+    },
   };
 }

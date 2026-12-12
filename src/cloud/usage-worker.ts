@@ -7,7 +7,7 @@ import { readLimitedBody } from '@/utils/limited-body';
 
 axios.defaults.adapter = 'fetch';
 const input = z.object({ service: serviceSchema, projects: z.array(projectSchema).max(24), now: instant });
-const allowed = new Set(['cloudflare', 'vercel', 'supabase', 'openrouter']);
+const allowed = new Set(['cloudflare', 'vercel', 'supabase', 'openrouter', 'inngest', 'groq', 'openai', 'gemini', 'huggingface']);
 
 export default {
   async fetch(request: Request, env: { FSH_USAGE_CREDENTIALS?: string }) {

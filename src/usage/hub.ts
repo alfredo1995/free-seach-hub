@@ -27,17 +27,17 @@ const roster: Array<[string, string, string, string, string[]?, string?, string?
   ['vercel', 'Vercel', 'Hospedagem', 'https://vercel.com/dashboard', [poker], 'vercel'],
   ['supabase', 'Supabase', 'Banco, Storage e autenticação', 'https://supabase.com/dashboard', [jobs, poker], 'supabase'],
   ['github', 'GitHub e GitHub Actions', 'Repositórios e CI/CD', 'https://github.com/settings/billing', all, 'github'],
-  ['inngest', 'Inngest', 'Automação e filas', 'https://app.inngest.com/', [jobs], 'events'],
-  ['groq', 'Groq', 'IA', 'https://console.groq.com/dashboard/usage', [jobs], 'events', 'Tokens, modelo e rate limits dependem dos eventos das chamadas reais.'],
+  ['inngest', 'Inngest', 'Automação e filas', 'https://app.inngest.com/', [jobs], 'inngest'],
+  ['groq', 'Groq', 'IA', 'https://console.groq.com/dashboard/usage', [jobs], 'groq', 'Tokens, modelo e rate limits dependem dos eventos das chamadas reais.'],
   ['openrouter', 'OpenRouter', 'IA', 'https://openrouter.ai/activity', [jobs], 'openrouter', 'Integração opcional identificada no código da extensão. Uso exige credencial da conta.'],
-  ['openai', 'OpenAI API', 'IA', 'https://platform.openai.com/usage', [poker], 'events', 'Cliente opcional identificado no Discovery Engine. Assinatura Codex tem escopo separado.'],
-  ['gemini', 'Google Gemini', 'IA', 'https://aistudio.google.com/usage', [], 'events', 'Integração candidata.'],
-  ['huggingface', 'Hugging Face', 'IA', 'https://huggingface.co/settings/billing', [], 'events', 'Integração candidata.'],
-  ['codex', 'Codex', 'Agente de desenvolvimento', 'https://chatgpt.com/codex/settings/usage', [], 'events', 'Cotas da assinatura dependem do painel da conta.'],
-  ['cline', 'Cline', 'Agente de desenvolvimento', 'https://app.cline.bot/', [], 'events', 'Checkout do agente identificado. Um conector no código indica suporte e não mede utilização.'],
-  ['kilo-code', 'Kilo Code', 'Agente de desenvolvimento', 'https://app.kilo.ai/', [], 'events', 'Fork público identificado. Uso da conta sem confirmação.'],
-  ['claude-code', 'Claude Code', 'Agente de desenvolvimento', 'https://claude.ai/settings/usage', [], 'events', 'Aceita medições publicadas por integração autorizada.'],
-  ['github-copilot', 'GitHub Copilot', 'Agente de desenvolvimento', 'https://github.com/settings/billing', [], 'events', 'A API de billing depende da permissão Plan Read.'],
+  ['openai', 'OpenAI API', 'IA', 'https://platform.openai.com/usage', [poker], 'openai', 'Cliente opcional identificado no Discovery Engine. Assinatura Codex tem escopo separado.'],
+  ['gemini', 'Google Gemini', 'IA', 'https://aistudio.google.com/usage', [], 'gemini', 'Integração candidata.'],
+  ['huggingface', 'Hugging Face', 'IA', 'https://huggingface.co/settings/billing', [], 'huggingface', 'Integração candidata.'],
+  ['codex', 'Codex', 'Agente de desenvolvimento', 'https://chatgpt.com/codex/settings/usage', [], 'codex', 'Cotas da assinatura dependem do painel da conta.'],
+  ['cline', 'Cline', 'Agente de desenvolvimento', 'https://app.cline.bot/', [], 'cline', 'Checkout do agente identificado. Um conector no código indica suporte e não mede utilização.'],
+  ['kilo', 'Kilo Code', 'Agente de desenvolvimento', 'https://app.kilo.ai/', [], 'kilo', 'Fork público identificado. Uso da conta sem confirmação.'],
+  ['claude-code', 'Claude Code', 'Agente de desenvolvimento', 'https://claude.ai/settings/usage', [], 'claude-code', 'Aceita medições publicadas por integração autorizada.'],
+  ['copilot', 'GitHub Copilot', 'Agente de desenvolvimento', 'https://github.com/settings/billing', [], 'copilot', 'A API de billing depende da permissão Plan Read.'],
   ['resend', 'Resend', 'E-mail', 'https://resend.com/overview', [jobs], 'events', 'Conector opcional. Ativação de remetente sem confirmação.'],
   ['telegram', 'Telegram Bot API', 'Mensageria', 'https://core.telegram.org/bots/api', [poker], 'events'],
   ['redis', 'Redis e BullMQ', 'Cache e filas', 'https://redis.io/', [poker], 'events', 'Dependências autohospedáveis. Hospedagem e cotas externas sem confirmação.'],
@@ -60,6 +60,12 @@ const eventResources: Record<string, ReturnType<typeof resource>[]> = {
     resource('steps', 'Steps', 'steps', 'day'), resource('failures', 'Falhas', 'falhas', 'day'), resource('retries', 'Retries', 'tentativas', 'day')],
   'cloudflare-durable-objects': [resource('reads', 'Linhas lidas', 'linhas', 'day'), resource('writes', 'Linhas gravadas', 'linhas', 'day')],
   'cloudflare-kv': [resource('reads', 'Leituras KV', 'requisições', 'day'), resource('writes', 'Gravações KV', 'requisições', 'day')],
+  openai: [resource('requests-minute', 'Requisições por minuto', 'requisições', 'minute'),
+    resource('input-tokens', 'Tokens de entrada', 'tokens', 'day'), resource('output-tokens', 'Tokens de saída', 'tokens', 'day'),
+    resource('cost-usd', 'Custo em USD', 'USD', 'month')],
+  gemini: [resource('requests-minute', 'Requisições por minuto', 'requisições', 'minute'),
+    resource('input-tokens', 'Tokens de entrada', 'tokens', 'day'), resource('output-tokens', 'Tokens de saída', 'tokens', 'day')],
+  huggingface: [resource('inference-requests', 'Requisições de inferência', 'requisições', 'day')],
 };
 const providerNames: Record<string, string> = {
   brave: 'Brave', tavily: 'Tavily', exa: 'Exa', jina: 'Jina', scraperapi: 'ScraperAPI', scrapingbee: 'ScrapingBee',
@@ -98,7 +104,7 @@ export async function createHubUsage(hub: SearchEngine, projectQuota: ProjectQuo
   const credentials = parseUsageCredentials(process.env.FSH_USAGE_CREDENTIALS);
   const adapters = createUsageAdapters(credentials);
   if (telemetry) {
-    for (const id of ['cloudflare', 'vercel', 'supabase', 'openrouter']) {
+    for (const id of ['cloudflare', 'vercel', 'supabase', 'openrouter', 'inngest', 'groq', 'openai', 'gemini', 'huggingface']) {
       adapters[id] = { ...adapters[id]!, collect: async ({ service, projects, now }) => {
         const response = await telemetry.fetch(new Request('https://usage.internal/collect/' + id, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ service, projects, now }),
