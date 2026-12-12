@@ -1,8 +1,7 @@
 # Free Search Hub
 
-> Motor de busca em TypeScript que orquestra **26 adaptadores** com fallback automático, circuit breaker, cache e controle de cotas.
+> Motor de busca em TypeScript que orquestra **adaptadores** com fallback automático, circuit breaker, cache e controle de cotas.
 
-<img width="1440" height="1000" alt="free-search-hub" src="https://github.com/user-attachments/assets/35433789-4516-46c1-81cf-b8ae25876c0d" />
 
 Desacoplado de consumidores específicos, pode ser usado de três formas:
 
@@ -29,3 +28,41 @@ cp .env.example .env   # Configure suas API keys
 npm run dev            # Desenvolvimento (http://localhost:3000)
 # ou
 npm run build && npm start
+
+
+Provedores
+Sem chave: DuckDuckGo, RSS, Atom, Sitemap, Hacker News
+
+Chave opcional: Jina AI, Firecrawl, Context.dev
+
+Busca & IA: Brave, Tavily, Exa AI, Linkup, Serper, You.com, Parallel, SearchAPI.io, LangSearch
+
+Scraping & Crawling: ScraperAPI, ScrapingBee, Zenrows, Zyte, Crawl4AI, SocialCrawl
+
+Actor: Apify (APIFY_API_TOKEN + APIFY_ACTOR_ID)
+
+Stack e Tecnologias
+Core: TypeScript 5, Node.js ≥ 20, ES2022, Zod
+
+HTTP & Rede: Fastify 4 (@fastify/cors, @fastify/helmet, @fastify/rate-limit), Axios, Bottleneck
+
+Parsers & Storage: rss-parser, xml2js, cheerio, better-sqlite3 (com fallback automático para JSON)
+
+Cloud / Edge: Cloudflare Workers + Durable Objects (SQLite)
+
+Observabilidade & Testes: Pino (com redação de credenciais), Vitest, MSW
+
+Arquitetura
+Plaintext
+src/
+├── core/        # SearchEngine, ProviderManager, CircuitBreaker, QuotaManager, ResultProcessor
+├── adapters/    # 26 adaptadores de busca, scraping, feeds e descoberta
+├── providers/   # ProviderFactory e interfaces base
+├── api/         # Servidor Fastify e rotas da API
+├── storage/     # SQLite e fallback JSON
+├── config/      # Validação de ambiente (Zod)
+└── utils/       # Logger (Pino) e proteção SSRF
+Fluxo de busca: Cache (SHA-256) → Filtro (Circuit Breaker / Cotas) → Execução por prioridade → Normalização e deduplicação de URLs.
+
+Licença
+MIT
