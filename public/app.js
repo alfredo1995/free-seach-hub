@@ -25,6 +25,21 @@ const tag = state => '<span class="badge ' + (['available', 'success'].includes(
   ['error', 'auth_error', 'operational_error', 'unavailable'].includes(state) ? 'danger' :
   ['disabled', 'unconfigured', 'untested', 'unchecked', 'skipped', 'unimplemented'].includes(state) ? 'neutral' : 'warning') + '">' + esc(label[state] ?? state) + '</span>';
 const action = (title, attrs = '') => '<button type="button" class="btn btn-secondary btn-sm" ' + attrs + '>' + esc(title) + '</button>';
+const providerIcons = {
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
+  scraping: '<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/>',
+  crawling: '<circle cx="12" cy="5" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="19" cy="19" r="2"/><path d="M12 7v5M5 17v-5h14v5"/>',
+  discovery: '<path d="M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/>',
+  edit: '<path d="M12 20h9M15 5l4 4M4 20l4-1L20 7a2.8 2.8 0 0 0-4-4L4 15z"/>',
+  test: '<path d="M2 12h5l3-7 4 14 3-7h5"/>',
+  toggle: '<path d="M12 3v8m5-5a8 8 0 1 1-10 0"/>',
+};
+const providerIcon = name => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+  'stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + providerIcons[name] + '</svg>';
+const providerButton = (row, route, icon, title, disabled = false) => '<button type="button" class="btn provider-action" ' +
+  'data-action="' + route + '" data-provider="' + esc(row.name) + '" aria-label="' + esc(title + ' · ' + row.name) +
+  '" title="' + esc(title) + '"' + (disabled ? ' disabled' : '') + '>' + providerIcon(icon) + '</button>';
+
 const sectionFor = {
   runs: 'discovery',
   'usage-history': 'usage-services', 'usage-alerts': 'usage-services',
@@ -238,6 +253,7 @@ class AdminPanel {
       await this.api('/admin/origins', { method: 'PUT', body: { origins: list(value('allowedOrigins')) } });
       this.toast('Origens salvas');
     });
+    id('providerSearch').oninput = id('providerStatus').onchange = () => this.renderProviders();
     id('providersTableBody').onclick = event => {
       const button = event.target.closest('button[data-provider]');
       if (button) void this.handle(() => this.manageProvider(button.dataset.provider, button.dataset.action));
@@ -377,8 +393,25 @@ class AdminPanel {
     if (view === 'discovery') return this.loadProjects();
     if (this.filters[view]) return this.loadPage(view);
     if (view === 'fallback') return this.loadFallback();
+    if (view === 'providers') {
+      const [{ providers }, plan] = await Promise.all([
+        this.api('/providers'),
+        this.api('/admin/fallback?category=search').catch(() => null),
+      ]);
+      this.providers = providers;
+      const first = plan?.effectiveOrder?.[0];
+      text('providerFirst', first ? 'Primeiro na pesquisa web · ' + first :
+        plan ? 'Pesquisa web sem provedor elegível' : 'Ordem efetiva da pesquisa web');
+      const selected = value('providerStatus');
+      const states = [...new Set(providers.map(row => row.status).concat(selected).filter(Boolean))]
+        .sort((a, b) => (label[a] ?? a).localeCompare(label[b] ?? b, 'pt-BR'));
+      html('providerStatus', '<option value="">Todos os status</option>' + states.map(state =>
+        '<option value="' + esc(state) + '">' + esc(label[state] ?? state) + '</option>').join(''));
+      id('providerStatus').value = selected;
+      this.renderProviders();
+      return;
+    }
     this.providers = (await this.api('/providers')).providers;
-    if (view === 'providers') this.renderProviders();
     if (view === 'quotas') this.renderQuotas('quotasGrid', this.providers);
     if (view === 'search-tester') this.renderSearchProviders();
   }
@@ -459,23 +492,51 @@ class AdminPanel {
   }
 
   renderProviders() {
-    html('providersTableBody', this.providers.map(row => {
-      const attrs = ' data-provider="' + esc(row.name) + '"';
-      const status = row.observation;
-      return '<tr><td><strong>' + esc(row.name) + '</strong><br>' + external(row.documentation, 'Documentação oficial') +
-        '</td><td>' + tag(row.status) + '<br><small>' + esc(row.reason || label[row.circuitBreaker] || '') +
-        '</small></td><td>' + esc(label[row.category]) + '<br><small>' + esc(label[row.authentication]) +
-        (row.accessMode === 'keyless-free' ? ' · acesso gratuito sem chave' : row.hasCredential ? ' · salva' : '') +
-        '<br>Plano: ' + esc(row.quota.account?.plan ?? (row.quota.account?.freePlan ? 'Gratuito confirmado' :
-          row.accessMode === 'keyless-free' ? 'Acesso público' : 'Indisponível')) + '</small></td><td>' + row.priority + '</td><td>' +
-        esc(this.quotaLine(row.quota)) + '</td><td><small>' + date(status?.timestamp) +
-        (status?.latencyMs == null ? '' : '<br>' + esc(status.latencyMs) + ' ms na última tentativa') + '</small>' +
-        (status?.lastError && status.lastError !== row.reason ? '<br><small>' + esc(status.lastError) + '</small>' : '') +
-        '</td><td><div class="hub-actions">' + action('Configurar', attrs + ' data-action="edit"') +
-        action(row.enabled ? 'Desabilitar' : 'Habilitar', attrs + ' data-action="' + (row.enabled ? 'disable' : 'enable') + '"') +
-        action('Testar conexão', attrs + ' data-action="test"' + (row.eligible ? '' : ' disabled')) +
-        action('Pesquisar', attrs + ' data-action="search"' + (row.eligible ? '' : ' disabled')) + '</div></td></tr>';
-    }).join(''));
+    const query = value('providerSearch').toLocaleLowerCase('pt-BR');
+    const state = value('providerStatus');
+    const rows = this.providers.filter(row =>
+      (!state || row.status === state) &&
+      (!query || [row.name, label[row.category]].some(field => field?.toLocaleLowerCase('pt-BR').includes(query))),
+    ).sort((a, b) => a.priority - b.priority);
+    text('providerCount', rows.length + ' de ' + this.providers.length + ' provedores');
+    const number = new Intl.NumberFormat('pt-BR');
+    const format = value => value == null ? '—' : number.format(value);
+    const meter = (period, window) => {
+      if (period?.limit == null) return '';
+      return '<div class="provider-meter"><span>' + window + '</span><span>' + format(period.used) + ' / ' +
+        format(period.limit) + '</span><progress max="' + esc(period.limit) + '" value="' + esc(period.used) +
+        '" aria-label="Consumo ' + window.toLowerCase() + '" title="' + esc(format(period.remaining) + ' restantes') +
+        '"></progress><small>' + format(period.remaining) + ' restantes</small></div>';
+    };
+    html('providersTableBody', rows.map(row => {
+      const observation = row.observation;
+      const plan = row.quota.account?.plan ?? (row.quota.account?.freePlan ? 'Gratuito confirmado' :
+        row.accessMode === 'keyless-free' ? 'Acesso público' : 'Plano indisponível');
+      const access = row.accessMode === 'keyless-free' ? 'Sem chave' :
+        (label[row.authentication] ?? 'Acesso indisponível') + (row.hasCredential ? ' · salva' : '');
+      const notes = [...new Set([row.reason, observation?.lastError].filter(Boolean))];
+      const details = notes.length ? '<details class="provider-notes"><summary>' +
+        (row.status === 'available' ? 'Ver ocorrência' : 'Ver motivo') + '</summary>' +
+        notes.map(note => '<p>' + esc(note) + '</p>').join('') + '</details>' : '';
+      const usage = meter(row.quota.daily, 'Dia') + meter(row.quota.monthly, 'Mês');
+      return '<tr><td class="provider-name-cell"><div class="provider-identity"><span class="provider-symbol">' +
+        providerIcon(Object.hasOwn(providerIcons, row.category) ? row.category : 'search') +
+        '</span><div><strong>' + external(row.documentation, row.name) +
+        '</strong><small>' + esc(label[row.category]) + '</small></div></div></td><td class="provider-status-cell">' +
+        tag(row.status) + details + '</td><td class="provider-priority" data-column="Prioridade">' + esc(row.priority) +
+        '</td><td class="provider-access" data-column="Acesso e plano">' + esc(access) + '<small>' + esc(plan) +
+        '</small></td><td class="provider-usage" data-column="Consumo local">' +
+        (usage || '<span class="provider-muted">' + esc(label[row.quota.state] ?? 'Indisponível') + '</span>') +
+        '</td><td class="provider-latency" data-column="Latência">' +
+        (observation?.latencyMs == null ? '—' : format(observation.latencyMs) + ' ms') +
+        (observation?.timestamp ? '<small title="Última verificação">' + esc(date(observation.timestamp)) + '</small>' : '') +
+        '</td><td class="provider-management"><div class="provider-actions">' +
+        providerButton(row, 'edit', 'edit', 'Configurar') +
+        providerButton(row, 'test', 'test', 'Testar conexão', !row.eligible) +
+        providerButton(row, 'search', 'search', 'Pesquisar', !row.eligible) +
+        providerButton(row, row.enabled ? 'disable' : 'enable', 'toggle', row.enabled ? 'Desabilitar' : 'Habilitar') +
+        '</div></td></tr>';
+    }).join('') || '<tr><td colspan="7" class="provider-empty">Nenhum provedor corresponde aos filtros.</td></tr>');
   }
 
   renderQuotas(target, providers) {

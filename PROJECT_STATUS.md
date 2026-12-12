@@ -1,5 +1,9 @@
 # Estado operacional do FREE SEARCH HUB
 
+## Polimento visual · 12 de dezembro de 2026
+
+O painel em manutenção recebeu tipografia Inter servida pelo próprio Hub e ajustes de densidade em ambos os temas. A tela de Provedores reúne pesquisa, filtro de status, prioridade, cotas locais e latência. O atalho para Fallback indica a primeira opção elegível da pesquisa web no plano retornado pelo Hub. Os detalhes de indisponibilidade podem ser expandidos na linha. [Provedores](https://free-search-hub.alfredogomes1995.workers.dev/admin#providers) · [Fallback](https://free-search-hub.alfredogomes1995.workers.dev/admin#fallback)
+
 ## Entrega final · 12 de dezembro de 2026
 
 O Free Search Hub está **finalizado e em manutenção** como orquestrador de provedores gratuitos de pesquisa. A revisão de produção [`18f5b24`](https://github.com/alfredo1995/free-seach-hub/commit/18f5b24) permanece no Worker `5edd2fe6-4edc-4850-8822-9105c382a3e3`. [Painel](https://free-search-hub.alfredogomes1995.workers.dev/admin) · [Health check](https://free-search-hub.alfredogomes1995.workers.dev/api/health)

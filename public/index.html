@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FREE SEARCH HUB - Painel Administrativo</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/styles.css?v=8">
+  <link rel="stylesheet" href="/styles.css?v=9">
   <link rel="stylesheet" href="/usage.css?v=2">
   <script src="/theme.js"></script>
 </head>
@@ -227,26 +227,40 @@
 
       <!-- View: Providers -->
       <section class="view" id="view-providers" data-view="providers">
-        <div class="card">
-          <div class="card-header">
-            <h2>Gerenciamento de Provedores</h2>
-            <p class="card-subtitle">Habilite, desabilite e monitore o status dos provedores de busca</p>
+        <div class="card provider-card">
+          <div class="provider-toolbar">
+            <div class="provider-filters" role="search" aria-label="Filtrar provedores">
+              <label class="provider-search">
+                <span class="visually-hidden">Buscar provedor</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>
+                <input id="providerSearch" type="search" placeholder="Buscar provedor">
+              </label>
+              <label>
+                <span class="visually-hidden">Status dos provedores</span>
+                <select id="providerStatus"><option value="">Todos os status</option></select>
+              </label>
+              <span id="providerCount" class="provider-count" role="status"></span>
+            </div>
+            <a class="provider-plan-link" href="#fallback">
+              <span id="providerFirst">Ordem efetiva da pesquisa web</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            </a>
           </div>
-          <div class="table-container">
+          <div class="table-container provider-table-wrap" tabindex="0" role="region" aria-label="Inventário de provedores">
             <table class="data-table" id="providersTable">
               <thead>
                 <tr>
-                  <th>Provedor</th>
-                  <th>Status</th>
-                  <th>Categoria e acesso</th>
-                  <th>Prioridade</th>
-                  <th>Cota Usada / Limite</th>
-                  <th>Última verificação</th>
-                  <th>Ações</th>
+                  <th scope="col">Provedor</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" aria-sort="ascending">Prioridade</th>
+                  <th scope="col">Acesso e plano</th>
+                  <th scope="col">Consumo local</th>
+                  <th scope="col">Latência</th>
+                  <th scope="col">Ações</th>
                 </tr>
               </thead>
               <tbody id="providersTableBody">
-                <tr><td colspan="7" class="loading">Carregando...</td></tr>
+                <tr><td colspan="7" class="loading">Carregando…</td></tr>
               </tbody>
             </table>
           </div>
@@ -579,6 +593,6 @@
   </dialog>
 
   <script src="/usage.js?v=3"></script>
-  <script src="/app.js?v=8"></script>
+  <script src="/app.js?v=9"></script>
 </body>
 </html>
