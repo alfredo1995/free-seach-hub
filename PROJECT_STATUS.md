@@ -1,8 +1,8 @@
 # Estado operacional do FREE SEARCH HUB
 
-## Etapa 4 · 11 de dezembro de 2026
+## Etapa 4 · 12 de dezembro de 2026
 
-O [Consumo Global](https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-overview) está em produção no Worker `6db1386f-f6f7-491c-8aae-0e0d91bf5467`, revisão [`96e8eb8`](https://github.com/alfredo1995/free-seach-hub/commit/96e8eb8). O auxiliar de telemetria usa a versão `8269c2dc-fa95-4377-8bfb-04cf4f717cad` e recebe chamadas somente por service binding. O painel reúne cotas, saldos, origem, renovações, histórico, projeções, alertas, custos registrados e otimização. O [guia do Usage Monitor](./USAGE_MONITOR.md) contém as oito URLs do painel, o contrato da API e a configuração do SDK.
+O [Consumo Global](https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-overview) está em produção no Worker `6a02ab42-4417-4568-b1f0-1a80507ebf36`, revisão [`ea32078`](https://github.com/alfredo1995/free-seach-hub/commit/ea32078). O auxiliar de telemetria usa a versão `f8b3cb1a-2a27-4424-a6e7-6d536399c2b1` e recebe chamadas somente por service binding. O painel reúne cotas, saldos, origem, renovações, histórico, projeções, alertas, custos registrados e otimização. O [guia do Usage Monitor](./USAGE_MONITOR.md) contém as oito URLs do painel, o contrato da API e a configuração do SDK.
 
 ### Inventário e cobertura
 
@@ -27,15 +27,49 @@ A medição registrou 27 serviços operacionais com cobertura parcial e 28 sem t
 
 Os saldos do ScrapingBee e SearchAPI foram coletados pelo Worker privado. O GitHub retornou 109 execuções de Actions para o repositório de poker no mês UTC e zero para os repositórios do Hub e Job Agent AI. O site de poker informou 669 torneios, 201 futuros e 664 fontes ativas. A consulta autorizada de Analytics da Cloudflare registrou 2.880 invocações na conta no dia UTC, das quais 2.301 no Hub e 579 no Worker de vagas. Esses dados de Analytics são de validação pontual. [Conferências nas APIs oficiais](./audit/evidence/etapa4/comparacoes-oficiais.json)
 
+### Novas integrações de telemetria (adapters implementados)
+
+Adapters adicionados ao Worker auxiliar e registrados no roster do Usage Monitor:
+
+| Serviço | Adapter | Projetos | Status |
+| --- | --- | --- | --- |
+| Inngest | `inngest` | job-agent-ai | Implementado, aguarda Event Key |
+| Groq | `groq` | job-agent-ai | Implementado, aguarda API Key |
+| OpenAI | `openai` | senha-freeroll-poker | Implementado, aguarda API Key |
+| Google Gemini | `gemini` | — | Implementado, aguarda API Key |
+| Hugging Face | `huggingface` | — | Implementado, aguarda token |
+| Codex | `codex` | — | Manual (eventos autenticados) |
+| Kilo Code | `kilo` | — | Manual (eventos autenticados) |
+| Cline | `cline` | — | Manual (eventos autenticados) |
+| Claude Code | `claude-code` | — | Manual (eventos autenticados) |
+| GitHub Copilot | `copilot` | — | Implementado, precisa Plan Read + Billing Read |
+
+Event resources configurados para Groq, Inngest, OpenAI, Gemini, Hugging Face, Cloudflare Durable Objects e KV.
+
 ### Validação e evidências
 
 Passaram 261 testes unitários e de regressão e oito de integração. As suítes cobrem pesquisa, descoberta, autenticação, isolamento, idempotência, persistência, renovações, alertas, projeções e cadastro. TypeScript, ESLint, build, empacotamento npm e dry-run dos dois Workers passaram. O tarball da versão `1.0.1` contém a exportação do Usage Monitor. A validação de produção retornou três resultados do Hacker News e encontrou 27 registros de provedores, seis projetos de descoberta e 139 fontes persistidas. [Regressão em produção](./audit/evidence/etapa4/regressao-producao.json)
 
 O Edge verificou as oito telas administrativas no desktop e no mobile. O teste de gravação cadastrou projeto, serviço e leitura em uma cópia isolada da base. [Desktop](./audit/evidence/etapa4/desktop-overview.png) · [Mobile](./audit/evidence/etapa4/mobile-overview.png) · [Verificação no Edge](./audit/evidence/etapa4/browser.json) · [Cadastro isolado](./audit/evidence/etapa4/cadastro-isolado.json)
 
+### Ciclos automáticos de coleta em produção
+
+Confirmados **6 ciclos consecutivos** do Cron Trigger em produção (Worker `6a02ab42-4417-4568-b1f0-1a80507ebf36`):
+
+| Horário (BRT) | Horário (UTC) | Status |
+| --- | --- | --- |
+| 21:42:38 | 00:42:38 | Ok |
+| 21:43:38 | 00:43:38 | Ok |
+| 21:44:38 | 00:44:38 | Ok |
+| 21:45:38 | 00:45:38 | Ok |
+| 21:46:38 | 00:46:38 | Ok |
+| 21:47:38 | 00:47:38 | Ok |
+
+Cada ciclo executa `service.discovery.runDue()` e `service.usage.sync('cron')`, processando até 4 serviços por ciclo. [Logs do wrangler tail](./audit/evidence/etapa4/cron-cycles.json)
+
 ### Limitações operacionais
 
-- O adaptador de Analytics da Cloudflare funcionou em uma consulta de validação com a sessão local autorizada. A coleta contínua de Workers Analytics requer um token dedicado. A sessão atual retornou 403 na leitura de permissões de provisionamento. Durable Objects, KV, D1, R2 e Pages ainda dependem de fontes próprias no painel.
+- O adaptador de Analytics da Cloudflare funcionou em uma consulta de validação com a sessão local autorizada. A coleta contínua de Workers Analytics requer um token dedicado (Account Analytics Read). A sessão atual retornou 403 na leitura de permissões de provisionamento. Durable Objects, KV, D1, R2 e Pages ainda dependem de fontes próprias no painel.
 - O acesso de desenvolvimento disponível para a Vercel retornou HTTP 403 na API de deploys. A coleta de Supabase requer acesso de leitura da Management API. O endpoint público do Job Agent indica configuração de integrações. A medição de consumo do Supabase, Inngest e Groq ainda depende de fontes autorizadas ou eventos enviados pelo projeto.
 - OpenRouter tem adaptador de leitura de chave, sem credencial autorizada para a coleta contínua. As demais APIs de IA e agentes de desenvolvimento aparecem no inventário com a cobertura disponível. Eventos autenticados permitem integrar telemetria por projeto. Cobranças dos provedores e assinaturas pessoais exigem confirmação das fontes de billing.
 - Os alertas ficam no painel. Telegram e webhook estão pendentes. A qualidade das previsões depende do histórico acumulado de cada série.
