@@ -1,69 +1,194 @@
 # Free Search Hub
 
-> Motor de busca em TypeScript que orquestra **adaptadores** com fallback automático, circuit breaker, cache e controle de cotas.
+O Free Search Hub é um motor de pesquisa e descoberta da web para aplicações. Ele recebe consultas por uma API HTTP autenticada ou pela biblioteca TypeScript, seleciona provedores conforme a consulta e centraliza cache, cotas, histórico e métricas. Projetos de descoberta também podem buscar, classificar e revalidar fontes ao longo do tempo.
 
+[Painel em produção](https://free-search-hub.alfredogomes1995.workers.dev) · [Guia de operação](./OPERACAO.md) · [Estado operacional](./PROJECT_STATUS.md)
 
-Desacoplado de consumidores específicos, pode ser usado de três formas:
+## Arquitetura
 
-| Modo | Como usar |
-| :--- | :--- |
-| **Pacote npm** | `import { createSearchEngine } from 'free-search-hub'` |
-| **Serviço HTTP** | API REST via Fastify (`npm run dev` / `npm start`) |
-| **CLI standalone** | `node dist/cli.js` |
+O servidor Fastify e o Durable Object executam os mesmos handlers. A biblioteca expõe o motor diretamente para aplicações Node.js. Cada ambiente mantém seu próprio estado.
 
-**Links rápidos:** [Painel Cloudflare](https://free-search-hub.alfredogomes1995.workers.dev) · [API de Pesquisa](https://free-search-hub.alfredogomes1995.workers.dev/api/search) · [Criar Conta / Login](https://free-search-hub.alfredogomes1995.workers.dev/login)  
-**Docs:** [Guia de Operação](./OPERACAO.md) · [Catálogo de Provedores](./PROVIDERS.md) · [Usage Monitor](./USAGE_MONITOR.md) · [Status do Projeto](./PROJECT_STATUS.md)
+```mermaid
+flowchart LR
+    UI["Navegador<br/>Painel, conta e administração"]
+    APPS["Aplicações consumidoras<br/>Chave individual"]
+    LIB["Aplicação Node.js<br/>Biblioteca TypeScript"]
+    WEB["Provedores externos<br/>Busca, scraping, crawling e fontes públicas"]
 
----
+    subgraph NODE["Execução local em Node.js"]
+        FASTIFY["Fastify<br/>API e arquivos estáticos"]
+        TIMER["Temporizador local"]
+        LOCAL["Serviço Hub<br/>Handlers, pesquisa e descoberta"]
+        FILES[("JSON ou SQLite local")]
+        EMBEDDED["SearchEngine / DiscoveryEngine<br/>Embutidos na aplicação"]
+        LIBDB[("Armazenamento da aplicação")]
+        FASTIFY --> LOCAL
+        TIMER --> LOCAL
+        LOCAL --> FILES
+        EMBEDDED --> LIBDB
+    end
 
+    subgraph CLOUD["Execução em Cloudflare"]
+        WORKER["Worker HTTP<br/>Roteamento e arquivos estáticos"]
+        CRON["Cron Trigger<br/>A cada minuto"]
+        subgraph DO["Durable Object"]
+            CLOUDHUB["Serviço Hub<br/>Handlers, pesquisa e descoberta"]
+            SQL[("SQLite do Durable Object")]
+            CLOUDHUB --> SQL
+        end
+        WORKER --> CLOUDHUB
+        CRON --> CLOUDHUB
+        CLOUDHUB --> USAGE["Worker de telemetria<br/>Usage Monitor"]
+    end
 
+    UI --> FASTIFY
+    UI --> WORKER
+    APPS --> FASTIFY
+    APPS --> WORKER
+    LIB --> EMBEDDED
+    LOCAL --> WEB
+    CLOUDHUB --> WEB
+    EMBEDDED --> WEB
+```
 
+O armazenamento do Hub conserva configurações, cache, cotas, histórico de pesquisas, projetos, execuções e fontes. O Usage Monitor reúne consumo, limites, renovações, alertas e custos registrados por serviço ou projeto. [Usage Monitor](./USAGE_MONITOR.md)
 
+## Tecnologias e módulos
 
-bash
-**Requisitos:** Node.js ≥ 20, npm ≥ 10
-git clone [https://github.com/alfredo1995/free-seach-hub](https://github.com/alfredo1995/free-seach-hub)
-cd free-seach-hub
-npm install
-cp .env.example .env   # Configure suas API keys
-npm run dev            # Desenvolvimento (http://localhost:3000)
-# ou
-npm run build && npm start
+| Camada | Tecnologias | Código e responsabilidade |
+| --- | --- | --- |
+| Painel web | HTML, CSS e JavaScript | [public/](./public) para busca, provedores, cotas, histórico, fontes e administração |
+| API HTTP | TypeScript, Fastify e Zod | [src/api/](./src/api) para autenticação, validação e handlers compartilhados |
+| Hospedagem | Cloudflare Workers, Durable Objects e Wrangler | [src/cloud/](./src/cloud) para roteamento, persistência e execução agendada |
+| Orquestração | TypeScript | [src/core/](./src/core) para seleção, fallback, circuit breaker, cotas e tratamento de resultados |
+| Integração com provedores | Adaptadores HTTP, parsers HTML e XML | [src/providers/](./src/providers) e [src/adapters/](./src/adapters) para catálogo, configuração e normalização |
+| Descoberta | TypeScript, feeds e sitemaps | [src/discovery/](./src/discovery) para rotinas por projeto, qualidade e revalidação de fontes |
+| Persistência | JSON, SQLite opcional no Node.js e SQLite no Durable Object | [src/storage/](./src/storage) e [src/cloud/storage.ts](./src/cloud/storage.ts) |
+| Desenvolvimento | npm, tsx, Vitest e ESLint | [package.json](./package.json) e [tests/](./tests) para execução, verificação e empacotamento |
 
+## Fluxo de pesquisa
 
-Provedores
-Sem chave: DuckDuckGo, RSS, Atom, Sitemap, Hacker News
+A API valida a chave e a consulta. O fluxo automático filtra provedores pela categoria, estado, política de custo, cotas, cooldown e circuit breaker. A ordem efetiva considera a prioridade configurada e sinais operacionais. Uma busca com `options.provider` usa somente o provedor selecionado e segue sem cache.
 
-Chave opcional: Jina AI, Firecrawl, Context.dev
+```mermaid
+flowchart TD
+    REQ["POST /api/search"] --> AUTH["Autenticar e validar consulta"]
+    AUTH --> CACHE{"Há cache aplicável?"}
+    CACHE -->|Sim| HIT["Reutilizar resposta em cache"]
+    CACHE -->|Não| PLAN["Montar plano automático ou selecionar provedor explícito"]
+    PLAN --> NEXT{"Há provedor elegível no plano?"}
+    NEXT -->|Sim| QUOTA["Reservar cota local"]
+    QUOTA --> CALL["Consultar adaptador e registrar tentativa"]
+    CALL --> RESULT{"Há resultados úteis?"}
+    RESULT -->|Sim| NORMAL["Processar e deduplicar resultados"]
+    RESULT -->|Não| NEXT
+    NEXT -->|Não| END["Concluir com resposta vazia ou erro conforme as tentativas"]
+    NORMAL --> LOG["Registrar execução e métricas"]
+    END --> LOG
+    HIT --> LOG
+    LOG --> RESP["Responder ao consumidor"]
+```
 
-Busca & IA: Brave, Tavily, Exa AI, Linkup, Serper, You.com, Parallel, SearchAPI.io, LangSearch
+O fallback automático passa ao próximo provedor elegível quando uma tentativa falha ou retorna vazia. Respostas elegíveis com resultados podem ser armazenadas no cache. O histórico registra as tentativas efetivas e os motivos de descarte. A cota local conta tentativas. Os saldos remotos, quando disponíveis, são medidos em unidades do provedor. Confirme a política de cobrança da conta antes de ativar um provedor autenticado. [Catálogo e política de custo](./PROVIDERS.md)
 
-Scraping & Crawling: ScraperAPI, ScrapingBee, Zenrows, Zyte, Crawl4AI, SocialCrawl
+## Fluxo de descoberta
 
-Actor: Apify (APIFY_API_TOKEN + APIFY_ACTOR_ID)
+Um projeto reúne consultas, sementes de origem, frequência e critérios de qualidade. A execução pode partir do painel, da API ou do agendador do ambiente.
 
-Stack e Tecnologias
-Core: TypeScript 5, Node.js ≥ 20, ES2022, Zod
+```mermaid
+flowchart TD
+    TRIGGER["Execução manual ou agendada"] --> PROJECT["Carregar projeto e configuração"]
+    PROJECT --> SEARCH["Consultar o motor de pesquisa"]
+    PROJECT --> SEED["Processar sementes de origem"]
+    SEARCH --> URLS["Normalizar e deduplicar URLs candidatas"]
+    SEED --> URLS
+    URLS --> CHECK["Verificar disponibilidade e conteúdo"]
+    CHECK --> SCORE["Calcular qualidade e atualizar fontes"]
+    SCORE --> STORE[("Persistir fontes e execução")]
+    STORE --> API["Exibir fontes, histórico e produtividade"]
+    STORE --> DUE["Revalidar fontes quando vencerem"]
+    DUE --> CHECK
+    USER["Feedback sobre resultado entregue"] --> SCORE
+```
 
-HTTP & Rede: Fastify 4 (@fastify/cors, @fastify/helmet, @fastify/rate-limit), Axios, Bottleneck
+As sementes podem incluir feeds RSS, Atom e sitemaps. A pontuação considera relevância, disponibilidade, conteúdo, estabilidade, atividade e feedback. A chave de consumo delimita o acesso aos dados do projeto e atribui pesquisas às métricas do consumidor. Poker e Job Agent AI são exemplos de aplicações que mantêm sua lógica de negócio nos próprios repositórios. [Integração de consumidores](./OPERACAO.md#integração-de-projetos-na-etapa-3)
 
-Parsers & Storage: rss-parser, xml2js, cheerio, better-sqlite3 (com fallback automático para JSON)
+## Executar localmente
 
-Cloud / Edge: Cloudflare Workers + Durable Objects (SQLite)
+Requer Node.js 20 ou superior e npm. No PowerShell, a partir da raiz do repositório:
 
-Observabilidade & Testes: Pino (com redação de credenciais), Vitest, MSW
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm.cmd ci
+npm.cmd run dev:admin
+```
 
-Arquitetura
-Plaintext
-src/
-├── core/        # SearchEngine, ProviderManager, CircuitBreaker, QuotaManager, ResultProcessor
-├── adapters/    # 26 adaptadores de busca, scraping, feeds e descoberta
-├── providers/   # ProviderFactory e interfaces base
-├── api/         # Servidor Fastify e rotas da API
-├── storage/     # SQLite e fallback JSON
-├── config/      # Validação de ambiente (Zod)
-└── utils/       # Logger (Pino) e proteção SSRF
-Fluxo de busca: Cache (SHA-256) → Filtro (Circuit Breaker / Cotas) → Execução por prioridade → Normalização e deduplicação de URLs.
+Configure `ADMIN_API_KEY` no `.env` para entrar no painel e use `API_KEY` ou uma chave individual emitida pelo painel para consumir a API. Em instalações novas, use `DATABASE_URL=json:./data/free-search-hub.json` para selecionar JSON explicitamente. Mantenha credenciais no `.env` local ou nos segredos do Worker.
 
-Licença
-MIT
+- Painel local em [localhost:3000](http://localhost:3000).
+- Verificação pública em [GET /api/health](http://localhost:3000/api/health).
+- Execução compilada com `npm.cmd run build` seguido de `npm.cmd start`.
+
+## Consumir a API
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:FSH_CONSUMER_KEY" }
+$body = @{
+    query = "documentação do Node.js"
+    options = @{ category = "search"; maxResults = 5 }
+} | ConvertTo-Json
+
+Invoke-RestMethod -Method Post -Uri "http://localhost:3000/api/search" `
+    -Headers $headers -ContentType "application/json" -Body $body
+```
+
+Defina `FSH_CONSUMER_KEY` no ambiente do terminal com a chave de consumo antes de executar o exemplo. A resposta inclui `results`, `provider`, `tookMs`, `fromCache` e os detalhes da execução.
+
+| Rota | Finalidade |
+| --- | --- |
+| `GET /api/health` | Consultar a saúde do serviço |
+| `POST /api/search` | Buscar com seleção automática ou provedor explícito |
+| `GET /api/metrics` | Consultar contagens e latência com o escopo da chave |
+| `GET /api/sources` | Listar fontes no escopo do consumidor |
+| `GET /api/discovery/status` | Consultar o estado da descoberta |
+| `POST /api/discovery/run` | Executar o projeto vinculado à chave |
+| `POST /api/feedback` | Registrar feedback sobre um resultado entregue à mesma chave |
+
+### Uso como pacote TypeScript
+
+O pacote exporta `createHubClient` para chamar uma instância HTTP e `createSearchEngine` para executar o motor no mesmo processo. `DiscoveryEngine` permite incorporar a descoberta à aplicação.
+
+```typescript
+import { createHubClient } from 'free-search-hub';
+
+const hub = createHubClient({
+  baseUrl: 'http://localhost:3000',
+  apiKey: process.env.FSH_CONSUMER_KEY,
+});
+
+const response = await hub.search({
+  query: 'documentação do Node.js',
+  options: { category: 'search', maxResults: 5 },
+});
+
+console.log(response.results);
+```
+
+Para gerar um tarball instalável em outro projeto, execute `npm.cmd pack` na raiz. Consulte a [referência de integração](./OPERACAO.md#http-e-biblioteca-npm) para configuração do motor embutido.
+
+## Verificação
+
+```powershell
+npm.cmd test
+npm.cmd run test:integration
+npm.cmd run typecheck
+npm.cmd run lint
+npm.cmd pack
+npm.cmd run cloud -- deploy --dry-run
+```
+
+A integração consulta provedores reais. Para validar com dados existentes, use uma cópia isolada da base. Consulte as evidências de operação e os detalhes de hospedagem em [PROJECT_STATUS.md](./PROJECT_STATUS.md) e [OPERACAO.md](./OPERACAO.md).
+
+## Licença
+
+[MIT](./LICENSE)
