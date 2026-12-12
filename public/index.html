@@ -53,36 +53,12 @@
           </svg>
           <span>Cotas</span>
         </a>
-        <a href="#search-tester" class="nav-item" data-view="search-tester">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="8"></circle>
-            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-          </svg>
-          <span>Testador de Pesquisa</span>
-        </a>
         <a href="#fallback" class="nav-item" data-view="fallback">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="13 17 18 12 13 7"></polyline>
             <polyline points="6 17 11 12 6 7"></polyline>
           </svg>
           <span>Fallback</span>
-        </a>
-        <a href="#history" class="nav-item" data-view="history">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <polyline points="12 6 12 12 16 14"></polyline>
-          </svg>
-          <span>Histórico</span>
-        </a>
-        <a href="#logs" class="nav-item" data-view="logs">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-            <polyline points="14 2 14 8 20 8"></polyline>
-            <line x1="16" y1="13" x2="8" y2="13"></line>
-            <line x1="16" y1="17" x2="8" y2="17"></line>
-            <polyline points="10 9 9 9 8 9"></polyline>
-          </svg>
-          <span>Logs</span>
         </a>
         <a href="#settings" class="nav-item" data-view="settings">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -93,16 +69,9 @@
         </a>
         <a href="#discovery" class="nav-item" data-view="discovery">Discovery Engine</a>
         <a href="#sources" class="nav-item" data-view="sources">Fontes descobertas</a>
-        <a href="#runs" class="nav-item" data-view="runs">Execuções</a>
         <div class="usage-nav" aria-label="Monitoramento de consumo">
-          <a href="#usage-overview" class="nav-item" data-view="usage-overview">Consumo Global</a>
           <a href="#usage-services" class="nav-item" data-view="usage-services">Serviços</a>
-          <a href="#usage-projects" class="nav-item" data-view="usage-projects">Projetos</a>
-          <a href="#usage-renewals" class="nav-item" data-view="usage-renewals">Renovação de Cotas</a>
-          <a href="#usage-history" class="nav-item" data-view="usage-history">Histórico de Consumo</a>
-          <a href="#usage-alerts" class="nav-item" data-view="usage-alerts">Alertas</a>
-          <a href="#usage-billing" class="nav-item" data-view="usage-billing">Custos e Planos</a>
-          <a href="#usage-optimizer" class="nav-item" data-view="usage-optimizer">Otimização de Recursos</a>
+          <a href="#usage-projects" class="nav-item" data-view="usage-projects">Clientes</a>
         </div>
       </nav>
       <div class="sidebar-footer">
@@ -188,29 +157,6 @@
           </details>
         </div>
 
-        <div class="card dashboard-card">
-          <div class="card-header"><h2>Projetos consumidores</h2></div>
-          <div class="table-container" tabindex="0" aria-label="Dados de projetos consumidores">
-            <table class="data-table"><thead><tr>
-              <th scope="col">Projeto</th><th scope="col">Pesquisas hoje</th><th scope="col">Fontes novas hoje</th>
-              <th scope="col">Total de fontes</th><th scope="col">Fontes relevantes</th><th scope="col">Recebidos</th>
-              <th scope="col">Aceitos</th><th scope="col">Rejeitados</th><th scope="col">Aproveitamento</th>
-              <th scope="col">Última execução</th><th scope="col">Próxima execução</th>
-            </tr></thead><tbody id="dashboardProjects"></tbody></table>
-          </div>
-        </div>
-
-        <div class="card dashboard-card">
-          <div class="card-header"><h2>Provedores e cotas gratuitas</h2></div>
-          <div class="table-container" tabindex="0" aria-label="Operação dos provedores">
-            <table class="data-table"><thead><tr>
-              <th scope="col">Provedor</th><th scope="col">Status</th><th scope="col">Pesquisas</th>
-              <th scope="col">Sucessos</th><th scope="col">Falhas</th><th scope="col">Fontes novas</th>
-              <th scope="col">Latência média</th><th scope="col">Cota</th><th scope="col">Última execução</th>
-              <th scope="col">Úteis</th><th scope="col">Aproveitamento</th><th scope="col">Prioridade</th>
-            </tr></thead><tbody id="dashboardProviders"></tbody></table>
-          </div>
-        </div>
       </section>
 
       <!-- View: Providers -->
@@ -446,27 +392,6 @@
                 <p class="help-text">Chave para consumidores da API de busca</p>
               </div>
               <button class="btn btn-primary" id="saveApiKeysBtn">Salvar Chaves</button>
-            </div>
-            <div class="settings-section">
-              <h3>Consumidores registrados</h3>
-              <ul id="consumerList"></ul>
-              <form id="createConsumerForm" class="hub-form">
-                <div class="form-group"><label for="consumerName">Nome do consumidor</label><input id="consumerName" maxlength="100" required></div>
-                <div class="form-group"><label for="consumerIdInput">Identificador</label><input id="consumerIdInput" pattern="[a-z0-9][a-z0-9\-]{0,63}" required></div>
-                <button class="btn btn-primary" type="submit">Cadastrar consumidor</button>
-              </form>
-              <p id="consumerNewKeyLabel" hidden><label for="consumerNewKey">Chave da nova integração</label>
-                <input id="consumerNewKey" type="password" readonly autocomplete="off">
-                <button type="button" id="copyConsumerNewKey" class="btn btn-secondary">Copiar chave</button>
-              </p>
-            </div>
-            <div class="settings-section">
-              <h3>CORS - Origens Permitidas</h3>
-              <div class="form-group">
-                <textarea id="allowedOrigins" placeholder="https://example.com, https://app.example.com" rows="3"></textarea>
-                <p class="help-text">Separe as origens CORS com vírgulas. O painel da mesma origem funciona com a lista vazia.</p>
-              </div>
-              <button class="btn btn-primary" id="saveOriginsBtn">Salvar Origens</button>
             </div>
             <div class="settings-section">
               <h3>Informações do Sistema</h3>
