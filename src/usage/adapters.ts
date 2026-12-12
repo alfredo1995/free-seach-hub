@@ -318,7 +318,23 @@ export function createUsageAdapters(credentials: UsageCredentials = {}, fetcher:
     },
     huggingface: {
       label: 'Hugging Face', partial: true,
-      async collect({ now }) {
+      async collect({ now, service }) {
+        if (credentials.huggingfaceBilling) {
+          const account = service.target ? 'organizations/' + service.target : 'settings';
+          const { data } = await get(fetcher, 'https://huggingface.co/api/' + account + '/billing/credits', z.object({
+            balanceUsd: z.number().finite(),
+            billingMode: z.enum(['prepaid', 'postpaid']),
+            balances: z.array(z.object({ expiresAt: z.string().nullish() })).default([]),
+          }), credentials.huggingfaceBilling);
+          const nextExpiry = data.balances.map(row => Date.parse(row.expiresAt ?? ''))
+            .filter(time => Number.isFinite(time) && time > +now).sort((a, b) => a - b)[0];
+          return { readings: [
+            reading(now, 'credits-balance', 'Saldo de créditos Hugging Face', 'USD',
+              { source: 'official', evidence: 'Hugging Face Hub · Credits balance' },
+              { kind: 'balance', window: 'point', remaining: data.balanceUsd }),
+          ], detail: (data.billingMode === 'prepaid' ? 'Créditos pré-pagos.' : 'Cobrança pós-paga.') +
+            (nextExpiry === undefined ? '' : ' Próxima expiração de créditos: ' + new Date(nextExpiry).toISOString() + '.') };
+        }
         if (!credentials.huggingface) return { readings: [], detail: 'Requer token Hugging Face.' };
         const { data } = await get(fetcher, 'https://huggingface.co/api/whoami', z.object({
           name: z.string(), type: z.string(), auth: z.object({ accessToken: z.object({ role: z.string() }).optional() }).optional(),
@@ -351,7 +367,7 @@ export function createUsageAdapters(credentials: UsageCredentials = {}, fetcher:
     'claude-code': {
       label: 'Claude Code', partial: true, manual: true,
       async collect() {
-        return { readings: [], detail: 'Sem API oficial de consumo. Use eventos autenticados do projeto para reportar uso.' };
+        return { readings: [], detail: 'A API Analytics exige acesso da organização. O Hub aceita medições manuais e eventos autenticados.' };
       },
     },
     copilot: {

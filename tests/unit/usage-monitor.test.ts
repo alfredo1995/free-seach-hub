@@ -108,6 +108,19 @@ describe('Usage Monitor', () => {
     expect(copilot).toMatchObject({ id: 'ai-credits', used: 5, source: 'official' });
     expect(copilot?.resetAt).toBeUndefined();
   });
+
+  it('lê créditos do Hugging Face sem inferir consumo, franquia ou renovação', async () => {
+    const api = createUsageAdapters({ huggingfaceBilling: 'key' }, async (input, options) => {
+      expect(String(input)).toBe('https://huggingface.co/api/settings/billing/credits');
+      expect(options?.method).toBe('GET');
+      return Response.json({ balanceUsd: 12.5, billingMode: 'prepaid', balances: [{ expiresAt: future }] });
+    }).huggingface!;
+    const { readings, detail } = await api.collect({ service: seed.services[0]!, projects: [], now: new Date(now) });
+    expect(readings).toMatchObject([{ id: 'credits-balance', remaining: 12.5, source: 'official' }]);
+    expect(readings[0]).not.toHaveProperty('used');
+    expect(readings[0]).not.toHaveProperty('resetAt');
+    expect(detail).toContain('Próxima expiração de créditos');
+  });
   it('consulta o endpoint público com redirecionamentos manuais e recusa respostas de redirecionamento', async () => {
     const project = seed.projects[0]!;
     const service = serviceSchema.parse({ id: 'job-production', name: 'Aplicação', category: 'Operação', url: 'https://example.com',
