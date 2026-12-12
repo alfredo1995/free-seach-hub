@@ -1,5 +1,42 @@
 # Estado operacional do FREE SEARCH HUB
 
+## Continuidade do painel · 12 de dezembro de 2026
+
+O trabalho partiu de `0d21e01`. A revisão [`606a583`](https://github.com/alfredo1995/free-seach-hub/commit/606a583) gerou a versão principal `2e161f25-c55f-4514-9ec0-30b41b6f4866` e a versão auxiliar privada `6505ceca-8d47-4eb1-a857-4faed39a0f33`, ambas confirmadas com 100% do tráfego. O CSS que a produção servia antes da correção correspondia a `932ce32`. Os seis arquivos estáticos conferidos depois do deploy correspondem à revisão local. [Painel](https://free-search-hub.alfredogomes1995.workers.dev/admin)
+
+Após a referência `749be00` do handoff anterior, o histórico registrou a interface do consumidor em `2089c98`, os novos coletores em `ea32078`, a documentação em `9be182b` e a revisão visual e de navegação em `74f4928`, `8ce1320`, `932ce32` e `0d21e01`. A auditoria conferiu o conteúdo servido antes da correção e confirmou a revisão efetiva pelos hashes dos assets após o deploy.
+
+### Navegação e operação
+
+O Edge reproduziu a falha de inicialização do painel anterior nos dois tamanhos de tela. A revisão recupera os formulários de consumidores em **Clientes** e de origens CORS em **Configurações**. No mobile, o botão **Menu** abre a navegação lateral. **Dashboard** dá acesso ao testador, histórico e logs. **Serviços** reúne Consumo Global, histórico de consumo, alertas, custos e otimização. **Cotas** dá acesso às renovações, e **Discovery Engine**, às execuções. Os links diretos mantêm o destino após o login.
+
+Passaram 264 testes unitários, oito testes de integração, TypeScript, ESLint, build, empacotamento e dry-run dos dois Workers. O Edge validou os 19 destinos no desktop e no mobile, login e logout, e uma pesquisa pública do Hacker News com três resultados. A cópia local isolada persistiu uma origem CORS, um projeto de validação, um serviço e a leitura de 76 créditos. O teste isolado de conta confirmou cadastro, descoberta, métricas por chave individual e logout. As capturas desta etapa ficam em `Downloads/Evidencias/FREE-SEARCH-HUB/2026-12-12-CONTINUIDADE` com os campos de chaves mascarados.
+
+### Telemetria verificada
+
+Às 02:25 BRT, o painel apresentou 55 serviços, três projetos, 28 serviços operacionais com cobertura parcial, 128 registros de histórico e 64 séries de previsão. As duas séries de cotas dos consumidores apresentaram 21 intervalos observados cada. O Hub registrava 506 pesquisas, 238 fontes, 27 provedores no catálogo e sete operacionais naquele momento. O endpoint de saúde respondeu `degraded`. O total de despesas permaneceu indisponível.
+
+Às 02:40 BRT, o histórico do Hub registrava seis fallbacks efetivos. O catálogo classificou 11 provedores como bloqueados pela política de custo, quatro com indisponibilidade temporária, três sem configuração, um com erro de autenticação e um sem adaptador.
+
+Na última versão publicada, o Cron registrou ciclos consecutivos às 02:36:38, 02:37:40 e 02:38:38 BRT. O coletor de batimento registrou as três execuções e as cotas dos consumidores foram atualizadas no segundo ciclo.
+
+Às 02:44 BRT, as chaves temporárias registraram 52 pesquisas acumuladas do Job Agent AI, com 49 sucessos, e 48 do Senha Freeroll Poker, com 48 sucessos, em `GET /api/metrics`. Para ambas, a rota do próprio projeto retornou HTTP 200, a do outro retornou 404 e o Consumo Global retornou 403. Após sincronizar o GitHub Actions, o Hub e a API oficial concordaram nos três valores do mês UTC, com 110 execuções no Poker e zero nos repositórios do Hub e do Job Agent AI.
+
+| Conta ou projeto | Consumo | Saldo e renovação observados |
+| --- | ---: | --- |
+| Job Agent AI | 11 de 20 pesquisas | 9 disponíveis, renovação diária às 21h BRT |
+| Senha Freeroll Poker | 10 de 20 pesquisas | 10 disponíveis, renovação diária às 21h BRT |
+| Firecrawl | 164 de 1.000 créditos | 836 disponíveis, 10/01/2027 às 07h12 BRT |
+| Tavily | 2 de 1.000 créditos | 998 disponíveis, data indisponível |
+| ScraperAPI | 100 de 5.000 créditos | 4.900 disponíveis, data indisponível |
+| ScrapingBee | 28 de 1.000 créditos | 972 disponíveis, data sem fuso |
+| SearchAPI | 0 créditos usados no mês | 99 disponíveis, data indisponível |
+| SocialCrawl | Consumo indisponível | 94 créditos pré-pagos |
+
+A consulta pontual de Cloudflare Analytics com a sessão existente retornou 988 requisições no dia UTC, com 800 no Hub, 161 no Job Agent AI e 27 no auxiliar. O billing retornou HTTP 403. A Vercel retornou HTTP 403 com o acesso de desenvolvimento existente, inclusive com o identificador da equipe. O Inngest retornou sete funções e 24 execuções com falha no intervalo de 00h00 a 05h38 UTC. Quatro de cinco falhas amostradas apresentaram `Unregistered API key`, o erro de persistência registrado para o Job Agent na etapa anterior. A Groq listou 11 modelos. A consulta de modelos mede o catálogo visível à credencial. [Cloudflare Analytics](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/) · [Vercel REST](https://vercel.com/docs/rest-api) · [Inngest REST v2](https://api-docs.inngest.com/)
+
+Os coletores REST foram corrigidos para Inngest e Copilot. O Hugging Face tem leitura oficial de saldo e expiração quando recebe um token de billing. O histórico usa amostras recentes e a projeção mostra quantos intervalos observados sustentam o cálculo. Telegram e webhook foram publicados com fila persistente e retentativas. A API de produção confirmou que os canais externos ainda aguardam configuração. Os bloqueios por provedor e as opções de configuração constam no [handoff](./TASK_HANDOFF.md) e no [Usage Monitor](./USAGE_MONITOR.md).
+
 ## Etapa 4 · 12 de dezembro de 2026
 
 O [Consumo Global](https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-overview) está em produção no Worker `6a02ab42-4417-4568-b1f0-1a80507ebf36`, revisão [`ea32078`](https://github.com/alfredo1995/free-seach-hub/commit/ea32078). O auxiliar de telemetria usa a versão `f8b3cb1a-2a27-4424-a6e7-6d536399c2b1` e recebe chamadas somente por service binding. O painel reúne cotas, saldos, origem, renovações, histórico, projeções, alertas, custos registrados e otimização. O [guia do Usage Monitor](./USAGE_MONITOR.md) contém as oito URLs do painel, o contrato da API e a configuração do SDK.

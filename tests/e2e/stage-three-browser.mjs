@@ -23,7 +23,7 @@ const errors = [];
 function capture(page, file) {
   return page.screenshot({
     path: join(output, file + '.png'), fullPage: true, animations: 'disabled',
-    mask: ['#registerPassword', '#confirmPassword', '#ownerAdminKey', '#loginAdminKey'].map(id => page.locator(id)),
+    mask: ['#password', '#registerPassword', '#confirmPassword', '#ownerAdminKey', '#loginAdminKey'].map(id => page.locator(id)),
   });
 }
 
@@ -76,6 +76,7 @@ try {
   assert.equal(metrics.feedback.accepted, 1);
   assert.deepEqual(Object.keys(metrics.searchesByConsumer), [username]);
   assert.equal((await request(desktop, '/discovery/run', 'POST', { project: 'job-agent-ai-fontes' }, key)).status(), 404);
+  await page.locator('.account-nav a[data-nav="discovery"]').click();
   await page.locator('#objective').fill('Publicações técnicas do Node.js');
   await page.locator('#seed').fill('rss https://nodejs.org/en/feed/blog.xml');
   const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/account/project');
@@ -95,13 +96,17 @@ try {
   await phone.locator('#password').fill(password);
   await phone.locator('#loginForm button[type=submit]').click();
   await phone.waitForURL('**/account');
+  await phone.locator('#accountMenuToggle').click();
   await phone.locator('#accountTitle').filter({ hasText: project }).waitFor();
   await capture(phone, '05-conta-mobile');
   assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await phone.locator('#accountLogout').click();
+  await phone.waitForURL('**/login');
+  assert.equal((await request(mobile, '/account')).status(), 401);
   assert.deepEqual(errors, []);
   await writeFile(join(output, 'resultado.json'), JSON.stringify({
     registration: signed.status(), results: search.results.length, feedback: metrics.feedback, isolatedMetrics: true,
-    projectSaved: true, desktop: true, mobile: true, browserErrors: errors.length,
+    projectSaved: true, desktop: true, mobile: true, logout: true, browserErrors: errors.length,
   }, null, 2));
 } finally {
   try {

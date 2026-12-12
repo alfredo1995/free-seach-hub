@@ -80,11 +80,15 @@ for (const project of projects.slice(1)) {
   assert.ok(key?.startsWith('fsh_'));
   const own = await fetchJSON('usage/projects/' + project, key);
   assert.equal(own.status, 200);
+  const metrics = await fetchJSON('metrics', key);
+  assert.equal(metrics.status, 200);
+  assert.ok(Number.isInteger(metrics.data.totalSearches));
   const denied = await fetchJSON('usage/projects/' + other, key);
   assert.equal(denied.status, 404);
   assert.equal((await fetchJSON('usage/overview', key)).status, 403);
   assert.ok(own.data.services.items.every(service => service.quotas.every(quota => quota.project === project)));
-  isolation.push({ project, own: own.status, other: denied.status, overview: 403 });
+  isolation.push({ project, own: own.status, other: denied.status, overview: 403, metrics: metrics.status,
+    totalSearches: metrics.data.totalSearches, successfulSearches: metrics.data.successfulSearches });
 }
 const checks = await Promise.all(['health', 'admin/dashboard', 'providers', 'metrics', 'usage/renewals', 'usage/history',
   'usage/forecast', 'usage/alerts', 'usage/billing', 'usage/optimizer'].map(async path => {
