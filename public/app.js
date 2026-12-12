@@ -22,11 +22,12 @@ const text = (element, content) => { id(element).textContent = content; };
 const html = (element, content) => { id(element).innerHTML = content; };
 const show = (element, visible) => { id(element).style.display = visible ? '' : 'none'; };
 const tag = state => '<span class="badge ' + (['available', 'success'].includes(state) ? 'success' :
-  ['error', 'auth_error', 'operational_error'].includes(state) ? 'danger' : 'warning') + '">' + esc(label[state] ?? state) + '</span>';
+  ['error', 'auth_error', 'operational_error', 'unavailable'].includes(state) ? 'danger' :
+  ['disabled', 'unconfigured', 'untested', 'unchecked', 'skipped', 'unimplemented'].includes(state) ? 'neutral' : 'warning') + '">' + esc(label[state] ?? state) + '</span>';
 const action = (title, attrs = '') => '<button type="button" class="btn btn-secondary btn-sm" ' + attrs + '>' + esc(title) + '</button>';
 const sectionFor = {
-  'search-tester': 'dashboard', history: 'dashboard', logs: 'dashboard', runs: 'discovery',
-  'usage-overview': 'usage-services', 'usage-history': 'usage-services', 'usage-alerts': 'usage-services',
+  runs: 'discovery',
+  'usage-history': 'usage-services', 'usage-alerts': 'usage-services',
   'usage-billing': 'usage-services', 'usage-optimizer': 'usage-services', 'usage-renewals': 'quotas',
 };
 const external = (url, title) => {
@@ -54,10 +55,10 @@ class AdminPanel {
     await this.checkSession();
     setInterval(() => {
       if (this.adminUser && !document.hidden && id('pageError').hidden && !this.dialogAction &&
-          ['dashboard', 'providers', 'quotas', 'history', 'logs', 'sources', 'runs'].includes(this.view)) {
+          this.view === 'dashboard') {
         void this.loadView();
       }
-    }, 12000);
+    }, 60000);
   }
 
   async checkSession() {
@@ -70,8 +71,9 @@ class AdminPanel {
       if (session.authenticated) {
         this.adminUser = session.username;
         this.updateUserInfo();
-        await this.loadSettings();
-        await this.navigate(this.requestedView);
+        const tasks = [this.navigate(this.requestedView)];
+        if (this.requestedView !== 'settings') tasks.push(this.loadSettings());
+        await Promise.allSettled(tasks);
       } else {
         this.redirectToLogin();
       }
@@ -145,7 +147,28 @@ class AdminPanel {
       const view = location.hash.slice(1);
       if (this.adminUser && view !== this.view) void this.navigate(view);
     });
-    id('openNavigation').onclick = () => this.toggleNavigation(true);
+    const mobile = matchMedia('(max-width: 1024px)');
+    const sidebar = id('sidebar');
+    const updateNavigation = () => {
+      this.toggleNavigation(false);
+      id('openNavigation').setAttribute('aria-expanded', String(!mobile.matches && !sidebar.classList.contains('collapsed')));
+      id('openNavigation').setAttribute('aria-label', mobile.matches ? 'Abrir navegação' :
+        sidebar.classList.contains('collapsed') ? 'Expandir navegação' : 'Recolher navegação');
+    };
+    for (const link of sidebar.querySelectorAll('.nav-item')) {
+      link.title = link.textContent.trim();
+      link.setAttribute('aria-label', link.title);
+    }
+    mobile.addEventListener('change', updateNavigation);
+    updateNavigation();
+    id('openNavigation').onclick = () => {
+      if (mobile.matches) this.toggleNavigation(true);
+      else {
+        sidebar.classList.toggle('collapsed');
+        updateNavigation();
+      }
+    };
+    id('navigationBackdrop').onclick = () => this.toggleNavigation(false, true);
     id('sidebarToggle').onclick = () => this.toggleNavigation(false, true);
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && id('sidebar').classList.contains('open')) this.toggleNavigation(false, true);
@@ -232,12 +255,23 @@ class AdminPanel {
     });
     id('testFallbackBtn').onclick = () => this.executeSearch(true);
     id('fallbackCategory').onchange = () => this.handle(() => this.loadFallback());
-    id('modalClose').onclick = id('modalCancel').onclick = () => this.closeDialog();
+    const dialog = id('modalOverlay');
+    dialog.addEventListener('close', () => {
+      this.dialogAction = undefined;
+      html('modalBody', '');
+    });
+    id('modalClose').onclick = id('modalCancel').onclick = () => dialog.close();
     id('modalConfirm').onclick = () => this.handle(async () => {
       if (!this.dialogAction || !id('modalBody').querySelector('form').reportValidity()) return;
-      await this.dialogAction();
-      this.closeDialog();
-      await this.load();
+      const button = id('modalConfirm');
+      button.disabled = true;
+      try {
+        await this.dialogAction();
+        dialog.close();
+        await this.load();
+      } finally {
+        button.disabled = false;
+      }
     });
     id('discoveryForm').onsubmit = event => { event.preventDefault(); void this.handle(() => this.saveProject()); };
     id('discoveryProjects').onclick = event => {
@@ -268,7 +302,7 @@ class AdminPanel {
     if (!id('view-' + view)?.classList.contains('view')) view = 'dashboard';
     const section = Object.hasOwn(sectionFor, view) ? sectionFor[view] : view;
     const active = document.querySelector('.nav-item[data-view="' + section + '"]');
-    const group = id('sectionLinks').querySelector('[data-section="' + section + '"]');
+    const group = id('sectionLinks').querySelector('[data-section="' + (view === 'usage-overview' ? 'usage-services' : section) + '"]');
     const title = view === section ? active : group.querySelector('a[href="#' + view + '"]');
     this.view = view;
     if (location.hash !== '#' + view) history[userAction ? 'pushState' : 'replaceState'](null, '', '#' + view);
@@ -282,15 +316,22 @@ class AdminPanel {
     });
     this.toggleNavigation(false);
     text('pageTitle', title.textContent.trim());
+    window.scrollTo(0, 0);
     if (userAction) id('pageTitle').focus({ preventScroll: true });
     id('pageError').hidden = true;
+    id('viewLoading').hidden = true;
+    if (!['dashboard', 'settings'].includes(view) && id('statusText').textContent === 'Consultando') {
+      this.initialHealth ??= this.loadHealth();
+    }
     await this.loadView();
   }
 
   toggleNavigation(open, restoreFocus = false) {
     id('sidebar').classList.toggle('open', open);
     const openNav = id('openNavigation');
-    openNav.setAttribute('aria-expanded', String(open));
+    id('navigationBackdrop').hidden = !open;
+    id('mainContent').inert = open;
+    if (matchMedia('(max-width: 1024px)').matches) openNav.setAttribute('aria-expanded', String(open));
     if (open) id('sidebarToggle').focus();
     else if (restoreFocus) openNav.focus();
   }
@@ -300,8 +341,10 @@ class AdminPanel {
     const panel = id('view-' + view);
     if (panel.getAttribute('aria-busy') === 'true') return;
     panel.setAttribute('aria-busy', 'true');
+    if (!panel.dataset.loaded) id('viewLoading').hidden = false;
     try {
       await this.load(view);
+      panel.dataset.loaded = 'true';
       if (this.view === view) id('pageError').hidden = true;
     } catch (error) {
       if (this.view === view) {
@@ -313,13 +356,13 @@ class AdminPanel {
       }
     } finally {
       panel.setAttribute('aria-busy', 'false');
+      if (this.view === view) id('viewLoading').hidden = true;
     }
   }
 
   async load(view = this.view) {
     if (view.startsWith('usage-')) {
       this.usagePanel ??= new UsagePanel(this);
-      if (id('statusText').textContent === 'Consultando') void this.loadHealth();
       const loads = [this.usagePanel.load(view.slice('usage-'.length))];
       if (view === 'usage-projects') loads.push(this.loadConsumers());
       await Promise.all(loads);
@@ -358,7 +401,7 @@ class AdminPanel {
   }
 
   async dashboard() {
-    const { providers, health, metrics, productivity } = await this.api('/admin/dashboard');
+    const { providers, health, metrics, productivity, lastScheduledRun } = await this.api('/admin/dashboard');
     this.systemHealth(health);
     this.productivity = productivity;
     this.renderProductivity();
@@ -371,15 +414,24 @@ class AdminPanel {
     text('metricSuccessRate', metrics.totalSearches ? (100 * metrics.successfulSearches / metrics.totalSearches).toFixed(1) + '%' : '—');
     text('dashboardTotals', metrics.providerAttempts + ' tentativas · ' + metrics.cachedSearches + ' respostas em cache · ' +
       metrics.fallbacks + ' fallbacks · horário de Brasília');
-    const rate = (accepted, evaluated) => evaluated ? (100 * accepted / evaluated).toFixed(1) + '%' : '—';
     html('qualityMetrics', [
+      ['Provedores integrados indisponíveis', providers.filter(row => row.integrated && row.status !== 'available').length],
+      ['Latência média no histórico', metrics.totalSearches ? Math.round(metrics.averageLatencyMs) + ' ms' : '—'],
+      ['Última execução automática', lastScheduledRun ? date(lastScheduledRun.started) + ' · ' + (label[lastScheduledRun.status] ?? lastScheduledRun.status) : 'Sem registro'],
+      ['Tentativas em cotas diárias locais', providers.some(row => row.quota.daily?.limit != null)
+        ? providers.reduce((total, row) => total + (row.quota.daily?.limit == null ? 0 : row.quota.daily.used), 0) : 'Indisponível'],
       ['Consumidores ativos', productivity.activeConsumers],
-      ['Provedores temporariamente indisponíveis', providers.filter(row => ['temporary_error', 'circuit_open'].includes(row.status)).length],
-      ['Resultados úteis confirmados', productivity.usefulResults], ['Fontes relevantes verificadas', productivity.relevantSources],
+    ].map(([name, count]) => '<div><dt>' + esc(name) + '</dt><dd>' + esc(count) + '</dd></div>').join(''));
+    html('dashboardQuality', [
+      ['Resultados úteis confirmados', productivity.usefulResults],
+      ['Fontes relevantes verificadas', productivity.relevantSources],
       ['Fontes improdutivas', productivity.unproductiveSources],
-      ['Aproveitamento dos resultados avaliados', rate(productivity.usefulResults, productivity.evaluatedResults)],
-    ].map(([name, count]) => '<div class="metric-card"><div><span class="metric-value">' + esc(count) +
-      '</span><span class="metric-label">' + esc(name) + '</span></div></div>').join(''));
+      ['Aproveitamento dos resultados avaliados', productivity.evaluatedResults
+        ? (100 * productivity.usefulResults / productivity.evaluatedResults).toFixed(1) + '%' : '—'],
+    ].map(([name, count]) => '<div><dt>' + esc(name) + '</dt><dd>' + esc(count) + '</dd></div>').join(''));
+    html('dashboardProjects', productivity.projects.map(project => '<li><strong>' + esc(project.label) +
+      '</strong><span>' + esc(project.searches) + ' pesquisas hoje · ' + esc(project.totalSources) +
+      ' fontes</span></li>').join('') || '<li>Nenhum projeto registrado.</li>');
   }
 
   renderProductivity() {
@@ -414,8 +466,10 @@ class AdminPanel {
         '</td><td>' + tag(row.status) + '<br><small>' + esc(row.reason || label[row.circuitBreaker] || '') +
         '</small></td><td>' + esc(label[row.category]) + '<br><small>' + esc(label[row.authentication]) +
         (row.accessMode === 'keyless-free' ? ' · acesso gratuito sem chave' : row.hasCredential ? ' · salva' : '') +
-        '</small></td><td>' + row.priority + '</td><td>' +
-        esc(this.quotaLine(row.quota)) + '</td><td><small>Sucesso: ' + date(status?.lastSuccess) + '</small>' +
+        '<br>Plano: ' + esc(row.quota.account?.plan ?? (row.quota.account?.freePlan ? 'Gratuito confirmado' :
+          row.accessMode === 'keyless-free' ? 'Acesso público' : 'Indisponível')) + '</small></td><td>' + row.priority + '</td><td>' +
+        esc(this.quotaLine(row.quota)) + '</td><td><small>' + date(status?.timestamp) +
+        (status?.latencyMs == null ? '' : '<br>' + esc(status.latencyMs) + ' ms na última tentativa') + '</small>' +
         (status?.lastError && status.lastError !== row.reason ? '<br><small>' + esc(status.lastError) + '</small>' : '') +
         '</td><td><div class="hub-actions">' + action('Configurar', attrs + ' data-action="edit"') +
         action(row.enabled ? 'Desabilitar' : 'Habilitar', attrs + ' data-action="' + (row.enabled ? 'disable' : 'enable') + '"') +
@@ -425,17 +479,26 @@ class AdminPanel {
   }
 
   renderQuotas(target, providers) {
-    html(target, providers.map(row => '<article class="quota-card"><strong>' + esc(row.name) + '</strong> ' + tag(row.status) +
-      '<p>' + esc(this.quotaLine(row.quota)) + '</p>' +
-      (row.reason ? '<p>' + esc(row.reason) + '</p>' : '') +
-      (row.quota.account ? '<p>Conta: ' + row.quota.account.remaining + (row.quota.account.limit == null ? '' : ' de ' + row.quota.account.limit) + ' créditos · consulta ' +
-        date(row.quota.account.checkedAt) + (row.quota.account.resetAt ? ' · renovação ' + date(row.quota.account.resetAt) : '') + '</p>' : '') +
-      [row.quota.daily, row.quota.monthly].map(period => period?.limit == null ? '' :
-        '<small>Renovação local ' + date(period.resetAt) + ' · ' +
-        Math.round(100 * period.used / period.limit) + '%</small><br>').join('') +
+    const reading = (title, period) => {
+      if (!period) return '';
+      const { used, limit, remaining, resetAt, checkedAt } = period;
+      const percent = used != null && limit > 0 ? Math.round(100 * used / limit) : null;
+      return '<div class="quota-reading"><h4>' + title + '</h4><p>' + esc(used ?? '—') + ' usados · ' +
+        esc(limit ?? '—') + ' de limite · ' + esc(remaining ?? '—') + ' restantes</p>' +
+        (percent == null ? '' : '<progress max="100" value="' + Math.min(100, percent) + '" aria-label="' + title +
+          '"></progress><small>' + percent + '% utilizado</small>') +
+        '<small>Renovação ' + date(resetAt) + (checkedAt ? ' · consultada em ' + date(checkedAt) : '') + '</small></div>';
+    };
+    html(target, providers.map(row => '<article class="quota-card"><div class="quota-header"><h3>' + esc(row.name) + '</h3>' + tag(row.status) + '</div>' +
+      ([row.quota.daily, row.quota.monthly].some(period => period?.limit != null)
+        ? reading('Cota local diária', row.quota.daily?.limit != null ? row.quota.daily : null) +
+          reading('Cota local mensal', row.quota.monthly?.limit != null ? row.quota.monthly : null)
+        : '<p class="help-text">Cota local · ' + esc(this.quotaLine(row.quota)) + '</p>') +
+      (row.quota.account ? reading('Saldo externo', row.quota.account) :
+        row.canReadAccount ? '<p class="help-text">Saldo externo indisponível</p>' : '') +
       (target === 'quotasGrid' && row.canReadAccount
-        ? action('Consultar saldo', 'data-account="' + row.name + '"') : '') + '</article>').join('') ||
-      '<p class="help-text">Sem limites de créditos em uso.</p>');
+        ? action('Consultar saldo', 'data-account="' + esc(row.name) + '"') : '') + '</article>').join('') ||
+      '<p class="help-text">Sem provedores cadastrados.</p>');
     if (target === 'quotasGrid') id(target).onclick = event => {
       const button = event.target.closest('[data-account]');
       if (button) void this.handle(async () => {
@@ -476,8 +539,7 @@ class AdminPanel {
         await this.api(path, { method: 'PATCH', body });
         this.toast('Provedor atualizado');
       };
-      show('modalOverlay', true);
-      id('modalOverlay').style.display = 'flex';
+      id('modalOverlay').showModal();
       id('editCredential')?.focus();
     } else {
       await this.navigate('search-tester');
@@ -490,12 +552,6 @@ class AdminPanel {
         id('searchSource').focus();
       } else id('searchQuery').focus();
     }
-  }
-
-  closeDialog() {
-    this.dialogAction = undefined;
-    show('modalOverlay', false);
-    html('modalBody', '');
   }
 
   renderSearchProviders() {
@@ -525,6 +581,8 @@ class AdminPanel {
     const button = id(fallback ? 'testFallbackBtn' : 'searchBtn');
     if (button.disabled) return;
     button.disabled = true;
+    const originalLabel = button.innerHTML;
+    button.textContent = 'Pesquisando…';
     if (!fallback) { show('searchError', false); show('searchResults', false); }
     const category = value('fallbackCategory');
     const input = value(fallback ? 'fallbackTestQuery' : 'searchQuery');
@@ -544,6 +602,7 @@ class AdminPanel {
         await this.loadFallback();
         return;
       }
+      text('searchJson', JSON.stringify(response, null, 2));
       show('searchResults', true);
       show('fallbackSequence', true);
       text('resultProvider', response.provider + (response.fromCache ? ' · cache' : ''));
@@ -558,16 +617,22 @@ class AdminPanel {
       const target = fallback ? 'fallbackTestResults' : 'searchError';
       show(target, true);
       html(target, '<p>' + esc(error.message) + '</p>' + this.trace(error.data?.execution));
-    } finally { button.disabled = false; }
+    } finally {
+      button.innerHTML = originalLabel;
+      button.disabled = false;
+    }
   }
 
   async loadFallback() {
-    const [{ order, effectiveOrder, skipped }, { providers }] = await Promise.all([
+    const [{ order, effectiveOrder, skipped, lastSuccess }, { providers }] = await Promise.all([
       this.api('/admin/fallback?' + new URLSearchParams({ category: value('fallbackCategory') })), this.api('/providers'),
     ]);
     if (!this.fallbackChanged) this.fallbackOrder = order;
     this.providers = providers;
-    text('fallbackEffective', effectiveOrder?.join(' → ') || 'Nenhum provedor elegível');
+    html('fallbackEffective', effectiveOrder?.map(name => '<li>' + esc(name) + '</li>').join('') ||
+      '<li>Nenhum provedor elegível</li>');
+    text('fallbackLastSuccess', lastSuccess ? 'Último sucesso automático: ' + lastSuccess.provider + ' · ' +
+      date(lastSuccess.timestamp) : 'Sem sucesso automático registrado no histórico.');
     this.fallbackSkipped = new Map((skipped ?? []).map(row => [row.name, row.reason]));
     this.renderFallback();
   }
@@ -637,7 +702,9 @@ class AdminPanel {
     const last = Math.max(1, Math.ceil(response.total / response.limit));
     if (response.page > last) { this.filters[route].page = last; return this.loadPage(route); }
     const target = { history: 'historyTableBody', logs: 'logsContainer', sources: 'sourcesList', runs: 'runsList' }[route];
-    const noRows = route === 'history' ? '<tr><td colspan="8">Nenhum registro.</td></tr>' : '<p>Nenhum registro.</p>';
+    const noRows = ['history', 'sources'].includes(route)
+      ? '<tr><td class="empty-state" colspan="' + (route === 'history' ? 8 : 6) + '">Nenhum registro.</td></tr>'
+      : '<p class="empty-state">Nenhum registro.</p>';
     html(target, response.items.map(row => this.renderRow(route, row)).join('') || noRows);
     html(route + 'Pages', '<div class="hub-filters">' + action('Anterior', 'data-page="-1"' + (response.page <= 1 ? ' disabled' : '')) +
       '<span>Página ' + response.page + ' de ' + last + ' · ' + response.total + ' registros</span>' +
@@ -660,18 +727,18 @@ class AdminPanel {
     if (route === 'logs') return '<article class="hub-entry"><time>' + date(row.timestamp) + '</time> ' + tag(row.status) +
       ' <strong>' + esc(row.provider) + '</strong> ' + (row.latencyMs == null ? '' : row.latencyMs + ' ms') +
       '<p>' + esc(row.reason) + '</p><small>' + esc(row.id) + '</small></article>';
-    if (route === 'sources') return '<article class="hub-entry"><h3>' + external(row.url, row.title) + '</h3><small>' +
-      esc(row.url) + '</small><p>' + esc(row.project + ' · ' + row.type + ' · ' + (row.domain ?? '')) + ' · ' +
-      (row.kind === 'source' ? 'Fonte permanente' : 'Conteúdo') + ' · relevância ' + Math.round(row.score * 100) +
-      '% · última descoberta ' + date(row.lastSeen) + '</p><small>' + (row.lastChecked
-        ? 'Verificada ' + date(row.lastChecked) + ' · ' + esc(label[row.availability] || 'Disponível') +
-          (row.monitoringError ? ' · ' + esc(row.monitoringError) : '')
-        : 'Aguardando verificação') + (row.lastChanged ? ' · atualização detectada ' + date(row.lastChanged) : '') + '</small>' +
-      (row.quality ? '<p><strong>' + row.quality.score + '/100</strong> · ' + esc(label[row.quality.classification]) +
-        ' · ' + row.usefulResults + ' resultados úteis · verificação a cada ' + row.monitoringMinutes + ' min</p>' +
-        (row.nextCheck ? '<small>Próxima verificação ' + date(row.nextCheck) + '</small>' : '') +
-        '<details><summary>Evidências</summary><ul>' + row.quality.reasons.map(reason =>
-          '<li>' + esc(reason.detail) + ' · ' + reason.value + '/100</li>').join('') + '</ul></details>' : '') + '</article>';
+    if (route === 'sources') return '<tr><td><strong>' + external(row.url, row.title || row.url) + '</strong><small class="source-url">' +
+      esc(row.url) + '</small>' + (row.quality ? '<details><summary>Evidências</summary><p>' +
+        esc(label[row.quality.classification]) + ' · ' + esc(row.quality.score) + '/100 · ' +
+        esc(row.usefulResults) + ' resultados úteis</p><p>Próxima verificação ' + date(row.nextCheck) +
+        ' · intervalo ' + esc(row.monitoringMinutes) + ' min</p><ul>' + row.quality.reasons.map(reason =>
+          '<li>' + esc(reason.detail) + ' · ' + esc(reason.value) + '/100</li>').join('') + '</ul></details>' : '') +
+      '</td><td>' + esc(row.project) + '</td><td>' + esc(row.type) +
+      '<small>' + (row.kind === 'source' ? 'Fonte permanente' : 'Conteúdo') + '</small></td><td>' +
+      (row.score == null ? '—' : Math.round(row.score * 100) + '%') + '</td><td>' +
+      tag(row.availability ?? 'unchecked') + (row.monitoringError ? '<small>' + esc(row.monitoringError) + '</small>' : '') +
+      '</td><td>' + date(row.lastChecked) + (row.lastChanged ? '<small>Atualizada ' + date(row.lastChanged) + '</small>' : '') +
+      '<small>Detectada ' + date(row.lastSeen) + '</small></td></tr>';
     return '<article class="hub-entry"><strong>' + esc(row.project) + '</strong> ' + tag(row.status) + ' · ' + label[row.trigger] +
       '<p>' + date(row.started) + ' → ' + date(row.ended) + ' · ' + row.found + ' encontradas · ' + row.added +
       ' novas' + (row.domainsAdded == null ? '' : ' · ' + row.domainsAdded + ' domínios inéditos') + '</p>' +
@@ -687,6 +754,8 @@ class AdminPanel {
       return '<article class="hub-entry"><strong>' + esc(row.topic) + '</strong> <small>' + esc(row.id) + '</small><p>' +
         (row.nextRun ? 'Próxima execução ' + date(row.nextRun) : 'Execução manual') +
         (row.lastRun ? ' · Última execução ' + date(row.lastRun) : '') + '</p>' +
+        (row.queries.length ? '<details><summary>Consultas configuradas</summary><ul>' +
+          row.queries.map(query => '<li>' + esc(query) + '</li>').join('') + '</ul></details>' : '') +
         action('Editar', attrs + ' data-action="edit"') + ' ' + action('Executar agora', attrs + ' data-action="run"') + '</article>';
     }).join('') || '<p class="help-text">Nenhum projeto cadastrado.</p>');
   }

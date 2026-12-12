@@ -651,6 +651,9 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     const fallback = await hub.fallbackPlan({ query: '', options: { category: 'search' } });
     return {
       providers, metrics, health: await hub.healthCheck(providers), fallback,
+      lastScheduledRun: discovery.runs().filter(run => run.trigger === 'scheduled')
+        .reduce<{ started: string; status: string } | undefined>((latest, run) =>
+          !latest || latest.started < run.started ? { started: run.started, status: run.status } : latest, undefined),
       productivity: discoveryProductivity(discovery, hub.searchHistory(), hub.managedSettings().consumers ?? [], metrics.aggregates.daily),
     };
   });
@@ -659,7 +662,10 @@ export async function createHubService(config?: Partial<AppConfig>, options: Ser
     const { order, effectiveOrder, skipped } = await hub.fallbackPlan({
       query: '', options: { category, ...(category === 'discovery' ? { sourceUrls: ['https://example.org/'] } : {}) },
     });
-    return { order, effectiveOrder, skipped, category };
+    const lastSuccess = hub.searchHistory().find(run => run.requestedProvider === 'auto' && !run.fromCache &&
+      run.status === 'success' && run.provider);
+    return { order, effectiveOrder, skipped, category, lastSuccess: lastSuccess &&
+      { provider: lastSuccess.provider, timestamp: lastSuccess.timestamp } };
   });
   server.put('/api/admin/fallback', async request => {
     const { order } = z.object({ order: z.array(slug).min(1).max(100) }).parse(request.body);

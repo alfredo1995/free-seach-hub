@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FREE SEARCH HUB - Painel Administrativo</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/styles.css?v=7">
-  <link rel="stylesheet" href="/usage.css?v=1">
+  <link rel="stylesheet" href="/styles.css?v=8">
+  <link rel="stylesheet" href="/usage.css?v=2">
+  <script src="/theme.js"></script>
 </head>
 <body>
   <div class="app">
@@ -27,7 +28,8 @@
           </svg>
         </button>
       </div>
-      <nav class="sidebar-nav">
+      <nav class="sidebar-nav" aria-label="Navegação principal">
+        <div class="nav-group"><p>Visão geral</p>
         <a href="#dashboard" class="nav-item active" data-view="dashboard">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="3" y="3" width="7" height="7"></rect>
@@ -37,6 +39,8 @@
           </svg>
           <span>Dashboard</span>
         </a>
+        </div>
+        <div class="nav-group"><p>Pesquisa</p>
         <a href="#providers" class="nav-item" data-view="providers">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <rect x="2" y="2" width="20" height="20" rx="2"></rect>
@@ -60,21 +64,9 @@
           </svg>
           <span>Fallback</span>
         </a>
-        <a href="#usage-services" class="nav-item" data-view="usage-services">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-          </svg>
-          <span>Serviços</span>
-        </a>
-        <a href="#usage-projects" class="nav-item" data-view="usage-projects">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-            <circle cx="9" cy="7" r="4"></circle>
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-          </svg>
-          <span>Clientes</span>
-        </a>
+        <a href="#search-tester" class="nav-item" data-view="search-tester"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><span>Testador de pesquisa</span></a>
+        </div>
+        <div class="nav-group"><p>Discovery</p>
         <a href="#discovery" class="nav-item" data-view="discovery">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="11" cy="11" r="8"></circle>
@@ -90,6 +82,28 @@
           </svg>
           <span>Fontes descobertas</span>
         </a>
+        </div>
+        <div class="nav-group"><p>Monitoramento</p>
+        <a href="#usage-overview" class="nav-item" data-view="usage-overview"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18M7 15l4-5 4 2 5-6"/></svg><span>Consumo global</span></a>
+        <a href="#usage-services" class="nav-item" data-view="usage-services">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <span>Serviços</span>
+        </a>
+        <a href="#usage-projects" class="nav-item" data-view="usage-projects">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span>Clientes</span>
+        </a>
+        <a href="#history" class="nav-item" data-view="history"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Histórico</span></a>
+        <a href="#logs" class="nav-item" data-view="logs"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5h14v14H5zM8 9h8m-8 4h8"/></svg><span>Logs</span></a>
+        </div>
+        <div class="nav-group"><p>Administração</p>
         <a href="#settings" class="nav-item" data-view="settings">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3"></circle>
@@ -97,6 +111,7 @@
           </svg>
           <span>Configurações</span>
         </a>
+        </div>
       </nav>
       <div class="sidebar-footer">
         <div class="user-info" id="userInfo">
@@ -106,15 +121,17 @@
     </aside>
 
     <!-- Main Content -->
+    <button type="button" class="nav-backdrop" id="navigationBackdrop" tabindex="-1" aria-label="Fechar menu" hidden></button>
     <main class="main-content" id="mainContent">
       <!-- Top Bar -->
       <header class="top-bar">
         <div class="top-bar-left">
           <button type="button" class="btn btn-secondary btn-sm mobile-menu" id="openNavigation"
-            aria-controls="sidebar" aria-expanded="false">Menu</button>
+            aria-controls="sidebar" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
           <h1 class="page-title" id="pageTitle" tabindex="-1">Dashboard</h1>
         </div>
         <div class="top-bar-right">
+          <button type="button" class="btn btn-secondary btn-sm theme-toggle" data-theme-toggle>Tema</button>
           <div class="connection-status" id="connectionStatus">
             <span class="status-indicator" id="statusIndicator"></span>
             <span class="status-text" id="statusText">Consultando</span>
@@ -127,20 +144,10 @@
         </div>
       </header>
       <nav class="section-links hub-actions" id="sectionLinks" aria-label="Páginas relacionadas">
-        <div class="hub-actions" data-section="dashboard">
-          <a href="#usage-overview">Consumo Global</a>
-          <a href="#search-tester">Testador de Pesquisa</a>
-          <a href="#history">Histórico de Pesquisas</a>
-          <a href="#logs">Logs</a>
-        </div>
-        <div class="hub-actions" data-section="providers" hidden>
-          <a href="#search-tester">Testador de Pesquisa</a>
-        </div>
         <div class="hub-actions" data-section="quotas" hidden>
           <a href="#usage-renewals">Renovação de Cotas</a>
         </div>
         <div class="hub-actions" data-section="usage-services" hidden>
-          <a href="#usage-overview">Consumo Global</a>
           <a href="#usage-history">Histórico de Consumo</a>
           <a href="#usage-alerts">Alertas</a>
           <a href="#usage-billing">Custos e Planos</a>
@@ -150,6 +157,7 @@
           <a href="#runs">Execuções</a>
         </div>
       </nav>
+      <p id="viewLoading" class="view-loading" role="status" hidden>Carregando dados…</p>
       <div id="pageError" class="search-error" role="alert" hidden>
         <span id="pageErrorMessage"></span>
         <button type="button" id="retryView" class="btn btn-secondary btn-sm">Tentar novamente</button>
@@ -178,7 +186,17 @@
           </div></div>
         </div>
         <p class="help-text dashboard-history"><span id="metricTotalSearches">—</span> pesquisas no histórico · <span id="dashboardTotals"></span></p>
-        <div class="metrics-grid" id="qualityMetrics"></div>
+        <div class="dashboard-layout">
+          <section class="card dashboard-card">
+            <div class="card-header"><h2>Operação de pesquisa</h2><a href="#quotas">Ver cotas</a></div>
+            <dl id="qualityMetrics" class="dashboard-details"></dl>
+            <details class="dashboard-quality"><summary>Qualidade dos resultados</summary><dl id="dashboardQuality" class="dashboard-details"></dl></details>
+          </section>
+          <section class="card dashboard-card">
+            <div class="card-header"><h2>Projetos e consumidores</h2><a href="#usage-projects">Ver clientes</a></div>
+            <ul id="dashboardProjects" class="dashboard-projects"></ul>
+          </section>
+        </div>
 
         <div class="card dashboard-card">
           <div class="card-header chart-header">
@@ -220,10 +238,10 @@
                 <tr>
                   <th>Provedor</th>
                   <th>Status</th>
-                  <th>Categoria e credencial</th>
+                  <th>Categoria e acesso</th>
                   <th>Prioridade</th>
                   <th>Cota Usada / Limite</th>
-                  <th>Última execução</th>
+                  <th>Última verificação</th>
                   <th>Ações</th>
                 </tr>
               </thead>
@@ -258,7 +276,7 @@
           <form class="search-form" id="searchForm">
             <div class="form-group">
               <label for="searchQuery">Consulta de Pesquisa</label>
-              <input type="text" id="searchQuery" placeholder="Digite sua consulta..." value="teste de busca">
+              <input type="text" id="searchQuery" placeholder="Digite sua consulta..." required>
             </div>
             <div class="form-row">
               <div class="form-group">
@@ -326,8 +344,9 @@
               <div class="fallback-steps" id="fallbackSteps"></div>
             </div>
             <div class="results-list" id="resultsList"></div>
+            <details class="search-json"><summary>Resposta JSON</summary><pre id="searchJson" tabindex="0"></pre></details>
           </div>
-          <div class="search-error" id="searchError" style="display: none;"></div>
+          <div class="search-error" id="searchError" role="alert" style="display: none;"></div>
         </div>
       </section>
 
@@ -347,7 +366,8 @@
               <option value="crawling">Crawling</option>
               <option value="discovery">Descoberta</option>
             </select>
-            <p id="fallbackEffective" aria-live="polite"></p>
+            <ol id="fallbackEffective" class="fallback-effective" aria-live="polite"></ol>
+            <p id="fallbackLastSuccess" class="help-text"></p>
             <h3>Prioridade configurada</h3>
             <div class="fallback-order" id="fallbackOrderList">
               <div class="loading">Carregando...</div>
@@ -502,7 +522,9 @@
       </section>
       <section class="view" id="view-sources" data-view="sources">
         <div class="card"><div class="card-header"><h2>Fontes descobertas</h2></div>
-          <div id="sourcesFilters"></div><div id="sourcesList" class="hub-content"></div><div id="sourcesPages"></div>
+          <div id="sourcesFilters"></div><div class="table-container"><table class="data-table sources-table">
+            <thead><tr><th scope="col">Fonte</th><th scope="col">Projeto</th><th scope="col">Categoria</th><th scope="col">Relevância</th><th scope="col">Status</th><th scope="col">Última verificação</th></tr></thead>
+            <tbody id="sourcesList"></tbody></table></div><div id="sourcesPages"></div>
         </div>
       </section>
       <section class="view" id="view-runs" data-view="runs">
@@ -542,21 +564,21 @@
   <div class="toast-container" id="toastContainer"></div>
 
   <!-- Modal for confirming actions -->
-  <div class="modal-overlay" id="modalOverlay" style="display: none;">
+  <dialog class="provider-dialog" id="modalOverlay" aria-labelledby="modalTitle">
     <div class="modal">
       <div class="modal-header">
         <h3 id="modalTitle">Confirmar Ação</h3>
-        <button class="modal-close" id="modalClose">&times;</button>
+        <button type="button" class="modal-close" id="modalClose" aria-label="Fechar configuração">&times;</button>
       </div>
       <div class="modal-body" id="modalBody"></div>
       <div class="modal-footer">
         <button class="btn btn-secondary" id="modalCancel">Cancelar</button>
-        <button class="btn btn-danger" id="modalConfirm">Confirmar</button>
+        <button class="btn btn-primary" id="modalConfirm">Salvar</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <script src="/usage.js?v=3"></script>
-  <script src="/app.js?v=6"></script>
+  <script src="/app.js?v=8"></script>
 </body>
 </html>

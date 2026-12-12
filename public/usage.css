@@ -10,7 +10,7 @@
 .usage-view .card-header { gap: 12px; flex-wrap: wrap; }
 .usage-body { padding: 16px 20px 20px; }
 .usage-body > p { margin: 0 0 12px; }
-.usage-body > a { color: #166b5e; }
+.usage-body > a { color: var(--primary); }
 
 .usage-stats {
   display: grid;
@@ -22,21 +22,22 @@
   display: grid;
   align-content: start;
   gap: 3px;
-  border-top: 3px solid #4d9f90;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
   padding: 12px 16px;
 }
 
-.usage-stat > span { color: #475569; font-size: .85rem; font-weight: 600; }
-.usage-stat > strong { color: #163b36; font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.2; }
-.usage-stat > small { color: #475569; }
+.usage-stat > span { color: var(--text-secondary); font-size: .85rem; font-weight: 600; }
+.usage-stat > strong { color: var(--text-primary); font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.2; }
+.usage-stat > small { color: var(--text-secondary); }
 .usage-summary {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px 20px;
-  color: #314655;
-  background: #e9f3f0;
-  border: 1px solid #d5e7e0;
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
   border-radius: 8px;
   padding: 10px 14px;
   margin-bottom: 18px;
@@ -58,9 +59,9 @@
   width: 100%;
   min-width: 0;
   min-height: 38px;
-  border: 1px solid #c9d4df;
-  background-color: #fff;
-  color: #24394a;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
   border-radius: 6px;
   padding: 6px 9px;
   font: inherit;
@@ -80,44 +81,44 @@
 .usage-metrics-editor:empty { display: none; }
 .usage-checks, .usage-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .usage-check { display: inline-flex; align-items: center; gap: 5px; font-size: .84rem; }
-.usage-check input { accent-color: #177666; width: 16px; height: 16px; }
+.usage-check input { accent-color: var(--primary); width: 16px; height: 16px; }
 
 .usage-scroll { overflow-x: auto; max-width: 100%; margin-bottom: 8px; }
 .usage-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .84rem; }
-.usage-table th, .usage-table td { padding: 9px 10px; border-bottom: 1px solid #e7edf1; vertical-align: top; }
-.usage-table th { background: #eef4f5; color: #36525e; white-space: nowrap; font-weight: 650; }
+.usage-table th, .usage-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+.usage-table th { background: var(--bg-tertiary); color: var(--text-secondary); white-space: nowrap; font-weight: 650; }
 .usage-table td { overflow-wrap: anywhere; }
 .usage-table td:first-child { max-width: 220px; }
-.usage-table td small { display: block; color: #526577; margin-top: 2px; }
+.usage-table td small { display: block; color: var(--text-secondary); margin-top: 2px; }
 .usage-table .btn { justify-content: start; text-align: left; font-size: .78rem; white-space: normal; }
-.usage-table tr:hover td { background: #f7fafb; }
-.usage-pages { display: flex; align-items: center; justify-content: end; flex-wrap: wrap; gap: 12px; font-size: .82rem; color: #475569; }
+.usage-table tr:hover td { background: var(--bg-tertiary); }
+.usage-pages { display: flex; align-items: center; justify-content: end; flex-wrap: wrap; gap: 12px; font-size: .82rem; color: var(--text-secondary); }
 .usage-progress { display: inline-block; width: 60px; height: 9px; margin-right: 5px; border: 0; border-radius: 10px; appearance: none; }
-.usage-progress::-webkit-progress-bar { background: #e5eaf0; border-radius: 10px; }
-.usage-progress::-webkit-progress-value { background: var(--usage-bar, #65748b); border-radius: 10px; }
-.usage-progress::-moz-progress-bar { background: var(--usage-bar, #65748b); border-radius: 10px; }
-.usage-progress.green { --usage-bar: #16806e; }
-.usage-progress.yellow { --usage-bar: #a4770b; }
-.usage-progress.orange { --usage-bar: #bd571a; }
-.usage-progress.red { --usage-bar: #bc364a; }
+.usage-progress::-webkit-progress-bar { background: var(--border-color); border-radius: 10px; }
+.usage-progress::-webkit-progress-value { background: var(--usage-bar, var(--text-muted)); border-radius: 10px; }
+.usage-progress::-moz-progress-bar { background: var(--usage-bar, var(--text-muted)); border-radius: 10px; }
+.usage-progress.green { --usage-bar: var(--success); }
+.usage-progress.yellow { --usage-bar: var(--warning); }
+.usage-progress.orange { --usage-bar: var(--warning); }
+.usage-progress.red { --usage-bar: var(--danger); }
 
 .usage-status {
   display: inline-block;
   border-radius: 100px;
   padding: 3px 9px;
-  background: #edf1f5;
-  color: #3e5165;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
   font-size: .75rem;
   font-weight: 600;
   white-space: nowrap;
 }
 
-.usage-status[data-status="operational"], .usage-status[data-status="monitored"] { background: #d8eee8; color: #125949; }
-.usage-status[data-status="partial"], .usage-status[data-status="near"] { background: #fff0cb; color: #754700; }
-.usage-status[data-status="exhausted"], .usage-status[data-status="error"] { background: #fbe0e7; color: #901d35; }
+.usage-status[data-status="operational"], .usage-status[data-status="monitored"] { background: var(--success-light); color: var(--success); }
+.usage-status[data-status="partial"], .usage-status[data-status="near"] { background: var(--warning-light); color: var(--warning); }
+.usage-status[data-status="exhausted"], .usage-status[data-status="error"] { background: var(--danger-light); color: var(--danger); }
 .usage-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px; margin-bottom: 14px; }
-.usage-details div { border-radius: 6px; padding: 8px 10px; background: #f1f5f7; min-width: 0; overflow-wrap: anywhere; }
-.usage-details dt, .usage-empty { color: #526577; font-size: .82rem; }
+.usage-details div { border-radius: 6px; padding: 8px 10px; background: var(--bg-tertiary); min-width: 0; overflow-wrap: anywhere; }
+.usage-details dt, .usage-empty { color: var(--text-secondary); font-size: .82rem; }
 .usage-details dd { margin: 0; font-size: .9rem; }
 .usage-total { font-size: 1.25rem; font-weight: 650; }
 

@@ -11,7 +11,7 @@ const admin = JSON.parse(snapshot.quota_usage['hub:settings'].value).adminApiKey
 const require = createRequire(import.meta.url);
 const { chromium } = require(join(process.env.FSH_PLAYWRIGHT_ROOT ?? join(tmpdir(), 'fsh-browser-tools'), 'node_modules', 'playwright-core'));
 const screens = {
-  dashboard: ['Dashboard', '#qualityMetrics .metric-card'],
+  dashboard: ['Dashboard', '#qualityMetrics dd'],
   providers: ['Provedores', '#providersTableBody td strong'],
   quotas: ['Cotas', '#quotasGrid .quota-card'],
   fallback: ['Fallback', '#fallbackOrderList table'],
@@ -20,15 +20,15 @@ const screens = {
   discovery: ['Discovery Engine', '#discoveryProjects article'],
   sources: ['Fontes descobertas', '#sourcesFilters select'],
   settings: ['Configurações', '#allowedOrigins'],
-  'usage-overview': ['Consumo Global', '.usage-card', 'usage-services'],
+  'usage-overview': ['Consumo global', '.usage-card'],
   'usage-history': ['Histórico de Consumo', '.usage-card', 'usage-services'],
   'usage-alerts': ['Alertas', '.usage-card', 'usage-services'],
   'usage-billing': ['Custos e Planos', '.usage-card', 'usage-services'],
   'usage-optimizer': ['Otimização de Recursos', '.usage-card', 'usage-services'],
   'usage-renewals': ['Renovação de Cotas', '.usage-card', 'quotas'],
-  'search-tester': ['Testador de Pesquisa', '#searchProvider', 'dashboard'],
-  history: ['Histórico de Pesquisas', '#historyFilters select', 'dashboard'],
-  logs: ['Logs', '#logsFilters select', 'dashboard'],
+  'search-tester': ['Testador de pesquisa', '#searchProvider'],
+  history: ['Histórico', '#historyFilters select'],
+  logs: ['Logs', '#logsFilters select'],
   runs: ['Execuções', '#runsFilters select', 'discovery'],
 };
 const evidence = [];
@@ -56,7 +56,7 @@ async function visit(device, viewport) {
     });
     const sidebar = page.locator('#sidebar');
     const menu = page.locator('#openNavigation');
-    assert.equal(await menu.isVisible(), device === 'mobile');
+    assert.ok(await menu.isVisible());
     const heading = page.locator('#pageTitle');
     const open = async section => {
       if (device === 'mobile') {
@@ -88,8 +88,7 @@ async function visit(device, viewport) {
     await page.goForward();
     await page.waitForURL('**/admin#runs');
     if (process.env.FSH_BROWSER_SEARCH_TEST === '1' && device === 'desktop') {
-      await open('dashboard');
-      await page.locator('#sectionLinks [data-section="dashboard"] a[href="#search-tester"]').click();
+      await open('search-tester');
       await page.locator('#view-search-tester[aria-busy="false"]').waitFor();
       await page.locator('#searchProvider').selectOption('hackernews');
       await page.locator('#searchQuery').fill('TypeScript');

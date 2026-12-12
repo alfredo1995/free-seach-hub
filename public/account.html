@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Painel do projeto · FREE SEARCH HUB</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/styles.css?v=8">
   <script src="/account.js" defer></script>
+  <script src="/theme.js"></script>
 </head>
 <body>
   <aside class="sidebar account-sidebar" id="accountSidebar">
@@ -54,13 +55,15 @@
   </aside>
 
   <div class="main-content account-main">
-    <div class="top-bar">
-      <button type="button" class="sidebar-toggle account-menu-toggle" id="accountMenuToggle" aria-label="Abrir menu" aria-expanded="false">
+    <header class="top-bar">
+      <div class="top-bar-left"><button type="button" class="sidebar-toggle account-menu-toggle" id="accountMenuToggle" aria-label="Menu da conta" aria-controls="accountSidebar" aria-expanded="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
       </button>
-      <h1 class="page-title" id="accountPageTitle">Dashboard</h1>
-      <span class="help-text">ID <strong id="accountId">—</strong></span>
-    </div>
+      <h1 class="page-title" id="accountPageTitle">Dashboard</h1></div>
+      <div class="top-bar-right"><span class="help-text">ID <strong id="accountId">—</strong></span>
+        <button type="button" class="btn btn-secondary btn-sm theme-toggle" data-theme-toggle>Tema</button>
+      </div>
+    </header>
     <p id="accountStatus" role="status"></p>
 
     <section class="view active" id="view-dashboard">

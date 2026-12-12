@@ -13,24 +13,25 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(join(process.env.FSH_PLAYWRIGHT_ROOT ?? join(tmpdir(), 'fsh-browser-tools'), 'node_modules', 'playwright-core'));
 const browser = await chromium.launch({ channel: 'msedge' });
 const views = [
-  ['dashboard', '01-dashboard', '#dashboardProviders td strong'],
+  ['dashboard', '01-dashboard', '#qualityMetrics dd'],
   ['providers', '02-provedores', '#providersTableBody td strong'],
   ['quotas', '03-cotas', '#quotasGrid .quota-card'],
   ['search-tester', '04-pesquisa-real', '#searchQuery'],
   ['fallback', '05-fallback', '#fallbackEffective'],
   ['discovery', '06-discovery', '#discoveryProjects article'],
-  ['sources', '07-fontes', '#sourcesList article'],
+  ['sources', '07-fontes', '#sourcesList tr strong'],
   ['runs', '08-execucoes', '#runsList article'],
   ['history', '09-historico', '#historyTableBody details'],
   ['logs', '10-logs', '#logsContainer time'],
-  ['settings', '11-consumidores', '#consumerList li'],
+  ['settings', '11-configuracoes', '#allowedOrigins'],
 ];
 const errors = [];
 const waits = (page, path, method) => page.waitForResponse(response =>
   new URL(response.url()).pathname === path && response.request().method() === method, { timeout: 90000 });
 const navigate = async (page, view) => {
-  if (page.viewportSize().width < 1024) await page.locator('#openNavigation').click();
-  await page.locator(`.nav-item[data-view="${view}"]`).click();
+  if (page.viewportSize().width <= 1024) await page.locator('#openNavigation').click();
+  await page.locator(`.nav-item[data-view="${view === 'runs' ? 'discovery' : view}"]`).click();
+  if (view === 'runs') await page.locator('#sectionLinks a[href="#runs"]').click();
   await page.locator(`#view-${view}[aria-busy=false]`).waitFor();
 };
 const shot = (page, file) => page.screenshot({
