@@ -1247,10 +1247,10 @@ body {
 }
 
 /* Responsive */
-.mobile-menu { display: none; }
+.top-bar .mobile-menu { display: none; }
 
 @media (max-width: 1024px) {
-  .mobile-menu { display: inline-flex; }
+  .top-bar .mobile-menu { display: inline-flex; }
   .top-bar-left { display: flex; align-items: center; gap: .75rem; min-width: 0; }
   .sidebar {
     transform: translateX(-100%);

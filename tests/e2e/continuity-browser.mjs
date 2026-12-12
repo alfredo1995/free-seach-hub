@@ -10,7 +10,6 @@ const snapshot = JSON.parse(await readFile(snapshotPath, 'utf8'));
 const admin = JSON.parse(snapshot.quota_usage['hub:settings'].value).adminApiKey;
 const require = createRequire(import.meta.url);
 const { chromium } = require(join(process.env.FSH_PLAYWRIGHT_ROOT ?? join(tmpdir(), 'fsh-browser-tools'), 'node_modules', 'playwright-core'));
-const browser = await chromium.launch({ channel: 'msedge' });
 const screens = {
   dashboard: ['Dashboard', '#qualityMetrics .metric-card'],
   providers: ['Provedores', '#providersTableBody td strong'],
@@ -36,6 +35,7 @@ const evidence = [];
 const url = path => new URL(path, base).href;
 
 async function visit(device, viewport) {
+  const browser = await chromium.launch({ channel: 'msedge' });
   const context = await browser.newContext({ viewport, isMobile: device === 'mobile', hasTouch: device === 'mobile' });
   try {
     const page = await context.newPage();
@@ -56,6 +56,7 @@ async function visit(device, viewport) {
     });
     const sidebar = page.locator('#sidebar');
     const menu = page.locator('#openNavigation');
+    assert.equal(await menu.isVisible(), device === 'mobile');
     const heading = page.locator('#pageTitle');
     const open = async section => {
       if (device === 'mobile') {
@@ -86,6 +87,18 @@ async function visit(device, viewport) {
     await page.waitForURL('**/admin#discovery');
     await page.goForward();
     await page.waitForURL('**/admin#runs');
+    if (process.env.FSH_BROWSER_SEARCH_TEST === '1' && device === 'desktop') {
+      await open('dashboard');
+      await page.locator('#sectionLinks [data-section="dashboard"] a[href="#search-tester"]').click();
+      await page.locator('#view-search-tester[aria-busy="false"]').waitFor();
+      await page.locator('#searchProvider').selectOption('hackernews');
+      await page.locator('#searchQuery').fill('TypeScript');
+      await page.locator('#searchMaxResults').fill('3');
+      await page.locator('#searchBtn').click();
+      await page.locator('#resultsList .result-item a').first().waitFor();
+      assert.equal(await page.locator('#resultsList .result-item a').count(), 3);
+      await capture('hacker-news');
+    }
     if (device === 'mobile') {
       await menu.click();
       await page.keyboard.press('Escape');
@@ -93,21 +106,32 @@ async function visit(device, viewport) {
       assert.equal(await sidebar.isVisible(), false);
     }
     await open('settings');
+    await page.locator('#view-settings[aria-busy="false"]').waitFor();
+    if (process.env.FSH_BROWSER_WRITE_TEST === '1' && device === 'desktop') {
+      const origin = 'https://validation.example.com';
+      await page.locator('#allowedOrigins').fill(origin);
+      const save = page.waitForResponse(response => new URL(response.url()).pathname === '/api/admin/origins' &&
+        response.request().method() === 'PUT');
+      await page.locator('#saveOriginsBtn').click();
+      assert.equal((await save).status(), 200);
+      await page.reload();
+      await page.locator('#view-settings[aria-busy="false"]').waitFor();
+      assert.equal(await page.locator('#allowedOrigins').inputValue(), origin);
+    }
     await page.locator('#logoutBtnSettings').click();
     await page.waitForURL('**/login');
     assert.equal((await context.request.get(url('/api/usage/overview'))).status(), 401);
     assert.deepEqual(errors, []);
   } finally {
-    await context.close();
+    await browser.close();
   }
 }
 
-try {
-  await mkdir(folder, { recursive: true });
-  await visit('desktop', { width: 1440, height: 1000 });
-  await visit('mobile', { width: 390, height: 844 });
-  await writeFile(join(folder, 'browser.json'), JSON.stringify({ checkedAt: new Date().toISOString(), evidence, pageErrors: 0 }, null, 2));
-  console.log(`${evidence.length} telas no Edge (desktop e mobile), com login, navegação e logout.`);
-} finally {
-  await browser.close();
+await mkdir(folder, { recursive: true });
+for (const [device, viewport] of [['desktop', { width: 1440, height: 1000 }], ['mobile', { width: 390, height: 844 }]]) {
+  if (process.env.FSH_BROWSER_DEVICE && process.env.FSH_BROWSER_DEVICE !== device) continue;
+  await visit(device, viewport);
+  console.log(`${device}: ${Object.keys(screens).length} telas no Edge, com login, navegação e logout.`);
 }
+await writeFile(join(folder, 'browser.json'), JSON.stringify({ checkedAt: new Date().toISOString(), evidence, pageErrors: 0,
+  writeTest: process.env.FSH_BROWSER_WRITE_TEST === '1', searchTest: process.env.FSH_BROWSER_SEARCH_TEST === '1' }, null, 2));
