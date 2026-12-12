@@ -78,15 +78,16 @@ export function forecast(row: UsageReading, history: UsageReading[], now: number
 }
 
 export function historyBuckets(rows: UsageReading[], period: 'day' | 'week' | 'month') {
-  const grouped = new Map<string, { first: UsageReading; last: UsageReading; observedChange: number | null }>();
+  const grouped = new Map<string, { last: UsageReading; observedChange: number | null }>();
   for (const row of rows) {
     const daily = reportingDate(Date.parse(row.observedAt));
     const date = new Date(daily + 'T00:00:00Z');
     date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7);
     const key = period === 'week' ? date.toISOString().slice(0, 10) : period === 'month' ? daily.slice(0, 7) : daily;
     const bucket = grouped.get(key);
-    const first = bucket?.first ?? row;
-    grouped.set(key, { first, last: row, observedChange: bucket ? change(first, row) : null });
+    const delta = bucket ? change(bucket.last, row) : null;
+    const observedChange = delta !== null && delta >= 0 ? (bucket?.observedChange ?? 0) + delta : bucket?.observedChange ?? null;
+    grouped.set(key, { last: row, observedChange });
   }
   return [...grouped].map(([date, { last, observedChange }]) => ({ date, reading: last, observedChange }));
 }

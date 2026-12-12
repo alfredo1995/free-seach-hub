@@ -27,6 +27,7 @@ export function usageRoutes(monitor: UsageMonitor, consumers: () => string[]): H
     (await monitor.views(scope)).flatMap(service => service.quotas.map(row => ({ ...row, service: service.id, serviceName: service.name })));
   return [
     list('overview', () => monitor.overview()),
+    list('notifications', () => monitor.notificationStatus()),
     list('services', async request => {
       const query = querySchema.parse(request.query ?? {});
       let services = await monitor.views({ ...query, consumer: request.consumer });
@@ -64,7 +65,7 @@ export function usageRoutes(monitor: UsageMonitor, consumers: () => string[]): H
     }),
     list('forecast', async request => {
       const query = querySchema.parse(request.query ?? {});
-      return page(await monitor.forecasts({ ...query, consumer: request.consumer }), query);
+      return page(await monitor.forecasts({ ...query, consumer: request.consumer }, query.metric), query);
     }),
     list('renewals', async request => {
       const query = querySchema.parse(request.query ?? {});

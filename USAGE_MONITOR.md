@@ -2,6 +2,8 @@
 
 O [Consumo Global](https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-overview) reúne leituras de contas, medições dos projetos, cotas locais do Hub e registros administrativos. Os dados globais exigem uma sessão de proprietário ou a chave administrativa.
 
+No painel, **Serviços** reúne os atalhos de consumo, histórico, alertas, custos e otimização. A renovação de cotas fica em **Cotas**. Os projetos do monitor e as chaves individuais de consumidores ficam em **Clientes**. As URLs diretas abaixo abrem a mesma página após o login.
+
 | Área | Endereço |
 | --- | --- |
 | Consumo Global | [Abrir](https://free-search-hub.alfredogomes1995.workers.dev/admin#usage-overview) |
@@ -27,17 +29,17 @@ O cadastro aceita alertas por percentual e limite operacional. A sincronização
 | Pesquisa e crawling | Tentativas diárias e mensais nos contadores persistidos | O catálogo do Hub inclui 27 registros. Firecrawl, Tavily, ScraperAPI, ScrapingBee, SearchAPI e SocialCrawl têm consulta ao saldo de conta quando há credencial existente. |
 | GitHub | Execuções mensais de Actions por repositório e janela REST informada por headers | Repositórios públicos funcionam sem token. Minutos faturáveis, Packages, artefatos, cache e Copilot exigem fontes próprias. [Actions REST](https://docs.github.com/en/rest/actions/workflow-runs) · [Billing](https://docs.github.com/en/rest/billing/usage) |
 | Cloudflare | Batimento do Cron no Hub. O adaptador GraphQL pode coletar invocações, erros e CPU p99 por Worker e na conta | GraphQL requer **Account Analytics Read**. Durable Objects, KV, D1, R2, Pages e billing têm fontes próprias. [Analytics](https://developers.cloudflare.com/analytics/graphql-api/tutorials/querying-workers-metrics/) · [Token de leitura](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token-auth/) |
-| Vercel | Estado do último deploy visível à credencial | Requer token e identificador do projeto. Funções, transferência, build e cobrança dependem de acesso adicional. [REST](https://vercel.com/docs/rest-api) · [API de custos](https://vercel.com/changelog/access-billing-usage-cost-data-api) |
+| Vercel | Estado do último deploy visível à credencial | Requer token REST e identificador do projeto. Para projeto de equipe, configure `vercelTeamId` no segredo de telemetria. Funções, transferência, build e cobrança dependem de acesso adicional. [REST](https://vercel.com/docs/rest-api) · [API de custos](https://vercel.com/changelog/access-billing-usage-cost-data-api) |
 | Supabase | Contagem de projetos ativos visíveis à credencial | Requer acesso à Management API. Banco, Storage, Auth, egress e cobrança têm séries próprias. [Metrics API](https://supabase.com/docs/guides/observability/metrics) |
 | OpenRouter | Uso e limite da chave | Requer chave da conta monitorada. O consumo em USD retornado pela API mede uso atribuído à chave. [Limites da chave](https://openrouter.ai/docs/api/reference/limits) |
-| Inngest | Funções, execuções, falhas | Requer Event Key e App ID. Steps, retries, concorrência dependem de plano superior. [Inngest API](https://www.inngest.com/docs/api-reference) |
+| Inngest | Inventário de funções no app | Requer App ID e credencial de leitura da API REST v2. Eventos autenticados podem registrar execuções, falhas, steps e retries do projeto. [Inngest API](https://api-docs.inngest.com/authentication) |
 | Groq | Modelos disponíveis (validação de chave) | Requer API Key. Tokens, RPM/TPM, limites por modelo requerem headers de chamadas reais ou dashboard. [Groq](https://console.groq.com/docs/rate-limits) |
 | OpenAI | Modelos disponíveis (validação de chave) | Requer API Key. Usage API (tokens, requests, custos) requer Organization Read + Billing Read. [OpenAI](https://developers.openai.com/api/docs/guides/rate-limits) |
 | Google Gemini | Modelos disponíveis (validação de chave) | Requer API Key. Métricas de uso dependem do painel Google AI Studio. [Gemini](https://ai.google.dev/gemini-api/docs/rate-limits) |
 | Hugging Face | Tipo de conta (validação de token) | Requer token. Inference API, Spaces, AutoTrain têm métricas próprias no dashboard. [HF](https://huggingface.co/docs/huggingface.js/hf-api) |
 | Job Agent AI e Senha Freeroll Poker | Saúde pública e contadores publicados pelo site de poker | A saúde do Job Agent informa configuração. Persistência e sucesso do agente exigem evidência própria. [Vagas](https://job-agent-ai.alfredogomes1995.workers.dev/api/health) · [Poker](https://www.senhafreeroll.com/api/status) |
 | Codex, Cline, Kilo Code, Claude Code | Inventário e cadastro de recursos (manual) | Sem API oficial de consumo. Use eventos autenticados do projeto para reportar uso. |
-| GitHub Copilot | Plano Copilot (se disponível) | Requer token GitHub com permissão Plan Read + Billing Read. [Copilot API](https://docs.github.com/en/rest/copilot/copilot) |
+| GitHub Copilot | Créditos de IA do relatório pessoal do mês UTC, quando a API devolve itens Copilot | Requer o usuário titular e um token com permissão Plan Read. Licenças de organizações e empresas têm relatórios próprios. A franquia e a renovação dependem da conta. [GitHub Billing](https://docs.github.com/en/rest/billing/usage#get-billing-ai-credit-usage-report-for-a-user) |
 
 O [inventário reproduzível](./audit/evidence/etapa4/inventario.json) cruza dependências, workflows, código e configurações versionadas. Rode `node scripts/usage-inventory.mjs . ../job-agent-ai ../poker-senha-freeroll ../ai-coding-agent` para repetir a análise. A presença de um conector no código indica suporte. Um projeto adicional entra no painel após confirmação da identidade e do vínculo.
 
@@ -47,7 +49,7 @@ Todas as rotas abaixo usam o prefixo `/api/usage`. As listagens aceitam `page` e
 
 | Método | Rota | Acesso |
 | --- | --- | --- |
-| GET | `/overview`, `/billing`, `/optimizer`, `/adapters` | Administração |
+| GET | `/overview`, `/billing`, `/optimizer`, `/adapters`, `/notifications` | Administração |
 | GET | `/services`, `/services/:id`, `/projects`, `/projects/:id` | Administração ou chave individual com vínculo |
 | GET | `/quotas`, `/history`, `/forecast`, `/renewals`, `/alerts` | Administração ou chave individual com vínculo |
 | PUT | `/services`, `/projects`, `/settings` | Administração |
@@ -86,3 +88,11 @@ A projeção usa variações observadas dentro da mesma janela. Leituras expirad
 Os provedores de pesquisa usam as credenciais existentes do Hub. Telemetria adicional pode usar um único segredo opcional `FSH_USAGE_CREDENTIALS` com JSON contendo só os campos configurados entre `cloudflare`, `cloudflareAccount`, `vercel`, `supabase`, `github`, `openrouter`, `inngest`, `groq`, `openai`, `gemini`, `huggingface`, `usageScrapingbee` e `usageSearchapi`. Os dois últimos campos são usados pelos coletores de saldo. Use credenciais adequadas ao escopo de leitura no gerenciador de segredos do Worker. A aplicação Node lê esse segredo pelo ambiente. O Workers Free admite 64 variáveis e segredos por Worker com até 5 KB por valor. [Limites](https://developers.cloudflare.com/workers/platform/limits/#environment-variables) · [Segredos](https://developers.cloudflare.com/workers/configuration/secrets/)
 
 Em produção, o Hub já usa as 64 variáveis e segredos. O Worker auxiliar `free-search-hub-usage` recebe o segredo de telemetria e consulta as APIs autorizadas. O Hub o acessa pelo service binding `USAGE_TELEMETRY`, que devolve leituras. O auxiliar usa `wrangler.usage.jsonc`, sem rotas públicas ou URL de preview. Em uma instalação nova, implante o auxiliar antes do Worker principal. [Service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)
+
+Os campos opcionais `vercelTeamId` e `copilot` no mesmo segredo configuram o escopo da equipe Vercel e uma credencial dedicada ao Copilot. Preserve os campos já configurados ao editar o JSON.
+
+### Telegram e webhook
+
+Para habilitar o envio externo, inclua `alertWebhook` com a URL HTTPS do destinatário, ou `alertTelegramToken` e `alertTelegramChat` com o token do bot e o identificador numérico do chat. Em Cloudflare, esses campos ficam no segredo `FSH_USAGE_CREDENTIALS` do Worker auxiliar. Em Node, ficam no segredo de mesmo nome do processo. A tela **Serviços → Alertas** mostra os canais configurados.
+
+O agendador processa novos alertas de limiar, esgotamento, cobrança, falha de coleta e anomalia. O webhook recebe JSON com `event` igual a `usage.alert` e um `id` estável para deduplicação. O envio faz até quatro novas tentativas por canal após falha. Cada ciclo processa até quatro alertas. Os alertas continuam consultáveis no painel. [Telegram Bot API](https://core.telegram.org/bots/api#sendmessage)

@@ -88,6 +88,7 @@ export interface UsageAdapter {
   label: string;
   partial?: boolean;
   manual?: boolean;
+  projectEvents?: readonly string[];
   collect(context: UsageContext): Promise<UsageCollection>;
 }
 

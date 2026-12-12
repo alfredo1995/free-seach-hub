@@ -24,6 +24,11 @@ const show = (element, visible) => { id(element).style.display = visible ? '' : 
 const tag = state => '<span class="badge ' + (['available', 'success'].includes(state) ? 'success' :
   ['error', 'auth_error', 'operational_error'].includes(state) ? 'danger' : 'warning') + '">' + esc(label[state] ?? state) + '</span>';
 const action = (title, attrs = '') => '<button type="button" class="btn btn-secondary btn-sm" ' + attrs + '>' + esc(title) + '</button>';
+const sectionFor = {
+  'search-tester': 'dashboard', history: 'dashboard', logs: 'dashboard', runs: 'discovery',
+  'usage-overview': 'usage-services', 'usage-history': 'usage-services', 'usage-alerts': 'usage-services',
+  'usage-billing': 'usage-services', 'usage-optimizer': 'usage-services', 'usage-renewals': 'quotas',
+};
 const external = (url, title) => {
   try {
     if (['https:', 'http:'].includes(new URL(url).protocol)) {
@@ -76,7 +81,7 @@ class AdminPanel {
 
   redirectToLogin() {
     if (location.pathname !== '/login') {
-      location.href = location.hash.startsWith('#usage-') ? '/login' + location.hash : '/login';
+      location.replace('/login' + location.hash);
     }
   }
 
@@ -97,7 +102,7 @@ class AdminPanel {
     } finally {
       this.adminUser = '';
       this.consumerKey = '';
-      this.redirectToLogin();
+      location.replace('/login');
     }
   }
 
@@ -130,16 +135,16 @@ class AdminPanel {
   }
 
   bind() {
-    document.querySelectorAll('.nav-item').forEach(link => link.addEventListener('click', event => {
+    document.querySelectorAll('#sidebar .nav-item, #sectionLinks a').forEach(link => link.addEventListener('click', event => {
+      if (!this.adminUser || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      void this.navigate(link.dataset.view);
+      void this.navigate(link.hash.slice(1), true);
     }));
     window.addEventListener('hashchange', () => {
       const view = location.hash.slice(1);
-      if (view !== this.view) void this.navigate(view);
+      if (this.adminUser && view !== this.view) void this.navigate(view);
     });
-    const openNav = id('openNavigation');
-    if (openNav) openNav.onclick = () => this.toggleNavigation(true);
+    id('openNavigation').onclick = () => this.toggleNavigation(true);
     id('sidebarToggle').onclick = () => this.toggleNavigation(false, true);
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && id('sidebar').classList.contains('open')) this.toggleNavigation(false, true);
@@ -165,7 +170,7 @@ class AdminPanel {
         id('consumerNewKey').value = created.apiKey;
         id('consumerNewKeyLabel').hidden = false;
         event.target.reset();
-        await this.loadSettings();
+        await this.loadConsumers();
       });
     };
     id('copyConsumerNewKey').onclick = () => this.handle(async () => {
@@ -200,10 +205,11 @@ class AdminPanel {
       } else body = { paused: task === 'pause' };
       void this.handle(async () => {
         await this.api('/admin/consumers/' + encodeURIComponent(name), { method: 'PATCH', body });
-        await this.loadSettings();
+        await this.loadConsumers();
       });
     };
     id('saveApiKeysBtn').onclick = () => this.handle(() => this.saveKeys());
+    id('logoutBtnSettings').onclick = () => this.handle(() => this.logout());
     id('saveOriginsBtn').onclick = () => this.handle(async () => {
       await this.api('/admin/origins', { method: 'PUT', body: { origins: list(value('allowedOrigins')) } });
       this.toast('Origens salvas');
@@ -242,7 +248,7 @@ class AdminPanel {
         try {
           const run = await this.api('/discovery/projects/' + button.dataset.project + '/run', { method: 'POST', timeout: 120000 });
           this.toast(label[run.status] + ' · ' + run.added + ' novas fontes');
-          await this.navigate('runs');
+          await this.navigate('runs', true);
         } finally { button.disabled = false; }
       });
     };
@@ -257,14 +263,25 @@ class AdminPanel {
     id('productivityPeriod').onchange = () => this.renderProductivity();
   }
 
-  async navigate(view) {
-    const active = document.querySelector('.nav-item[data-view="' + CSS.escape(view) + '"]');
-    if (!active) return this.navigate('dashboard');
+  async navigate(view, userAction = false) {
+    if (!id('view-' + view)?.classList.contains('view')) view = 'dashboard';
+    const section = Object.hasOwn(sectionFor, view) ? sectionFor[view] : view;
+    const active = document.querySelector('.nav-item[data-view="' + section + '"]');
+    const group = id('sectionLinks').querySelector('[data-section="' + section + '"]');
+    const title = view === section ? active : group.querySelector('a[href="#' + view + '"]');
     this.view = view;
-    if (location.hash !== '#' + view) history.replaceState(null, '', '#' + view);
-    document.querySelectorAll('.view, .nav-item').forEach(element => element.classList.toggle('active', element.dataset.view === view));
+    if (location.hash !== '#' + view) history[userAction ? 'pushState' : 'replaceState'](null, '', '#' + view);
+    document.querySelectorAll('.view').forEach(element => element.classList.toggle('active', element.dataset.view === view));
+    document.querySelectorAll('.nav-item').forEach(element => element.classList.toggle('active', element === active));
+    for (const links of id('sectionLinks').children) links.hidden = links !== group;
+    id('sectionLinks').hidden = !group;
+    document.querySelectorAll('#sectionLinks a, .nav-item').forEach(link => {
+      if (link.hash === '#' + view) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
     this.toggleNavigation(false);
-    text('pageTitle', active.textContent.trim());
+    text('pageTitle', title.textContent.trim());
+    if (userAction) id('pageTitle').focus({ preventScroll: true });
     id('pageError').hidden = true;
     await this.loadView();
   }
@@ -272,9 +289,9 @@ class AdminPanel {
   toggleNavigation(open, restoreFocus = false) {
     id('sidebar').classList.toggle('open', open);
     const openNav = id('openNavigation');
-    if (openNav) openNav.setAttribute('aria-expanded', String(open));
+    openNav.setAttribute('aria-expanded', String(open));
     if (open) id('sidebarToggle').focus();
-    else if (restoreFocus && openNav) openNav.focus();
+    else if (restoreFocus) openNav.focus();
   }
 
   async loadView() {
@@ -302,7 +319,10 @@ class AdminPanel {
     if (view.startsWith('usage-')) {
       this.usagePanel ??= new UsagePanel(this);
       if (id('statusText').textContent === 'Consultando') void this.loadHealth();
-      return this.usagePanel.load(view.slice('usage-'.length));
+      const loads = [this.usagePanel.load(view.slice('usage-'.length))];
+      if (view === 'usage-projects') loads.push(this.loadConsumers());
+      await Promise.all(loads);
+      return;
     }
     if (view === 'settings') {
       await this.loadSettings();
@@ -337,7 +357,7 @@ class AdminPanel {
   }
 
   async dashboard() {
-    const { providers, health, metrics, productivity, fallback } = await this.api('/admin/dashboard');
+    const { providers, health, metrics, productivity } = await this.api('/admin/dashboard');
     this.systemHealth(health);
     this.productivity = productivity;
     this.renderProductivity();
@@ -359,33 +379,6 @@ class AdminPanel {
       ['Aproveitamento dos resultados avaliados', rate(productivity.usefulResults, productivity.evaluatedResults)],
     ].map(([name, count]) => '<div class="metric-card"><div><span class="metric-value">' + esc(count) +
       '</span><span class="metric-label">' + esc(name) + '</span></div></div>').join(''));
-    html('dashboardProjects', productivity.projects.map(row => '<tr><td><strong>' + esc(row.label) + '</strong><br><small>' +
-      esc(row.id) + '</small></td><td>' + row.searches + '</td><td>' + row.newSources + '</td><td>' + row.totalSources +
-      '</td><td>' + row.relevantSources + '</td><td>' + row.received + '</td><td>' + row.accepted + '</td><td>' + row.rejected +
-      '</td><td>' + rate(row.accepted, row.accepted + row.rejected) + '</td><td>' + date(row.lastRun) + '</td><td>' + date(row.nextRun) + '</td></tr>').join('') ||
-      '<tr><td colspan="11">Nenhum projeto registrado.</td></tr>');
-    html('dashboardProviders', [...providers].sort((a, b) => Number(b.healthy) - Number(a.healthy) || a.name.localeCompare(b.name)).map(row => {
-      const stats = metrics.providerBreakdown[row.name];
-      const usage = productivity.usageByProvider[row.name];
-      const account = row.quota.account;
-      const evaluated = productivity.feedbackByProvider[row.name];
-      const position = fallback.effectiveOrder.indexOf(row.name);
-      const reason = fallback.priorityReasons?.[row.name] ?? fallback.skipped.find(item => item.name === row.name)?.reason;
-      const local = [row.quota.daily, row.quota.monthly].map((quota, index) => quota?.limit == null ? '' :
-        quota.used + ' / ' + quota.limit + (index === 0 ? ' hoje' : ' no mês')).filter(Boolean);
-      if (account?.remaining != null) local.push(account.remaining + ' créditos disponíveis');
-      if (usage?.tokens) local.push(usage.tokens.toLocaleString('pt-BR') + ' tokens hoje');
-      if (usage?.credits) local.push(usage.credits + ' créditos usados hoje');
-      return '<tr><td><strong>' + esc(row.name) + '</strong></td><td>' + tag(row.status) +
-        (row.reason ? '<small class="provider-reason">' + esc(row.reason) + '</small>' : '') + '</td><td>' +
-        (stats?.searches ?? 0) + '</td><td>' + (stats?.successes ?? 0) + ' (' + rate(stats?.successes ?? 0, stats?.searches ?? 0) + ')</td><td>' + (stats?.failures ?? 0) + '</td><td>' +
-        (productivity.sourcesByProvider[row.name] ?? 0) + '</td><td>' +
-        (stats ? Math.round(stats.avgLatencyMs) + ' ms' : '—') + '</td><td>' +
-        esc(local.join(' · ') || label[row.quota.state] || '—') + '</td><td>' + date(stats?.lastExecutionAt ?? row.observation?.timestamp) +
-        '</td><td>' + (evaluated?.accepted ?? 0) + '</td><td>' + rate(evaluated?.accepted ?? 0, (evaluated?.accepted ?? 0) + (evaluated?.rejected ?? 0)) +
-        '</td><td>' + (position >= 0 ? '#' + (position + 1) + ' no fallback' : 'Prioridade ' + row.priority) +
-        (reason ? '<small class="provider-reason">' + esc(reason) + '</small>' : '') + '</td></tr>';
-    }).join(''));
   }
 
   renderProductivity() {
@@ -749,6 +742,9 @@ class AdminPanel {
     id('apiKey').value = settings.apiKey;
     id('allowedOrigins').value = settings.allowedOrigins.join(', ');
     text('keyValue', '••••••••' + settings.apiKey.slice(-4));
+  }
+
+  async loadConsumers() {
     const { consumers } = await this.api('/admin/consumers');
     html('consumerList', consumers.map(row => {
       const attrs = ' data-consumer="' + esc(row.id) + '"';
@@ -761,7 +757,6 @@ class AdminPanel {
         action('Excluir', attrs + ' data-action="remove"') + '</div></li>';
     }).join('') ||
       '<li>Nenhum consumidor com chave individual.</li>');
-    id('logoutBtnSettings').onclick = () => this.handle(() => this.logout());
   }
 
   async saveKeys() {

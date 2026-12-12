@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createHubService, type HubRequest } from '@/api/routes';
 import { JsonStorageManager } from '@/storage';
 import { createUsageAdapters, reading, UsageMonitor, projectSchema, serviceSchema } from '@/usage';
+import { createUsageNotifier, type UsageNotifier } from '@/usage/notifications';
 
 const directories: string[] = [];
 const origin = '2026-08-15T08:00:00Z';
@@ -35,7 +36,7 @@ const seed = {
   })],
 };
 
-async function open(filename: string) {
+async function open(filename: string, notifier?: UsageNotifier) {
   const storage = new JsonStorageManager({ path: filename });
   await storage.initialize();
   const adapters = createUsageAdapters();
@@ -44,12 +45,69 @@ async function open(filename: string) {
     collect: async ({ now }) => ({ readings: [reading(now, 'requests', 'Requisições', 'requisições',
       { source: 'official', evidence: 'Fixture' }, { used: 0, limit: 20, window: 'day', resetAt: future })] }),
   };
-  const monitor = new UsageMonitor(storage, adapters, seed, () => now);
+  const monitor = new UsageMonitor(storage, adapters, seed, () => now, notifier);
   await monitor.initialize();
   return { monitor, storage };
 }
 
 describe('Usage Monitor', () => {
+  it('retoma apenas a entrega que falhou após reiniciar e preserva os alertas no painel', async () => {
+    const posted: string[] = [];
+    let unavailable = true;
+    const notifier = createUsageNotifier({
+      alertWebhook: 'https://example.com/alerts',
+      alertTelegramToken: '123456789:abcdefghijklmnopqrstuvwxyz', alertTelegramChat: '-123456789',
+    }, async (url, body) => {
+      if (new URL(url).hostname === 'api.telegram.org') {
+        posted.push('telegram');
+        if (unavailable) throw new Error('Temporariamente indisponível');
+      } else {
+        posted.push('webhook');
+        expect(body).toMatchObject({ event: 'usage.alert', kind: 'threshold', project: 'jobs', service: 'provider' });
+      }
+    });
+    const filename = await path();
+    const first = await open(filename, notifier);
+    await first.monitor.ingest({ id: 'alert', service: 'provider', metric: 'tokens', project: 'jobs', used: 50 }, 'jobs');
+    await first.monitor.sync('cron');
+    expect(posted).toEqual(['webhook', 'telegram']);
+    await first.storage.close();
+
+    const second = await open(filename, notifier);
+    try {
+      unavailable = false;
+      await second.monitor.sync('cron');
+      expect(posted).toHaveLength(2);
+      now += 60_000;
+      await second.monitor.sync('cron');
+      await second.monitor.sync('cron');
+      expect(posted).toEqual(['webhook', 'telegram', 'telegram']);
+      expect(await second.monitor.alerts({ consumer: 'jobs' })).toMatchObject([{ kind: 'threshold', detail: '50%' }]);
+    } finally { await second.storage.close(); }
+  });
+
+  it('usa os contratos oficiais de leitura do Inngest, Vercel e Copilot', async () => {
+    const data = new Map([
+      ['api.inngest.com', { data: { functionCount: 7 } }],
+      ['api.vercel.com', { deployments: [{ readyState: 'READY' }] }],
+      ['api.github.com', { usageItems: [{ product: 'Copilot AI Credits', unitType: 'ai-credits', grossQuantity: 5 }] }],
+    ]);
+    const adapters = createUsageAdapters({ inngest: 'key', vercel: 'key', vercelTeamId: 'team_demo', copilot: 'key' }, async input => {
+      const url = new URL(String(input));
+      if (url.hostname === 'api.inngest.com') expect(url.pathname).toBe('/v2/apps/jobs');
+      if (url.hostname === 'api.vercel.com') expect(url.searchParams.get('teamId')).toBe('team_demo');
+      if (url.hostname === 'api.github.com') expect(url.pathname).toBe('/users/jobs/settings/billing/ai_credit/usage');
+      return Response.json(data.get(url.hostname));
+    });
+    const collect = (adapter: string) => adapters[adapter]!.collect({
+      service: { ...seed.services[0]!, adapter, target: 'jobs' }, projects: [seed.projects[0]!], now: new Date(now),
+    });
+    expect((await collect('inngest')).readings).toMatchObject([{ id: 'functions-total', used: 7 }]);
+    expect((await collect('vercel')).readings).toMatchObject([{ id: 'deploy-ready', used: 1 }]);
+    const [copilot] = (await collect('copilot')).readings;
+    expect(copilot).toMatchObject({ id: 'ai-credits', used: 5, source: 'official' });
+    expect(copilot?.resetAt).toBeUndefined();
+  });
   it('consulta o endpoint público com redirecionamentos manuais e recusa respostas de redirecionamento', async () => {
     const project = seed.projects[0]!;
     const service = serviceSchema.parse({ id: 'job-production', name: 'Aplicação', category: 'Operação', url: 'https://example.com',
@@ -79,6 +137,8 @@ describe('Usage Monitor', () => {
     now += 30 * 60000;
     await monitor.ingest({ ...event, id: '3', used: 95 }, 'jobs');
     expect((await monitor.forecasts({ consumer: 'jobs' }))[0]?.projection).toMatchObject({ perHour: 45, sampleIntervals: 2 });
+    expect((await monitor.history({ consumer: 'jobs' }, 'day'))[0]).toMatchObject({ observedChange: 45 });
+    expect(await monitor.forecasts({ consumer: 'jobs' }, 'invoice')).toEqual([]);
     expect(await monitor.forecasts({ consumer: 'poker' })).toEqual([]);
     expect((await monitor.alerts({ consumer: 'jobs' })).map(row => row.detail).sort()).toEqual(['50%', '75%', '90%', '95%']);
     expect((await monitor.views({ consumer: 'jobs' }))[0]?.quotas).toMatchObject([{ project: 'jobs', attribution: 'project', available: 5 }]);
@@ -91,7 +151,7 @@ describe('Usage Monitor', () => {
     await storage.close();
     const reopened = await open(filename);
     expect((await reopened.monitor.views({ consumer: 'jobs' }))[0]?.quotas[0]).toMatchObject({ used: 4, available: 96 });
-    expect((await reopened.monitor.history({ consumer: 'jobs' }, 'week'))).toHaveLength(1);
+    expect(await reopened.monitor.history({ consumer: 'jobs' }, 'week')).toMatchObject([{ observedChange: 45 }]);
     await reopened.storage.close();
   });
 
@@ -131,6 +191,7 @@ describe('Usage Monitor', () => {
       expect(authorization('/api/usage/overview').error).toMatchObject({ status: 401 });
       expect(authorization('/api/usage/overview', snapshot?.apiKey).error).toMatchObject({ status: 403 });
       expect(authorization('/api/usage/events', snapshot?.apiKey, 'POST').error).toMatchObject({ status: 403 });
+      expect(authorization('/api/usage/notifications', snapshot?.apiKey).error).toMatchObject({ status: 403 });
       expect(authorization('/api/usage/overview', snapshot?.adminApiKey).error).toBeUndefined();
     } finally { await service.close(); }
   });

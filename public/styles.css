@@ -1761,3 +1761,21 @@ select{appearance:none;background-image:url("data:image/svg+xml;charset=UTF-8,%3
 ::-webkit-scrollbar-thumb{background:var(--border-color);border-radius:3px}
 ::-webkit-scrollbar-thumb:hover{background:var(--text-muted)}
 *:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.section-links {
+  padding: 10px 22px 0;
+}
+.section-links a {
+  color: var(--primary);
+  padding: 6px 8px;
+}
+.section-links a[aria-current="page"] {
+  background: var(--primary-light);
+  border-radius: var(--border-radius);
+  font-weight: 600;
+}
+.section-links [hidden] {
+  display: none;
+}
+.usage-card summary {
+  cursor: pointer;
+}

@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(join(process.env.FSH_PLAYWRIGHT_ROOT ?? join(tmpdir(), 'fsh-browser-tools'), 'node_modules', 'playwright-core'));
 const browser = await chromium.launch({ channel: 'msedge' });
 const views = [
-  ['overview', 'Consumo Global'], ['services', 'Serviços'], ['projects', 'Projetos'], ['renewals', 'Renovação de Cotas'],
+  ['overview', 'Consumo Global'], ['services', 'Serviços'], ['projects', 'Clientes'], ['renewals', 'Renovação de Cotas'],
   ['history', 'Histórico de Consumo'], ['alerts', 'Alertas'], ['billing', 'Custos e Planos'], ['optimizer', 'Otimização de Recursos'],
 ];
 const errors = [];

@@ -64,7 +64,7 @@ class UsagePanel {
   }
 
   api(path, options) { return this.panel.api('/usage/' + path, options); }
-  get root() { return id('view-usage-' + this.view); }
+  get root() { return id(this.view === 'projects' ? 'usageProjectContent' : 'view-usage-' + this.view); }
   display(content) { this.root.innerHTML = content; }
   projectLabel(project) { return project ? esc(this.projectNames.get(project) ?? project) : 'Compartilhado'; }
   serviceLabel(service) { return esc(this.catalog.get(service) ?? service); }
@@ -108,7 +108,10 @@ class UsagePanel {
     if (view === 'projects') content = this.projectList(await this.api(this.filter()));
     if (view === 'renewals') content = this.renewals(await this.api(this.filter()));
     if (view === 'history') content = this.historyPage(await this.api(this.filter()));
-    if (view === 'alerts') content = this.alertPage(await this.api(this.filter()));
+    if (view === 'alerts') {
+      const [rows, notifications] = await Promise.all([this.api(this.filter()), this.api('notifications')]);
+      content = this.alertPage(rows, notifications);
+    }
     if (view === 'billing') content = this.billing(await this.api(this.filter()));
     if (view === 'optimizer') content = this.optimizer(await this.api('optimizer'));
     if (view !== this.view) return;
@@ -210,7 +213,8 @@ class UsagePanel {
     return usageTable(['Recurso', 'Projeto', 'Ritmo', 'Até a renovação', 'Esgotamento estimado', 'Capacidade restante'], items.map(({ reading, projection }) => [
       esc(reading.label) + '<small>' + esc(reading.unit) + ' · ' + term(reading.window) + '</small>', this.projectLabel(reading.project),
       projection ? valueText(projection.perHour) + '/h · ' + valueText(projection.perDay) + '/dia · ' +
-        valueText(projection.perWeek) + '/semana' + (projection.trendPercent == null ? '' : '<small>Tendência ' + valueText(projection.trendPercent) + '%</small>')
+        valueText(projection.perWeek) + '/semana<small>' + valueText(projection.sampleIntervals) + ' intervalos observados' +
+        (projection.trendPercent == null ? '' : ' · Tendência ' + valueText(projection.trendPercent) + '%') + '</small>'
         : 'Histórico insuficiente',
       projection ? valueText(projection.untilReset) : '—', usageDate(projection?.exhaustedAt) +
         (projection?.probability == null ? '' : '<small>Probabilidade estimada ' + valueText(projection.probability * 100) + '%</small>'),
@@ -222,8 +226,12 @@ class UsagePanel {
       usageDate(row.at), this.serviceLabel(row.service), this.projectLabel(row.project), term(row.kind), esc(row.detail),
     ]));
   }
-  alertPage(rows) {
-    return usageCard('Alertas do monitoramento', this.filtersFor() + this.alertTable(rows.items) + this.pages(rows));
+  alertPage(rows, notifications) {
+    const channels = { webhook: 'Webhook', telegram: 'Telegram' };
+    const status = notifications.state === 'unavailable' ? 'Status dos canais indisponível.'
+      : notifications.channels.map(name => channels[name]).join(' · ') || 'Nenhum canal externo configurado.';
+    return usageCard('Alertas do monitoramento', '<p class="usage-empty">' + esc(status) + '</p>' +
+      this.filtersFor() + this.alertTable(rows.items) + this.pages(rows));
   }
   billing(data) {
     return usageCard('Custos registrados no mês', '<p class="usage-total">' + esc(entriesText(data.totals)) + '</p>' +

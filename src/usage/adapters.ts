@@ -3,6 +3,7 @@ import { day } from './analysis';
 import type { UsageAdapter, UsageContext, UsageReading } from './types';
 
 export type UsageCredentials = Readonly<Record<string, string | undefined>>;
+export const privateUsageAdapters = ['cloudflare', 'vercel', 'supabase', 'openrouter', 'inngest', 'groq', 'openai', 'gemini', 'huggingface', 'copilot'] as const;
 export function parseUsageCredentials(packed?: string): UsageCredentials {
   try {
     const parsed: unknown = packed ? JSON.parse(packed) : null;
@@ -226,6 +227,7 @@ export function createUsageAdapters(credentials: UsageCredentials = {}, fetcher:
         if (!credentials.vercel) return { readings: [], detail: 'Requer token Vercel autorizado para leitura.' };
         if (!service.target) return { readings: [], detail: 'Informe o identificador do projeto Vercel no adaptador.' };
         const params = new URLSearchParams({ projectId: service.target, limit: '1' });
+        if (credentials.vercelTeamId) params.set('teamId', credentials.vercelTeamId);
         const { data } = await get(fetcher, 'https://api.vercel.com/v6/deployments?' + params, z.object({
           deployments: z.array(z.object({ state: z.string().optional(), readyState: z.string().optional() })),
         }), credentials.vercel);
@@ -260,32 +262,16 @@ export function createUsageAdapters(credentials: UsageCredentials = {}, fetcher:
     inngest: {
       label: 'Inngest', partial: true,
       async collect({ now, service, projects }) {
-        if (!credentials.inngest) return { readings: [], detail: 'Requer chave de API Inngest (Event Key).' };
+        if (!credentials.inngest) return { readings: [], detail: 'Requer chave de leitura da API REST do Inngest.' };
         if (!service.target) return { readings: [], detail: 'Informe o App ID do Inngest no adaptador.' };
-        const { data } = await get(fetcher, `https://api.inngest.com/v1/apps/${service.target}/functions`, z.object({
-          functions: z.array(z.object({
-            id: z.string(), name: z.string(), status: z.string(), runs: z.object({
-              total: nonnegative, succeeded: nonnegative, failed: nonnegative, running: nonnegative,
-            }).optional(),
-          })),
+        const { data: { data } } = await get(fetcher, `https://api.inngest.com/v2/apps/${service.target}`, z.object({
+          data: z.object({ functionCount: nonnegative.int() }),
         }), credentials.inngest);
-        const source = { source: 'official' as const, evidence: 'Inngest REST · List functions' };
         const project = projects.length === 1 ? projects[0]?.id : undefined;
-        const readings: UsageReading[] = [
-          reading(now, 'functions-total', 'Funções registradas', 'funções', source,
-            { project, kind: 'gauge', window: 'point', used: data.functions.length }),
-        ];
-        for (const fn of data.functions) {
-          if (fn.runs) {
-            readings.push(
-              reading(now, 'function-runs-total', `Execuções: ${fn.name}`, 'execuções', source,
-                { project, kind: 'counter', window: 'month', used: fn.runs.total }),
-              reading(now, 'function-runs-failed', `Falhas: ${fn.name}`, 'falhas', source,
-                { project, kind: 'counter', window: 'month', used: fn.runs.failed }),
-            );
-          }
-        }
-        return { readings, detail: 'Funções e execuções. Métricas de steps, retries e concorrência dependem de plano superior.' };
+        return { readings: [
+          reading(now, 'functions-total', 'Funções registradas', 'funções',
+            { source: 'official', evidence: 'Inngest REST v2 · Get app' }, { project, kind: 'gauge', window: 'point', used: data.functionCount }),
+        ], detail: 'Inventário de funções. Consumo, franquia e renovação não constam nesta resposta.' };
       },
     },
     groq: {
@@ -370,17 +356,20 @@ export function createUsageAdapters(credentials: UsageCredentials = {}, fetcher:
     },
     copilot: {
       label: 'GitHub Copilot', partial: true,
-      async collect({ now }) {
-        if (!credentials.github) return { readings: [], detail: 'Requer token GitHub com permissão Plan Read + Billing Read.' };
-        const { data } = await get(fetcher, 'https://api.github.com/user/copilot', z.object({
-          plan: z.object({ is_free_trial: z.boolean(), plan_type: z.string(), cycle: z.string() }).optional(),
-          usages: z.array(z.object({ date: z.string(), total_engaged_users: nonnegative })).optional(),
-        }), credentials.github);
-        const source = { source: 'official' as const, evidence: 'GitHub REST · Copilot usage' };
-        return { readings: data.plan ? [
-          reading(now, 'copilot-plan', 'Plano Copilot', 'estado', source,
-            { kind: 'gauge', window: 'point', used: data.plan.plan_type === 'business' ? 1 : 0 }),
-        ] : [], detail: data.plan ? `Plano: ${data.plan.plan_type}, trial: ${data.plan.is_free_trial}` : 'Sem acesso a dados de Copilot.' };
+      async collect({ now, service }) {
+        const token = credentials.copilot ?? credentials.github;
+        if (!token) return { readings: [], detail: 'Requer token GitHub com permissão Plan Read.' };
+        if (!service.target) return { readings: [], detail: 'Informe o usuário titular da assinatura Copilot no adaptador.' };
+        const { periodStart } = utcMonth(now);
+        const query = new URLSearchParams({ year: String(now.getUTCFullYear()), month: String(now.getUTCMonth() + 1) });
+        const { data } = await get(fetcher, 'https://api.github.com/users/' + service.target + '/settings/billing/ai_credit/usage?' + query,
+          z.object({ usageItems: z.array(z.object({ product: z.string(), unitType: z.string(), grossQuantity: nonnegative })) }), token);
+        const rows = data.usageItems.filter(row => row.product === 'Copilot AI Credits' && row.unitType === 'ai-credits');
+        return { readings: rows.length ? [
+          reading(now, 'ai-credits', 'Créditos de IA do Copilot', 'créditos', { source: 'official', evidence: 'GitHub REST · User AI credit usage report' },
+            { periodStart, window: 'month', used: rows.reduce((total, row) => total + row.grossQuantity, 0) }),
+        ] : [], detail: rows.length ? 'Créditos do mês UTC vinculados à conta pessoal. A franquia não consta no relatório.'
+          : 'O relatório mensal não retornou itens Copilot AI Credits para esta conta.' };
       },
     },
   };

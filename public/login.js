@@ -4,7 +4,7 @@ const passwordInput = document.getElementById('password');
 const togglePassword = document.getElementById('togglePassword');
 const showRegister = document.getElementById('showRegister');
 const confirmation = document.getElementById('confirmPassword');
-const adminLanding = () => '/admin' + (/^#usage-[a-z]+$/.test(location.hash) ? location.hash : '');
+const adminLanding = () => '/admin' + location.hash;
 
 function displayError(element, message = '') {
   element.textContent = message;

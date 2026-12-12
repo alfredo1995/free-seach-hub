@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { day, forecast, historyBuckets, hour, minute, quota, reportingDate, samePeriod, seriesId } from './analysis';
+import type { AlertNotification, NotificationChannel, UsageNotifier } from './notifications';
 import {
   eventSchema, projectSchema, serviceSchema, settingsSchema, type UsageAdapter, type UsageCollection, type UsageEvent,
   type UsageProject, type UsageReading, type UsageService, type UsageSettings, type UsageStore,
@@ -16,15 +17,7 @@ interface Series {
   recent: UsageReading[];
   daily: UsageReading[];
 }
-interface Alert {
-  id: string;
-  service: string;
-  project?: string;
-  metric?: string;
-  kind: string;
-  detail: string;
-  at: string;
-}
+interface PendingAlert { alert: AlertNotification; channels: NotificationChannel[]; attempts: number; nextAt: number }
 interface Cycle { at: string; trigger: 'cron' | 'local' | 'manual'; collected: string[]; failed: string[]; unavailable?: string[] }
 interface Configuration { services: UsageService[]; projects: UsageProject[]; settings: UsageSettings }
 interface Runtime {
@@ -32,7 +25,8 @@ interface Runtime {
   plan?: string;
   billing?: UsageService['billing'];
   series: Series[];
-  alerts: Alert[];
+  alerts: AlertNotification[];
+  notifications?: PendingAlert[];
   receipts: Record<string, number>;
 }
 interface Scope { consumer?: string; project?: string; service?: string }
@@ -48,10 +42,13 @@ export class UsageMonitor {
   private running?: Promise<Cycle>;
   private cycles: Cycle[] = [];
   private balances = new Map<string, { ratio: number; expires: number }>();
+  private pendingNotifications = new Map<string, PendingAlert[]>();
+  private channels: NotificationChannel[] = [];
+  private notificationCheckAt = 0;
 
   constructor(private readonly store: UsageStore, private readonly adapters: Readonly<Record<string, UsageAdapter>>,
     private readonly seed: { services: UsageService[]; projects: UsageProject[] },
-    private readonly clock = Date.now) {}
+    private readonly clock = Date.now, private readonly notifier?: UsageNotifier) {}
 
   async initialize() {
     const saved = await this.store.get<Configuration>(key + 'config');
@@ -69,6 +66,7 @@ export class UsageMonitor {
         ['scrapingbee', 'searchapi'].includes(service.id));
       this.due.set(service.id, retry ? 0 : record.sync?.nextAt ?? 0);
       this.updateBalance(service, record);
+      this.trackNotifications(service.id, record);
     }));
   }
 
@@ -166,6 +164,12 @@ export class UsageMonitor {
   private async saveRuntime(service: UsageService, data: Runtime) {
     await this.persist(key + 'service:' + service.id, data);
     this.updateBalance(service, data);
+    this.trackNotifications(service.id, data);
+  }
+
+  private trackNotifications(service: string, data: Runtime) {
+    if (data.notifications?.length) this.pendingNotifications.set(service, data.notifications);
+    else this.pendingNotifications.delete(service);
   }
 
   async views(scope: Scope) {
@@ -267,14 +271,18 @@ export class UsageMonitor {
   }
 
   async history(scope: Scope, period: Window, metric?: string) {
-    return (await this.matchingSeries(scope)).flatMap(({ service, series }) => (!metric || metric === series.latest.id)
-      ? historyBuckets(series.daily, period).map(row => ({ ...row, service: service.id })) : [])
+    return (await this.matchingSeries(scope)).filter(({ series }) => !metric || metric === series.latest.id)
+      .flatMap(({ service, series }) => {
+        const samples = [...new Map([...series.daily, ...series.recent].map(row => [row.observedAt, row])).values()];
+        samples.sort((a, b) => a.observedAt.localeCompare(b.observedAt));
+        return historyBuckets(samples, period).map(row => ({ ...row, service: service.id }));
+      })
       .sort((a, b) => b.date.localeCompare(a.date));
   }
 
-  async forecasts(scope: Scope) {
+  async forecasts(scope: Scope, metric?: string) {
     const now = this.clock();
-    return (await this.matchingSeries(scope)).filter(({ series }) => series.latest.kind !== 'cost')
+    return (await this.matchingSeries(scope)).filter(({ series }) => series.latest.kind !== 'cost' && (!metric || series.latest.id === metric))
       .map(({ service, series }) => ({ service: service.id, reading: series.latest,
         projection: this.stale(service, series.latest, now) ? null : forecast(series.latest, series.recent, now) }));
   }
@@ -284,6 +292,25 @@ export class UsageMonitor {
     return (await Promise.all(services.map(async service => (await this.read(service.id)).alerts.filter(row => row.project
       ? service.projects.includes(row.project) && ids.has(row.project) : !scope.consumer))))
       .flat().sort((a, b) => b.at.localeCompare(a.at));
+  }
+
+  async notificationStatus(): Promise<{ state: 'available' | 'unavailable'; channels: NotificationChannel[] }> {
+    if (!this.notifier) return { state: 'available', channels: [] };
+    try {
+      return { state: 'available', channels: await this.notifier.channels() };
+    } catch {
+      return { state: 'unavailable', channels: [] };
+    }
+  }
+
+  private async refreshNotificationChannels(now: number) {
+    if (!this.notifier || now < this.notificationCheckAt) return;
+    this.notificationCheckAt = now + minute;
+    const status = await this.notificationStatus();
+    if (status.state === 'available') {
+      this.channels = status.channels;
+      this.notificationCheckAt = now + 5 * minute;
+    }
   }
 
   async recommendations() {
@@ -302,8 +329,9 @@ export class UsageMonitor {
     return { settings: this.settings(), recommendations };
   }
 
-  ingest(value: UsageEvent, consumer?: string) {
+  async ingest(value: UsageEvent, consumer?: string) {
     const event = eventSchema.parse(value);
+    await this.refreshNotificationChannels(this.clock());
     return this.write(async () => {
       const service = this.config.services.find(row => row.id === event.service);
       const metric = service?.metrics.find(row => row.id === event.metric);
@@ -312,7 +340,8 @@ export class UsageMonitor {
       if (!service || (project && !authorized.some(row => row.id === project)) || (consumer && !project)) {
         throw usageError('Serviço ou projeto inexistente', 404);
       }
-      if (!service.enabled || !metric || (consumer && (service.adapter !== 'events' || metric.kind === 'cost'))) {
+      const acceptsEvent = service.adapter === 'events' || this.adapters[service.adapter]?.projectEvents?.includes(event.metric);
+      if (!service.enabled || !metric || (consumer && (!acceptsEvent || metric.kind === 'cost'))) {
         throw usageError('Recurso indisponível para envio', 422);
       }
       const now = this.clock();
@@ -350,6 +379,7 @@ export class UsageMonitor {
 
   private async collect(trigger: Cycle['trigger'], selected?: string) {
     const now = this.clock();
+    await this.refreshNotificationChannels(now);
     const unavailable: string[] = [];
     const cycle: Cycle = { at: stamp(now), trigger, collected: [], failed: [], unavailable };
     const services = this.scope({ service: selected }).services.filter(service => {
@@ -408,14 +438,41 @@ export class UsageMonitor {
       await this.persist(key + 'cycles', cycles);
       this.cycles = cycles;
     });
+    await this.deliverNotifications(now);
     return cycle;
+  }
+
+  private async deliverNotifications(now: number) {
+    const notifier = this.notifier;
+    if (!notifier) return;
+    const due = [...this.pendingNotifications.values()].flat()
+      .filter(row => row.nextAt <= now).sort((a, b) => a.nextAt - b.nextAt).slice(0, 4);
+    for (const entry of due) {
+      const { alert, channels } = entry;
+      let retry = channels;
+      try { retry = await notifier.send(alert, channels); } catch { /* Retry a failed transport. */ }
+      await this.write(async () => {
+        const data = await this.read(alert.service);
+        const pending = data.notifications?.filter(row => row.alert.id !== alert.id) ?? [];
+        if (retry.length && entry.attempts < 4) {
+          pending.push({ alert, channels: retry, attempts: entry.attempts + 1, nextAt: now + 2 ** entry.attempts * minute });
+        }
+        data.notifications = pending;
+        await this.persist(key + 'service:' + alert.service, data);
+        this.trackNotifications(alert.service, data);
+      });
+    }
   }
 
   private alert(service: UsageService, record: Runtime, kind: string, detail: string, now: number, row?: UsageReading, window?: string) {
     const id = createHash('sha256').update(JSON.stringify([service.id, row && seriesId(row), kind, detail, window ?? stamp(now)])).digest('hex');
     if (record.alerts.some(alert => alert.id === id)) return;
-    record.alerts.unshift({ id, service: service.id, kind, detail, project: row?.project, metric: row?.id, at: stamp(now) });
+    const alert = { id, service: service.id, kind, detail, project: row?.project, metric: row?.id, at: stamp(now) };
+    record.alerts.unshift(alert);
     record.alerts = record.alerts.slice(0, 160);
+    if (this.channels.length && ['threshold', 'exhaustion', 'charge', 'sync-failure', 'anomaly'].includes(kind)) {
+      record.notifications = [...(record.notifications ?? []).slice(-39), { alert, channels: this.channels, attempts: 0, nextAt: now }];
+    }
   }
 
   private record(service: UsageService, data: Runtime, reading: UsageReading, now: number) {

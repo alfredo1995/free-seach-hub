@@ -1,8 +1,9 @@
 import type { SearchEngine } from '@/core/search-engine';
 import { providerCatalog } from '@/providers/catalog';
 import { readAccountUsage, type AccountProvider } from '@/providers/account-usage';
-import { createUsageAdapters, parseUsageCredentials, reading } from './adapters';
+import { createUsageAdapters, parseUsageCredentials, privateUsageAdapters, reading } from './adapters';
 import { UsageMonitor } from './monitor';
+import { createUsageNotifier, notificationChannels, type UsageNotifier } from './notifications';
 import { projectSchema, serviceSchema, type UsageProject, type UsageReading, type UsageService } from './types';
 
 const owner = 'https://github.com/alfredo1995/';
@@ -75,6 +76,9 @@ const providerNames: Record<string, string> = {
   hasdata: 'HasData', browserbase: 'Browserbase', socialcrawl: 'SocialCrawl', apish: 'APISH', hackernews: 'Hacker News',
 };
 const plans = new Set(['cloudflare', 'cloudflare-durable-objects', 'cloudflare-kv', 'cloudflare-cron']);
+const serviceTargets: Partial<Record<string, string>> = {
+  'job-production': jobs, 'poker-production': poker, inngest: jobs, copilot: 'alfredo1995',
+};
 
 const services: UsageService[] = [
   serviceSchema.parse({ id: hubId, name: 'FREE SEARCH HUB', category: 'Pesquisa e descoberta',
@@ -82,8 +86,8 @@ const services: UsageService[] = [
     metrics: [resource('searches', 'Pesquisas reservadas', 'requisições', 'day')],
   }),
   ...roster.map(([id, name, category, url, projects, adapter, note]) => serviceSchema.parse({
-    id, name, category, url, projects, adapter, note, target: id === 'job-production' ? jobs : id === 'poker-production' ? poker : undefined,
-    authentication: ['cloudflare', 'supabase', 'vercel', 'openrouter'].includes(id) ? 'bearer' : 'none',
+    id, name, category, url, projects, adapter, note, target: serviceTargets[id],
+    authentication: privateUsageAdapters.some(name => name === id) ? 'bearer' : 'none',
     billing: plans.has(id) ? 'infrastructure-free' : 'unknown', intervalMinutes: adapter === 'hub-runtime' ? 1 : id.endsWith('-production') ? 15 : 120,
     billingArea: category === 'Agente de desenvolvimento' ? 'development-subscription' : 'project-operation', metrics: eventResources[id] ?? [],
   })),
@@ -103,8 +107,9 @@ export interface UsageTelemetryBinding {
 export async function createHubUsage(hub: SearchEngine, projectQuota: ProjectQuota, cloud: boolean, telemetry?: UsageTelemetryBinding) {
   const credentials = parseUsageCredentials(process.env.FSH_USAGE_CREDENTIALS);
   const adapters = createUsageAdapters(credentials);
+  let notifier: UsageNotifier = createUsageNotifier(credentials);
   if (telemetry) {
-    for (const id of ['cloudflare', 'vercel', 'supabase', 'openrouter', 'inngest', 'groq', 'openai', 'gemini', 'huggingface']) {
+    for (const id of privateUsageAdapters) {
       adapters[id] = { ...adapters[id]!, collect: async ({ service, projects, now }) => {
         const response = await telemetry.fetch(new Request('https://usage.internal/collect/' + id, {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ service, projects, now }),
@@ -113,6 +118,23 @@ export async function createHubUsage(hub: SearchEngine, projectQuota: ProjectQuo
         return await response.json() as Awaited<ReturnType<(typeof adapters)[string]['collect']>>;
       } };
     }
+    notifier = {
+      async channels() {
+        const response = await telemetry.fetch(new Request('https://usage.internal/notifications'));
+        if (!response.ok) throw new Error('Falha ao consultar destinos de alertas');
+        return notificationChannels.parse(await response.json());
+      },
+      async send(alert, channels) {
+        const response = await telemetry.fetch(new Request('https://usage.internal/notifications', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alert, channels }),
+        }));
+        if (!response.ok) throw new Error('Falha ao enviar alertas');
+        return notificationChannels.parse(await response.json());
+      },
+    };
+  }
+  for (const id of ['inngest', 'groq', 'openai', 'gemini', 'huggingface']) {
+    adapters[id]!.projectEvents = eventResources[id]?.filter(row => row.id !== 'cost-usd').map(row => row.id);
   }
   let cachedInventory: Awaited<ReturnType<SearchEngine['getProvidersStatus']>> = [];
   let lastInventory = 0;
@@ -195,7 +217,7 @@ export async function createHubUsage(hub: SearchEngine, projectQuota: ProjectQuo
       detail: 'Batimento do coletor. A contagem total de execuções da conta depende de Analytics.' };
     },
   };
-  const monitor = new UsageMonitor(hub.storageBackend(), adapters, { projects: initialUsageProjects, services });
+  const monitor = new UsageMonitor(hub.storageBackend(), adapters, { projects: initialUsageProjects, services }, Date.now, notifier);
   await monitor.initialize();
   return monitor;
 }
