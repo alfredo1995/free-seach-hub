@@ -1,5 +1,6 @@
 import type { SearchQuery, SearchResponse, SearchResult, ProviderConfig, ProviderHealthStatus, ProviderQuotaStatus } from '@/types';
 import { BaseProviderAdapter } from './base-adapter';
+import { errorMessage } from '@/core/operations';
 
 interface ExaSearchRequest {
   query: string;
@@ -70,12 +71,23 @@ export class ExaSearchProvider extends BaseProviderAdapter {
     };
 
     const startTime = Date.now();
-    const data = this.config.apiKey
-      ? await this.makeRequest<ExaSearchResponse>('post', '/search', payload, undefined, headers)
-      : { results: await this.searchFree(query) };
+    let results: SearchResult[];
+    
+    if (this.config.apiKey) {
+      try {
+        const data = await this.makeRequest<ExaSearchResponse>('post', '/search', payload, undefined, headers);
+        results = this.normalizeResults(data.results);
+      } catch (error) {
+        this.logger.warn({ error: errorMessage(error) }, 'Exa API key search failed, trying free MCP');
+        const freeResults = await this.searchFree(query);
+        results = this.normalizeResults(freeResults);
+      }
+    } else {
+      const freeResults = await this.searchFree(query);
+      results = this.normalizeResults(freeResults);
+    }
     const tookMs = Date.now() - startTime;
 
-    const results = this.normalizeResults(data.results);
     const normalized = results.map(r => ({ ...r, provider: this.providerName }));
 
     return {
@@ -83,7 +95,7 @@ export class ExaSearchProvider extends BaseProviderAdapter {
       provider: this.providerName,
       query: q,
       tookMs,
-      totalResults: data.results.length,
+      totalResults: results.length,
       page: 1,
       perPage: options?.maxResults || 10,
       fromCache: false,

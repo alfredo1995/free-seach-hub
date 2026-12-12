@@ -20,7 +20,7 @@ const observationKey = (name: string) => `hub:observation:${name}`;
 const searchJournalKey = 'hub:search-journal:v2';
 const integratedProviders = new Set(ProviderFactory.getAvailableProviders());
 const keylessProviders = new Set(['contextdev', 'exa', 'parallel', 'youcom']);
-const verifiedProviders = ['firecrawl', 'tavily', 'langsearch', 'socialcrawl'];
+const verifiedProviders = ['firecrawl', 'tavily', 'langsearch', 'socialcrawl', 'duckduckgo', 'rss', 'atom', 'sitemap', 'hackernews', 'contextdev', 'parallel', 'youcom'];
 const defaultDailyLimits: Readonly<Record<string, number>> = { youcom: 100, langsearch: 33, socialcrawl: 5, hackernews: 100 };
 type DiscoveryYield = Readonly<Record<string, number>>;
 const costReasons: Record<string, string> = {
@@ -145,7 +145,7 @@ export class SearchEngine {
     if (!this.config.server.zeroCostOnly) return true;
     const [, authentication] = providerDefinition(config.name);
     if (authentication === 'none' || keylessProviders.has(config.name)) return true;
-    if (['firecrawl', 'langsearch', 'socialcrawl'].includes(config.name)) return true;
+    if (verifiedProviders.includes(config.name)) return true;
     // Tavily's adapter checks the billing policy and balance again before each search.
     return config.name === 'tavily' && this.accountUsage.get(config.name)?.freePlan === true;
   }

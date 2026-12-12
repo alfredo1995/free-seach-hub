@@ -70,6 +70,7 @@ class AdminPanel {
       if (session.authenticated) {
         this.adminUser = session.username;
         this.updateUserInfo();
+        await this.loadSettings();
         await this.navigate(this.requestedView);
       } else {
         this.redirectToLogin();
