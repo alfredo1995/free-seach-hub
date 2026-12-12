@@ -60,6 +60,36 @@
           </svg>
           <span>Fallback</span>
         </a>
+        <a href="#usage-services" class="nav-item" data-view="usage-services">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+          </svg>
+          <span>Serviços</span>
+        </a>
+        <a href="#usage-projects" class="nav-item" data-view="usage-projects">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span>Clientes</span>
+        </a>
+        <a href="#discovery" class="nav-item" data-view="discovery">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <span>Discovery Engine</span>
+        </a>
+        <a href="#sources" class="nav-item" data-view="sources">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+          <span>Fontes descobertas</span>
+        </a>
         <a href="#settings" class="nav-item" data-view="settings">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="3"></circle>
@@ -67,12 +97,6 @@
           </svg>
           <span>Configurações</span>
         </a>
-        <a href="#discovery" class="nav-item" data-view="discovery">Discovery Engine</a>
-        <a href="#sources" class="nav-item" data-view="sources">Fontes descobertas</a>
-        <div class="usage-nav" aria-label="Monitoramento de consumo">
-          <a href="#usage-services" class="nav-item" data-view="usage-services">Serviços</a>
-          <a href="#usage-projects" class="nav-item" data-view="usage-projects">Clientes</a>
-        </div>
       </nav>
       <div class="sidebar-footer">
         <div class="user-info" id="userInfo">
@@ -86,8 +110,6 @@
       <!-- Top Bar -->
       <header class="top-bar">
         <div class="top-bar-left">
-          <button type="button" class="btn btn-secondary btn-sm mobile-menu" id="openNavigation"
-            aria-controls="sidebar" aria-expanded="false">Menu</button>
           <h1 class="page-title" id="pageTitle">Dashboard</h1>
         </div>
         <div class="top-bar-right">
@@ -392,6 +414,11 @@
                 <p class="help-text">Chave para consumidores da API de busca</p>
               </div>
               <button class="btn btn-primary" id="saveApiKeysBtn">Salvar Chaves</button>
+            </div>
+            <div class="settings-section">
+              <h3>Conta</h3>
+              <p class="help-text">Gerencie sua sessão administrativa</p>
+              <button class="btn btn-danger" id="logoutBtnSettings">Sair da conta</button>
             </div>
             <div class="settings-section">
               <h3>Informações do Sistema</h3>

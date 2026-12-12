@@ -138,7 +138,8 @@ class AdminPanel {
       const view = location.hash.slice(1);
       if (view !== this.view) void this.navigate(view);
     });
-    id('openNavigation').onclick = () => this.toggleNavigation(true);
+    const openNav = id('openNavigation');
+    if (openNav) openNav.onclick = () => this.toggleNavigation(true);
     id('sidebarToggle').onclick = () => this.toggleNavigation(false, true);
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && id('sidebar').classList.contains('open')) this.toggleNavigation(false, true);
@@ -207,6 +208,7 @@ class AdminPanel {
       await this.api('/admin/origins', { method: 'PUT', body: { origins: list(value('allowedOrigins')) } });
       this.toast('Origens salvas');
     });
+    id('logoutBtnSettings').onclick = () => this.handle(() => this.logout());
     id('providersTableBody').onclick = event => {
       const button = event.target.closest('button[data-provider]');
       if (button) void this.handle(() => this.manageProvider(button.dataset.provider, button.dataset.action));
@@ -270,9 +272,10 @@ class AdminPanel {
 
   toggleNavigation(open, restoreFocus = false) {
     id('sidebar').classList.toggle('open', open);
-    id('openNavigation').setAttribute('aria-expanded', String(open));
+    const openNav = id('openNavigation');
+    if (openNav) openNav.setAttribute('aria-expanded', String(open));
     if (open) id('sidebarToggle').focus();
-    else if (restoreFocus) id('openNavigation').focus();
+    else if (restoreFocus && openNav) openNav.focus();
   }
 
   async loadView() {
