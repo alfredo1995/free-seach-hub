@@ -37,41 +37,111 @@ async function api(path, body, method = 'GET') {
   return data;
 }
 
-async function loadSources(projectId) {
+const SOURCES_PAGE_SIZE = 25;
+let sourcesState = { projectId: null, page: 0, total: 0 };
+
+function sourceLink(source) {
+  const link = document.createElement('a');
+  link.href = source.url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = source.title || source.url;
+  return link;
+}
+
+function sourceMeta(source) {
+  const bits = [];
+  if (typeof source.quality?.score === 'number') bits.push(`score ${Math.round(source.quality.score)}`);
+  if (source.quality?.classification) bits.push(source.quality.classification);
+  if (source.lastSeen) bits.push(localDate(source.lastSeen));
+  return bits.join(' · ');
+}
+
+function sourceRow(source) {
+  const row = document.createElement('tr');
+  const cell = document.createElement('td');
+  cell.append(sourceLink(source));
+  try {
+    const domain = document.createElement('div');
+    domain.className = 'help-text';
+    domain.textContent = new URL(source.url).hostname;
+    cell.append(domain);
+  } catch { /* URL inválida: mantém apenas o título */ }
+  row.append(cell);
+  const score = document.createElement('td');
+  const badge = document.createElement('span');
+  badge.className = 'badge ' + (source.quality?.classification === 'excellent' ? 'success' : source.quality?.classification === 'relevant' ? '' : 'warning');
+  badge.textContent = typeof source.quality?.score === 'number' ? Math.round(source.quality.score) : '—';
+  score.append(badge);
+  row.append(score);
+  const classification = document.createElement('td');
+  classification.textContent = source.quality?.classification || '—';
+  row.append(classification);
+  const seen = document.createElement('td');
+  seen.textContent = source.lastSeen ? localDate(source.lastSeen) : '—';
+  row.append(seen);
+  return row;
+}
+
+async function loadSources(projectId, append = false) {
   const summary = id('accountSourcesSummary');
-  const list = id('accountSources');
-  list.replaceChildren();
+  const recentSummary = id('accountRecentSummary');
+  const table = id('accountSourcesTable');
+  const recent = id('accountRecentSources');
+  const more = id('accountSourcesMore');
   if (!projectId) {
-    summary.textContent = 'Nenhum projeto de descoberta vinculado a esta conta ainda.';
+    sourcesState = { projectId: null, page: 0, total: 0 };
+    const text = 'Nenhum projeto de descoberta vinculado a esta conta ainda.';
+    summary.textContent = text;
+    recentSummary.textContent = text;
+    table.replaceChildren();
+    recent.replaceChildren();
+    more.hidden = true;
     return;
   }
   try {
-    const data = await api(`/api/sources?project=${encodeURIComponent(projectId)}&limit=10&sort=recent`);
-    summary.textContent = data.total
-      ? `${data.total} ${data.total === 1 ? 'fonte descoberta' : 'fontes descobertas'} · exibindo as mais recentes`
+    const page = append ? sourcesState.page + 1 : 1;
+    const data = await api(`/api/sources?project=${encodeURIComponent(projectId)}&page=${page}&limit=${SOURCES_PAGE_SIZE}&sort=recent`);
+    sourcesState = { projectId, page, total: data.total };
+    const text = data.total
+      ? `${data.total} ${data.total === 1 ? 'fonte descoberta' : 'fontes descobertas'}`
       : 'Nenhuma fonte descoberta ainda para este projeto.';
-    for (const source of data.items) {
-      const item = document.createElement('li');
-      const link = document.createElement('a');
-      link.href = source.url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = source.title || source.url;
-      item.append(link);
-      const bits = [];
-      if (typeof source.quality?.score === 'number') bits.push(`score ${Math.round(source.quality.score)}`);
-      if (source.quality?.classification) bits.push(source.quality.classification);
-      if (source.lastSeen) bits.push(localDate(source.lastSeen));
-      if (bits.length) {
-        const meta = document.createElement('span');
-        meta.className = 'help-text';
-        meta.textContent = ` · ${bits.join(' · ')}`;
-        item.append(meta);
-      }
-      list.append(item);
+    summary.textContent = append ? text : `${text}${data.total ? ' · exibindo as mais recentes' : ''}`;
+    recentSummary.textContent = text;
+    if (!append) {
+      table.replaceChildren();
+      recent.replaceChildren();
     }
+    if (!data.items.length && !append) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 4;
+      cell.textContent = text;
+      row.append(cell);
+      table.append(row);
+    }
+    let recentCount = recent.children.length;
+    for (const source of data.items) {
+      table.append(sourceRow(source));
+      if (!append && recentCount < 5) {
+        const item = document.createElement('li');
+        item.append(sourceLink(source));
+        const metaText = sourceMeta(source);
+        if (metaText) {
+          const meta = document.createElement('span');
+          meta.className = 'help-text';
+          meta.textContent = ` · ${metaText}`;
+          item.append(meta);
+        }
+        recent.append(item);
+        recentCount++;
+      }
+    }
+    more.hidden = sourcesState.page * SOURCES_PAGE_SIZE >= data.total;
   } catch {
     summary.textContent = 'Não foi possível carregar as fontes do projeto.';
+    recentSummary.textContent = 'Não foi possível carregar as fontes do projeto.';
+    more.hidden = true;
   }
 }
 
@@ -101,6 +171,37 @@ async function loadProviders() {
   }
 }
 
+async function loadDashboardChart() {
+  const chart = id('accountDailyChart');
+  const empty = id('accountDailyEmpty');
+  chart.replaceChildren();
+  try {
+    const metrics = await api('/api/metrics');
+    const daily = (metrics.aggregates?.daily ?? []).slice(-14);
+    empty.hidden = daily.length > 0;
+    const max = Math.max(1, ...daily.map(row => row.searches));
+    for (const row of daily) {
+      const wrap = document.createElement('div');
+      wrap.className = 'account-bar-wrap';
+      const bar = document.createElement('div');
+      bar.className = 'account-bar';
+      bar.style.height = `${Math.max(4, Math.round(row.searches / max * 100))}%`;
+      bar.title = `${row.date}: ${row.searches} pesquisas`;
+      const count = document.createElement('span');
+      count.className = 'account-bar-date';
+      count.textContent = row.searches;
+      const date = document.createElement('span');
+      date.className = 'account-bar-date';
+      date.textContent = `${row.date.slice(8, 10)}/${row.date.slice(5, 7)}`;
+      wrap.append(bar, count, date);
+      chart.append(wrap);
+    }
+  } catch {
+    empty.hidden = false;
+    empty.textContent = 'Não foi possível carregar o histórico de pesquisas.';
+  }
+}
+
 async function loadAccount() {
   const account = await api('/api/account');
   id('accountTitle').textContent = account.label;
@@ -110,9 +211,15 @@ async function loadAccount() {
   id('accountQuota').textContent = account.quota.remaining;
   const quotaReset = account.quota.resetAt ? new Date(account.quota.resetAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—';
   id('accountQuotaReset').textContent = account.quota.remaining > 0 ? `Renova em ${quotaReset}` : `Cota esgotada · Renova em ${quotaReset}`;
+  id('accountInfoName').textContent = account.label;
+  id('accountInfoId').textContent = account.id;
+  id('accountInfoQuota').textContent = account.quota.limit === null || account.quota.limit === undefined
+    ? 'Sem limite diário' : `${account.quota.used ?? 0} de ${account.quota.limit} hoje`;
+  id('accountInfoReset').textContent = quotaReset;
   const project = account.project;
+  id('accountInfoStatus').textContent = !project ? 'Sem projeto de descoberta' : project.paused ? 'Descoberta pausada' : 'Descoberta ativa';
   id('accountRun').disabled = !project || project.paused;
-  await Promise.all([loadSources(project?.id), loadProviders()]);
+  await Promise.all([loadSources(project?.id), loadProviders(), loadDashboardChart()]);
   if (!project) return;
   for (const field of lists) projectForm.elements[field].value = project[field]?.join(', ') ?? '';
   for (const dimension of Object.keys(dimensions)) {
@@ -128,12 +235,28 @@ async function loadAccount() {
   id('projectSchedule').textContent = project.nextRun ? 'Próxima execução ' + localDate(project.nextRun) : 'Execução manual ou pausada';
 }
 
-for (const link of document.querySelectorAll('.account-menu a')) {
-  link.addEventListener('click', () => {
-    document.querySelectorAll('.account-menu a.active').forEach(item => item.classList.remove('active'));
-    link.classList.add('active');
+const viewTitles = { dashboard: 'Dashboard', sources: 'Fontes', discovery: 'Descoberta', providers: 'Provedores', connect: 'Como conectar', account: 'Minha conta' };
+function showView(name) {
+  document.querySelectorAll('.account-main .view').forEach(view => view.classList.toggle('active', view.id === 'view-' + name));
+  document.querySelectorAll('.account-nav .nav-item').forEach(item => item.classList.toggle('active', item.dataset.nav === name));
+  id('accountPageTitle').textContent = viewTitles[name] ?? 'Dashboard';
+  id('accountSidebar').classList.remove('open');
+  id('accountMenuToggle').setAttribute('aria-expanded', 'false');
+}
+for (const link of document.querySelectorAll('.account-nav .nav-item')) {
+  link.addEventListener('click', event => {
+    event.preventDefault();
+    showView(link.dataset.nav);
   });
 }
+for (const button of document.querySelectorAll('[data-goto]')) {
+  button.addEventListener('click', () => showView(button.dataset.goto));
+}
+id('accountMenuToggle').addEventListener('click', () => {
+  const open = id('accountSidebar').classList.toggle('open');
+  id('accountMenuToggle').setAttribute('aria-expanded', String(open));
+});
+id('accountSourcesMore').addEventListener('click', () => { void loadSources(sourcesState.projectId, true); });
 
 id('accountLogout').onclick = async () => {
   try {

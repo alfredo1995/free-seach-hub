@@ -3,97 +3,187 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Conta de projeto · FREE SEARCH HUB</title>
+  <title>Painel do projeto · FREE SEARCH HUB</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/styles.css">
   <script src="/account.js" defer></script>
 </head>
 <body>
-  <main class="account-layout">
-    <header class="account-heading">
-      <div>
-        <p class="account-brand">FREE SEARCH HUB</p>
-        <h1 id="accountTitle">Conta de projeto</h1>
-        <p class="help-text">Painel do projeto · ID <strong id="accountId">—</strong></p>
+  <aside class="sidebar account-sidebar" id="accountSidebar">
+    <div class="sidebar-header">
+      <div class="logo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="21" y1="21" x2="16.5" y2="16.5"></line></svg>
+        FREE SEARCH HUB
       </div>
-      <button type="button" class="btn btn-secondary" id="accountLogout">Sair</button>
-    </header>
-    <nav class="account-menu" aria-label="Menu do painel do projeto">
-      <a href="#visao-geral" class="active">Visão geral</a>
-      <a href="#fontes">Fontes</a>
-      <a href="#descoberta">Descoberta</a>
-      <a href="#provedores">Provedores</a>
-      <a href="#como-conectar">Como conectar</a>
-    </nav>
-    <p id="accountStatus" role="status"></p>
-    <div class="metrics-grid account-anchor" id="visao-geral">
-      <div class="metric-card"><div><span id="accountSearches" class="metric-value">—</span><span class="metric-label">Pesquisas registradas</span></div></div>
-      <div class="metric-card"><div><span id="accountProducts" class="metric-value">—</span><span class="metric-label">Pesquisas com resultados</span></div></div>
-      <div class="metric-card"><div><span id="accountQuota" class="metric-value">—</span><span class="metric-label">Pesquisas grátis restantes hoje</span></div></div>
-      <div class="metric-card" style="grid-column: 1 / -1;"><span id="accountQuotaReset" class="help-text"></span></div>
     </div>
-    <section class="card account-anchor" id="fontes" aria-labelledby="accountSourcesTitle">
-      <div class="card-header"><h2 id="accountSourcesTitle">Fontes descobertas</h2></div>
-      <div class="card-body account-section">
-        <p id="accountSourcesSummary">Carregando as fontes do projeto…</p>
-        <ul id="accountSources"></ul>
-      </div>
-    </section>
-    <section class="card account-anchor" id="descoberta" aria-labelledby="discoveryTitle">
-      <div class="card-header"><h2 id="discoveryTitle">Configurar descoberta</h2></div>
-      <form id="accountProject" class="card-body account-section">
-        <div class="form-group"><label for="objective">Objetivo do projeto</label><input id="objective" name="topic" maxlength="500" required></div>
-        <div class="hub-form-grid">
-          <div class="form-group"><label for="categories">Categorias</label><input id="categories" name="categories"></div>
-          <div class="form-group"><label for="keywords">Palavras-chave</label><input id="keywords" name="keywords"></div>
-          <div class="form-group"><label for="negativeKeywords">Palavras-chave excluídas</label><input id="negativeKeywords" name="negativeKeywords"></div>
-          <div class="form-group"><label for="relatedTerms">Sinônimos e outros idiomas</label><input id="relatedTerms" name="relatedTerms"></div>
-          <div class="form-group"><label for="languages">Idiomas</label><input id="languages" name="languages" placeholder="pt-BR, en"></div>
-          <div class="form-group"><label for="regions">Regiões</label><input id="regions" name="regions" placeholder="BR, US"></div>
-          <div class="form-group"><label for="preferredDomains">Domínios preferenciais</label><input id="preferredDomains" name="preferredDomains"></div>
-          <div class="form-group"><label for="excludedDomains">Domínios excluídos</label><input id="excludedDomains" name="excludedDomains"></div>
-          <div class="form-group"><label for="sourceTypes">Tipos de fonte</label><input id="sourceTypes" name="sourceTypes" placeholder="web, html, rss, atom, sitemap, api"></div>
-          <div class="form-group"><label for="seed">Semente pública opcional</label><input id="seed" name="seed" placeholder="rss https://exemplo.org/feed.xml"></div>
-          <div class="form-group"><label for="intervalMinutes">Intervalo de descoberta em minutos</label><input id="intervalMinutes" name="intervalMinutes" type="number" min="30" max="43200" placeholder="Manual"></div>
-          <div class="form-group"><label for="monitorMinutes">Intervalo mínimo de verificação em minutos</label><input id="monitorMinutes" name="monitorMinutes" type="number" min="15" max="43200" placeholder="Adaptativo"></div>
-          <div class="form-group"><label for="minQuality">Score mínimo</label><input id="minQuality" name="minQuality" type="number" min="0" max="100" value="50"></div>
-          <div class="form-group"><label for="maxResults">Máximo de fontes por busca</label><input id="maxResults" name="maxResults" type="number" min="1" max="50" value="10"></div>
-          <div class="form-group"><label for="webhookUrl">Webhook HTTPS opcional</label><input id="webhookUrl" name="webhookUrl" type="url"></div>
+    <nav class="sidebar-nav account-nav" aria-label="Menu do painel do projeto">
+      <a href="#dashboard" class="nav-item active" data-nav="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect></svg>
+        Dashboard
+      </a>
+      <a href="#fontes" class="nav-item" data-nav="sources">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>
+        Fontes
+      </a>
+      <a href="#descoberta" class="nav-item" data-nav="discovery">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon></svg>
+        Descoberta
+      </a>
+      <a href="#provedores" class="nav-item" data-nav="providers">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="8" rx="2"></rect><rect x="2" y="14" width="20" height="8" rx="2"></rect><line x1="6" y1="6" x2="6.01" y2="6"></line><line x1="6" y1="18" x2="6.01" y2="18"></line></svg>
+        Provedores
+      </a>
+      <a href="#como-conectar" class="nav-item" data-nav="connect">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
+        Como conectar
+      </a>
+      <a href="#minha-conta" class="nav-item" data-nav="account">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+        Minha conta
+      </a>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="user-info">
+        <div>
+          <div class="user-name" id="accountTitle">Conta de projeto</div>
+          <div>Projeto consumidor</div>
         </div>
-        <p class="help-text">Separe valores múltiplos por vírgulas.</p>
-        <details>
-          <summary>Personalizar pesos do score</summary>
-          <div class="hub-form-grid" id="accountWeights"></div>
-        </details>
-        <label><input type="checkbox" name="adaptiveSchedule" checked> Ajustar intervalos com base nos resultados</label>
-        <label><input type="checkbox" name="paused"> Pausar descoberta</label>
-        <div class="hub-actions">
-          <button class="btn btn-primary" type="submit">Salvar configuração</button>
-          <button class="btn btn-secondary" id="accountRun" type="button" disabled>Executar agora</button>
+        <button type="button" class="btn btn-secondary" id="accountLogout">Sair</button>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-content account-main">
+    <div class="top-bar">
+      <button type="button" class="sidebar-toggle account-menu-toggle" id="accountMenuToggle" aria-label="Abrir menu" aria-expanded="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>
+      </button>
+      <h1 class="page-title" id="accountPageTitle">Dashboard</h1>
+      <span class="help-text">ID <strong id="accountId">—</strong></span>
+    </div>
+    <p id="accountStatus" role="status"></p>
+
+    <section class="view active" id="view-dashboard">
+      <div class="metrics-grid">
+        <div class="metric-card"><div><span id="accountSearches" class="metric-value">—</span><span class="metric-label">Pesquisas registradas</span></div></div>
+        <div class="metric-card"><div><span id="accountProducts" class="metric-value">—</span><span class="metric-label">Pesquisas com resultados</span></div></div>
+        <div class="metric-card"><div><span id="accountQuota" class="metric-value">—</span><span class="metric-label">Pesquisas grátis restantes hoje</span></div></div>
+        <div class="metric-card" style="grid-column: 1 / -1;"><span id="accountQuotaReset" class="help-text"></span></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h2>Pesquisas por dia</h2></div>
+        <div class="card-body account-section">
+          <p class="help-text" id="accountDailyEmpty" hidden>Sem pesquisas registradas ainda.</p>
+          <div class="account-chart" id="accountDailyChart" aria-label="Pesquisas nos últimos dias"></div>
         </div>
-        <p id="projectSchedule"></p>
-      </form>
-    </section>
-    <section class="card account-anchor" id="provedores" aria-labelledby="accountProvidersTitle">
-      <div class="card-header"><h2 id="accountProvidersTitle">Provedores</h2></div>
-      <div class="card-body account-section">
-        <p id="accountProvidersSummary">Carregando os provedores disponíveis para sua conta…</p>
-        <ul class="account-providers" id="accountProviders"></ul>
-        <p class="help-text">As chaves dos provedores ficam com o proprietário do Hub — sua aplicação não precisa configurar nenhuma chave de provedor. O Hub escolhe automaticamente um provedor disponível para cada pesquisa.</p>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Fontes recentes</h2>
+          <button class="btn btn-secondary" type="button" data-goto="sources">Ver todas</button>
+        </div>
+        <div class="card-body account-section">
+          <p id="accountRecentSummary" class="help-text">Carregando as fontes do projeto…</p>
+          <ul id="accountRecentSources"></ul>
+        </div>
       </div>
     </section>
-    <section class="card account-anchor" id="como-conectar" aria-labelledby="accountConnectTitle">
-      <div class="card-header"><h2 id="accountConnectTitle">Como conectar sua aplicação</h2></div>
-      <div class="card-body account-section">
-        <ol class="account-steps">
-          <li><strong>Configure sua descoberta</strong> na seção Descoberta: objetivo, palavras-chave e, se quiser, uma semente pública (feed ou página). Salve a configuração.</li>
-          <li><strong>Execute a descoberta</strong> com “Executar agora” (ou agende um intervalo) para gerar fontes em Fontes descobertas.</li>
-          <li><strong>Receba a chave da sua aplicação</strong> com o proprietário do Hub. Ela não é exibida nesta tela por segurança — guarde-a nas variáveis de ambiente da sua aplicação, nunca no código.</li>
-          <li><strong>Chame a API</strong> com o cabeçalho <code>Authorization: Bearer &lt;sua-chave&gt;</code> em <code>POST /api/search</code>, <code>GET /api/sources</code>, <code>GET /api/metrics</code> e <code>POST /api/feedback</code>.</li>
-          <li><strong>Use os provedores já conectados</strong> listados na seção Provedores — nenhum cadastro de provedor é necessário da sua parte.</li>
-        </ol>
+
+    <section class="view" id="view-sources">
+      <div class="card">
+        <div class="card-header"><h2>Fontes do projeto</h2></div>
+        <div class="card-body account-section">
+          <p id="accountSourcesSummary">Carregando as fontes do projeto…</p>
+          <div class="table-container">
+            <table class="data-table">
+              <thead><tr><th scope="col">Fonte</th><th scope="col">Score</th><th scope="col">Classificação</th><th scope="col">Última vez</th></tr></thead>
+              <tbody id="accountSourcesTable"></tbody>
+            </table>
+          </div>
+          <div class="hub-actions"><button class="btn btn-secondary" type="button" id="accountSourcesMore" hidden>Carregar mais</button></div>
+        </div>
       </div>
     </section>
-  </main>
+
+    <section class="view" id="view-discovery">
+      <div class="card">
+        <div class="card-header"><h2>Configurar descoberta</h2></div>
+        <form id="accountProject" class="card-body account-section">
+          <div class="form-group"><label for="objective">Objetivo do projeto</label><input id="objective" name="topic" maxlength="500" required></div>
+          <div class="hub-form-grid">
+            <div class="form-group"><label for="categories">Categorias</label><input id="categories" name="categories"></div>
+            <div class="form-group"><label for="keywords">Palavras-chave</label><input id="keywords" name="keywords"></div>
+            <div class="form-group"><label for="negativeKeywords">Palavras-chave excluídas</label><input id="negativeKeywords" name="negativeKeywords"></div>
+            <div class="form-group"><label for="relatedTerms">Sinônimos e outros idiomas</label><input id="relatedTerms" name="relatedTerms"></div>
+            <div class="form-group"><label for="languages">Idiomas</label><input id="languages" name="languages" placeholder="pt-BR, en"></div>
+            <div class="form-group"><label for="regions">Regiões</label><input id="regions" name="regions" placeholder="BR, US"></div>
+            <div class="form-group"><label for="preferredDomains">Domínios preferenciais</label><input id="preferredDomains" name="preferredDomains"></div>
+            <div class="form-group"><label for="excludedDomains">Domínios excluídos</label><input id="excludedDomains" name="excludedDomains"></div>
+            <div class="form-group"><label for="sourceTypes">Tipos de fonte</label><input id="sourceTypes" name="sourceTypes" placeholder="web, html, rss, atom, sitemap, api"></div>
+            <div class="form-group"><label for="seed">Semente pública opcional</label><input id="seed" name="seed" placeholder="rss https://exemplo.org/feed.xml"></div>
+            <div class="form-group"><label for="intervalMinutes">Intervalo de descoberta em minutos</label><input id="intervalMinutes" name="intervalMinutes" type="number" min="30" max="43200" placeholder="Manual"></div>
+            <div class="form-group"><label for="monitorMinutes">Intervalo mínimo de verificação em minutos</label><input id="monitorMinutes" name="monitorMinutes" type="number" min="15" max="43200" placeholder="Adaptativo"></div>
+            <div class="form-group"><label for="minQuality">Score mínimo</label><input id="minQuality" name="minQuality" type="number" min="0" max="100" value="50"></div>
+            <div class="form-group"><label for="maxResults">Máximo de fontes por busca</label><input id="maxResults" name="maxResults" type="number" min="1" max="50" value="10"></div>
+            <div class="form-group"><label for="webhookUrl">Webhook HTTPS opcional</label><input id="webhookUrl" name="webhookUrl" type="url"></div>
+          </div>
+          <p class="help-text">Separe valores múltiplos por vírgulas.</p>
+          <details>
+            <summary>Personalizar pesos do score</summary>
+            <div class="hub-form-grid" id="accountWeights"></div>
+          </details>
+          <label><input type="checkbox" name="adaptiveSchedule" checked> Ajustar intervalos com base nos resultados</label>
+          <label><input type="checkbox" name="paused"> Pausar descoberta</label>
+          <div class="hub-actions">
+            <button class="btn btn-primary" type="submit">Salvar configuração</button>
+            <button class="btn btn-secondary" id="accountRun" type="button" disabled>Executar agora</button>
+          </div>
+          <p id="projectSchedule"></p>
+        </form>
+      </div>
+    </section>
+
+    <section class="view" id="view-providers">
+      <div class="card">
+        <div class="card-header"><h2>Provedores</h2></div>
+        <div class="card-body account-section">
+          <p id="accountProvidersSummary">Carregando os provedores disponíveis para sua conta…</p>
+          <ul class="account-providers" id="accountProviders"></ul>
+          <p class="help-text">As chaves dos provedores ficam com o proprietário do Hub — sua aplicação não precisa configurar nenhuma chave de provedor. O Hub escolhe automaticamente um provedor disponível para cada pesquisa.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-connect">
+      <div class="card">
+        <div class="card-header"><h2>Como conectar sua aplicação</h2></div>
+        <div class="card-body account-section">
+          <ol class="account-steps">
+            <li><strong>Configure sua descoberta</strong> na seção Descoberta: objetivo, palavras-chave e, se quiser, uma semente pública (feed ou página). Salve a configuração.</li>
+            <li><strong>Execute a descoberta</strong> com “Executar agora” (ou agende um intervalo) para gerar fontes em Fontes.</li>
+            <li><strong>Receba a chave da sua aplicação</strong> com o proprietário do Hub. Ela não é exibida nesta tela por segurança — guarde-a nas variáveis de ambiente da sua aplicação, nunca no código.</li>
+            <li><strong>Chame a API</strong> com o cabeçalho <code>Authorization: Bearer &lt;sua-chave&gt;</code> em <code>POST /api/search</code>, <code>GET /api/sources</code>, <code>GET /api/metrics</code> e <code>POST /api/feedback</code>.</li>
+            <li><strong>Use os provedores já conectados</strong> listados na seção Provedores — nenhum cadastro de provedor é necessário da sua parte.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="view" id="view-account">
+      <div class="card">
+        <div class="card-header"><h2>Minha conta</h2></div>
+        <div class="card-body account-section">
+          <dl class="account-info">
+            <div><dt>Projeto</dt><dd id="accountInfoName">—</dd></div>
+            <div><dt>Identificador (usuário)</dt><dd id="accountInfoId">—</dd></div>
+            <div><dt>Status da descoberta</dt><dd id="accountInfoStatus">—</dd></div>
+            <div><dt>Cota diária</dt><dd id="accountInfoQuota">—</dd></div>
+            <div><dt>Renovação da cota</dt><dd id="accountInfoReset">—</dd></div>
+          </dl>
+          <p class="help-text">A chave da sua aplicação é fornecida pelo proprietário do Hub e não é exibida nesta tela. Para trocar a senha desta conta ou obter a chave, fale com o proprietário.</p>
+        </div>
+      </div>
+    </section>
+  </div>
 </body>
 </html>

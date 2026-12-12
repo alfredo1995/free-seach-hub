@@ -54,7 +54,9 @@ try {
   await page.waitForURL('**/account');
   await page.locator('#accountTitle').filter({ hasText: project }).waitFor();
   assert.equal(await page.locator('#generateKey').count(), 0);
+  await page.locator('.account-nav a[data-nav="sources"]').click();
   await page.locator('#accountSourcesSummary').filter({ hasText: /Nenhum projeto/ }).waitFor();
+  await page.locator('.account-nav a[data-nav="dashboard"]').click();
   const issued = await request(desktop, '/account/key', 'POST', {});
   assert.equal(issued.status(), 200, await issued.text());
   const key = (await issued.json()).apiKey;

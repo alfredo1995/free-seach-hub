@@ -393,11 +393,14 @@ body {
 .account-issued-key { display: grid; gap: 8px; }
 .account-issued-key[hidden], .account-section [hidden] { display: none; }
 #accountStatus:not(:empty) { margin-bottom: 12px; }
-.account-menu { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-.account-menu a { padding: 8px 14px; border: 1px solid var(--border-color); border-radius: 9999px; background: var(--bg-secondary); color: var(--text-secondary); font-size: 13px; font-weight: 600; text-decoration: none; }
-.account-menu a:hover { background: var(--bg-tertiary); }
-.account-menu a.active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
-.account-anchor { scroll-margin-top: 18px; }
+.account-chart { display: flex; align-items: flex-end; gap: 8px; min-height: 150px; padding-top: 8px; }
+.account-bar-wrap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; height: 150px; }
+.account-bar { width: min(34px, 80%); background: var(--primary); border-radius: 4px 4px 0 0; min-height: 4px; }
+.account-bar-date { font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+.account-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; margin: 0; }
+.account-info dt { font-size: 12px; color: var(--text-secondary); }
+.account-info dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.account-menu-toggle { display: none; }
 .account-providers { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .account-providers li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: var(--border-radius); }
 .account-providers li > span:first-child { overflow-wrap: anywhere; }
@@ -1328,4 +1331,13 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
+}
+
+/* Painel do consumidor (mesmo shell do painel principal) */
+.account-main > #accountStatus { margin: 12px 24px 0; }
+@media (max-width: 860px) {
+  .account-sidebar { transform: translateX(-100%); transition: transform var(--transition); }
+  .account-sidebar.open { transform: none; }
+  .account-main { margin-left: 0; }
+  .account-menu-toggle { display: inline-flex; }
 }
