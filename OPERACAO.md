@@ -1,4 +1,4 @@
-# Operação local do FREE SEARCH HUB
+# Operação e manutenção do FREE SEARCH HUB
 
 ## Inicialização
 
@@ -14,7 +14,7 @@ O painel abre em [http://localhost:3000](http://localhost:3000). O padrão é es
 
 ## Credenciais e persistência
 
-- As credenciais de provedores recuperadas nesta etapa vieram dos rótulos de `API-KEYS.txt` e estão no `.env` ignorado pelo Git. O arquivo de origem já era rastreado no repositório. Seu conteúdo e seus valores foram preservados. Usam-se `APIFY_API_TOKEN` e `APIFY_ACTOR_ID` para Apify. O Hub aceita `CONTEXTDEV_API_KEY` e `CONTEXT_DEV_API_KEY`.
+- A configuração local vem do `.env` ignorado pelo Git e da base apontada por `DATABASE_URL`. Em produção, os segredos de ambiente ficam no Cloudflare Workers e a configuração persistida fica no Durable Object SQLite. As chaves individuais ficam no ambiente privado de cada consumidor. Use `.env.example` para ver os nomes das variáveis.
 - `ADMIN_API_KEY` controla ajustes administrativos. `API_KEY` identifica aplicações consumidoras. `FREE_SEARCH_HUB_ADMIN_API_KEY` e `FREE_SEARCH_HUB_API_KEY` também são aceitas. O servidor inicializa chaves independentes quando ausentes. O painel exige login — sem início automático de sessão por loopback. Em produção, configure uma chave administrativa e uma chave de consumo explicitamente.
 - Ajustes do painel prevalecem sobre o `.env`. A chave de consumo pode ser copiada no painel. Alterações em CORS passam a valer no próximo request. O armazenamento ativo fica sob `data/`; proteja a pasta conforme a conta do sistema que executa o servidor. A instalação validada usa `data/free-search-hub.json`, pois o módulo SQLite nativo é opcional.
 - O backend conserva o histórico das 5.000 pesquisas mais recentes dentro da janela de retenção e até 1.000 execuções de descoberta. Métricas e logs do painel são derivados dessas execuções. Os dados legados de tentativas continuam armazenados. Registros antigos sem consulta ou identificador não são convertidos em pesquisas fictícias.
@@ -38,6 +38,10 @@ Envie `Authorization: Bearer <chave-de-consumo>`. A rota `GET /api/health` é p�
 
 A resposta de busca conserva `results`, `provider`, `query`, `tookMs`, `page`, `perPage` e `fromCache`. `execution` acrescenta ID, contagem anterior à deduplicação, sequência e motivos. Um resultado vazio é distinto de um erro HTTP. Uma pesquisa individual nunca troca de provedor ou usa o cache.
 
+Comece com `{"query":"documentação TypeScript","options":{"maxResults":3}}`. Sem `options.provider`, o Hub calcula a ordem elegível e passa ao próximo provedor quando uma tentativa falha ou retorna vazia. A resposta com resultados pode ser reutilizada pelo cache. `fromCache: true` indica que o Hub reaproveitou o resultado. O histórico distingue a ordem efetivamente tentada dos provedores ignorados.
+
+Trate HTTP 400 como entrada inválida, 401 como autenticação ausente ou inválida e 403 como operação fora do escopo da chave. Em HTTP 429, respeite `Retry-After` quando presente e aguarde a janela indicada. Em erro 5xx, registre o status, a mensagem e `requestId` quando presente. Use tentativas espaçadas para falhas transitórias. Evite registrar tokens ou cabeçalhos de autorização.
+
 O pacote preserva `createSearchEngine`, `ProviderFactory`, adaptadores e subpaths. A exportação `DiscoveryEngine` aceita um SearchEngine configurado e permite usar as mesmas fontes e agendamentos sem o servidor HTTP. Inicialize o Discovery com `initialize()` e chame `close()` antes de `engine.shutdown()`. Para aplicar a política de custo zero na biblioteca, use `server.zeroCostOnly: true` ou `FREE_SEARCH_HUB_ZERO_COST_ONLY=true`. Configure armazenamento próprio para cada serviço. A importação direta de um adapter é uma chamada de baixo nível e segue a configuração fornecida pelo consumidor.
 
 ## Cotas e disponibilidade
@@ -51,6 +55,8 @@ Os limites da interface são tetos locais em **tentativas**. O saldo remoto, qua
 Cada projeto tem identificador, tema, consultas, sementes, palavras-chave, domínios admitidos, idioma, relevância mínima e tamanho máximo de saída. Uma semente usa `type` (`rss`, `atom`, `sitemap` ou `html`) e `url`. Use `intervalMinutes: null` para operação manual ou um intervalo de pelo menos cinco minutos. As fontes são deduplicadas por projeto, recebem uma pontuação de relevância e registram primeira e última observação, última verificação e eventual erro de monitoramento.
 
 A instância local executa uma descoberta por vez. Ao reiniciar, registra trabalhos interrompidos e recoloca trabalhos agendados na fila. O agendador verifica prazos a cada 15 segundos. Há limites de tamanho, protocolo e redirecionamento para leitura de páginas públicas. Na configuração padrão, as buscas de feeds, sitemaps e páginas respeitam `robots.txt`. O acesso compartilhado por chave pressupõe aplicações consumidoras no mesmo domínio de confiança. Identificadores de projeto organizam os dados entre aplicações.
+
+O Cron da Cloudflare verifica os prazos a cada minuto. Na geração automática, o Discovery usa regras determinísticas com tema, palavras-chave, domínios e evidências de execuções anteriores. O campo `generatedQueries` registra as consultas geradas por esse mecanismo. O uso de IA nos aplicativos consumidores depende da configuração e da evidência de execução desses aplicativos.
 
 ## Verificação
 
@@ -67,7 +73,7 @@ node tests/e2e/consumer.mjs
 ```
 
 O E2E usa Microsoft Edge por padrão e aceita `FSH_BROWSER_PATH` para outro Chromium. As capturas e o relatório de consultas individuais ficam em [audit/evidence](./audit/evidence/). O relatório distingue resposta da rede, leitura de saldo, configuração local e chamadas impedidas pela política de custo.
-## Integração de projetos na Etapa 3
+## Integrar um consumidor
 
 O cadastro público está na [tela de login](https://free-search-hub.alfredogomes1995.workers.dev/login). Em **Criar conta**, defina o usuário e o nome do projeto. A área da conta é o painel do próprio projeto: exibe as métricas, as fontes descobertas e a configuração da sua descoberta, e permite iniciar uma execução manual. A chave individual da aplicação é provisionada pelo proprietário no painel administrativo (aparece uma vez por emissão); a tela do consumidor não gera nem exibe chaves. O cadastro público limita cada conta a 20 pesquisas por dia e compartilha uma reserva de 200 pesquisas diárias entre contas e consumidores com limite local. A reserva reinicia à meia-noite UTC.
 
@@ -108,6 +114,24 @@ if (result.execution && result.results[0]) {
 }
 ```
 
+### JavaScript com fetch
+
+```js
+const base = (process.env.SEARCH_HUB_URL ??
+  'https://free-search-hub.alfredogomes1995.workers.dev').replace(/\/$/, '');
+const key = process.env.SEARCH_HUB_API_KEY;
+if (!key) throw new Error('SEARCH_HUB_API_KEY é obrigatória');
+
+const response = await fetch(base + '/api/search', {
+  method: 'POST',
+  headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ query: 'documentação TypeScript', options: { maxResults: 3 } }),
+});
+const result = await response.json();
+if (!response.ok) throw new Error(result.message ?? 'HTTP ' + response.status);
+console.log(result.results.map(row => row.url));
+```
+
 ### HTTP com cURL
 
 ```bash
@@ -137,3 +161,12 @@ request = Request(
 with urlopen(request, timeout=15) as response:
     print([row["url"] for row in json.load(response)["results"]])
 ```
+
+## Manutenção
+
+1. Confira `GET /api/health`, a ordem efetiva e as tentativas no painel. O estado `degraded` admite pesquisa enquanto houver provedores elegíveis.
+2. Use o histórico e as métricas da chave para diagnosticar fallback, cache e limites. O circuit breaker suspende chamadas durante falhas repetidas e volta a testar o provedor após o intervalo de recuperação. Cotas locais renovam por janela. Saldos externos seguem o ciclo da conta.
+3. Verifique os ciclos do Cron no Consumo global e as execuções agendadas no Discovery. Confirme revalidação pelas datas de verificação das fontes. Um ciclo pode terminar com zero fontes novas quando as URLs já estiverem cadastradas.
+4. Rode a suíte e o dry-run antes de publicar uma correção. Valide mudanças locais com uma cópia isolada da base. Mudanças exclusivas na documentação dispensam deploy.
+
+Provedores gratuitos podem aplicar limites por conta, por IP ou por volume de tráfego. O painel representa saldos e custos sem leitura como indisponíveis. Cada consumidor mantém sua lógica de negócio e sua própria persistência. [Catálogo e condições de uso](./PROVIDERS.md) · [Estado operacional](./PROJECT_STATUS.md)

@@ -1,5 +1,15 @@
 # Estado operacional do FREE SEARCH HUB
 
+## Entrega final · 12 de dezembro de 2026
+
+O Free Search Hub está **finalizado e em manutenção** como orquestrador de provedores gratuitos de pesquisa. A revisão de produção [`18f5b24`](https://github.com/alfredo1995/free-seach-hub/commit/18f5b24) permanece no Worker `5edd2fe6-4edc-4850-8822-9105c382a3e3`. [Painel](https://free-search-hub.alfredogomes1995.workers.dev/admin) · [Health check](https://free-search-hub.alfredogomes1995.workers.dev/api/health)
+
+- **Pesquisa.** Às 13:30 BRT, oito dos 27 provedores cadastrados estavam disponíveis. Uma consulta em produção retornou três URLs distintas via Parallel. A repetição veio do cache, sem nova tentativa. O histórico registrou Tavily com erro seguido de Parallel com cinco resultados.
+- **Discovery.** O Cron registrou cinco ciclos consecutivos. A execução automatizada de `nodejs-monitoramento` às 13:28 BRT encontrou quatro resultados já conhecidos. Às 06:55 BRT, o projeto de vagas gerou uma consulta por regras determinísticas, adicionou seis fontes e verificou seis. A leitura de produção encontrou 301 fontes persistidas. O mecanismo de geração automatizada do Hub é determinístico.
+- **Consumidores.** Em produção, `GET /api/metrics` atribuiu 70 pesquisas ao Job Agent AI e 59 ao Senha Freeroll Poker. O histórico contém respostas bem-sucedidas vinculadas aos dois projetos. O encerramento confirmou a atribuição pelo lado do Hub. As chaves individuais existentes não estavam acessíveis para repetir o fluxo ponta a ponta e verificar gravações nas bases dos consumidores nesta rodada.
+- **Verificação.** Passaram 264 testes unitários, oito de integração, TypeScript, ESLint, build, empacotamento npm e dry-run. O Edge passou por 152 combinações das 19 telas administrativas em produção. As seis telas da conta foram verificadas em uma base local isolada.
+- **Custo.** A validação utilizou a política de custo zero e os acessos já configurados, sem compras, contratação ou alterações de credenciais. O total agregado de cobrança segue indisponível na telemetria. [Guia de manutenção](./OPERACAO.md#manutenção)
+
 ## Continuidade do painel · 12 de dezembro de 2026
 
 O trabalho partiu de `0d21e01`. A revisão [`606a583`](https://github.com/alfredo1995/free-seach-hub/commit/606a583) gerou a versão principal `2e161f25-c55f-4514-9ec0-30b41b6f4866` e a versão auxiliar privada `6505ceca-8d47-4eb1-a857-4faed39a0f33`, ambas confirmadas com 100% do tráfego. O CSS que a produção servia antes da correção correspondia a `932ce32`. Os seis arquivos estáticos conferidos depois do deploy correspondem à revisão local. [Painel](https://free-search-hub.alfredogomes1995.workers.dev/admin)

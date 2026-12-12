@@ -1,8 +1,8 @@
 # Free Search Hub
 
-O Free Search Hub é um motor de pesquisa e descoberta da web para aplicações. Ele recebe consultas por uma API HTTP autenticada ou pela biblioteca TypeScript, seleciona provedores conforme a consulta e centraliza cache, cotas, histórico e métricas. Projetos de descoberta também podem buscar, classificar e revalidar fontes ao longo do tempo.
+O Free Search Hub é um orquestrador de provedores gratuitos de pesquisa. Aplicações usam uma API autenticada para consultar a web. Quando um provedor falha, esgota sua cota ou fica indisponível, o Hub seleciona o próximo provedor elegível. O Discovery Engine existente usa essa mesma pesquisa para descobrir, classificar e revalidar fontes por projeto.
 
-[Painel em produção](https://free-search-hub.alfredogomes1995.workers.dev) · [Guia de operação](./OPERACAO.md) · [Estado operacional](./PROJECT_STATUS.md)
+[Painel em produção](https://free-search-hub.alfredogomes1995.workers.dev/admin) · [API de pesquisa](https://free-search-hub.alfredogomes1995.workers.dev/api/search) · [Health check](https://free-search-hub.alfredogomes1995.workers.dev/api/health) · [Guia de operação](./OPERACAO.md) · [Estado operacional](./PROJECT_STATUS.md)
 
 ## Arquitetura
 
@@ -111,7 +111,7 @@ flowchart TD
     USER["Feedback sobre resultado entregue"] --> SCORE
 ```
 
-As sementes podem incluir feeds RSS, Atom e sitemaps. A pontuação considera relevância, disponibilidade, conteúdo, estabilidade, atividade e feedback. A chave de consumo delimita o acesso aos dados do projeto e atribui pesquisas às métricas do consumidor. Poker e Job Agent AI são exemplos de aplicações que mantêm sua lógica de negócio nos próprios repositórios. [Integração de consumidores](./OPERACAO.md#integração-de-projetos-na-etapa-3)
+As sementes podem incluir feeds RSS, Atom e sitemaps. A pontuação considera relevância, disponibilidade, conteúdo, estabilidade, atividade e feedback. A chave de consumo delimita o acesso aos dados do projeto e atribui pesquisas às métricas do consumidor. Poker e Job Agent AI são exemplos de aplicações que mantêm sua lógica de negócio nos próprios repositórios. [Integração de consumidores](./OPERACAO.md#integrar-um-consumidor)
 
 ## Executar localmente
 
@@ -131,6 +131,8 @@ Configure `ADMIN_API_KEY` no `.env` para entrar no painel e use `API_KEY` ou uma
 
 ## Consumir a API
 
+Use a URL de produção em `SEARCH_HUB_URL` e receba do administrador uma chave individual em `SEARCH_HUB_API_KEY`. Guarde o valor no gerenciador de segredos do consumidor e use-o no backend no cabeçalho `Authorization: Bearer <chave>`. A mesma API atende novos projetos sem exigir adaptadores de provedores. [Cadastro, escopo e exemplos](./OPERACAO.md#integrar-um-consumidor)
+
 ```powershell
 $headers = @{ Authorization = "Bearer $env:FSH_CONSUMER_KEY" }
 $body = @{
@@ -142,13 +144,14 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:3000/api/search" `
     -Headers $headers -ContentType "application/json" -Body $body
 ```
 
-Defina `FSH_CONSUMER_KEY` no ambiente do terminal com a chave de consumo antes de executar o exemplo. A resposta inclui `results`, `provider`, `tookMs`, `fromCache` e os detalhes da execução.
+O exemplo usa uma instância local e lê a chave de `FSH_CONSUMER_KEY`. A resposta inclui `results`, `provider`, `tookMs`, `fromCache` e, quando presente, `execution`, com ID, tentativas e contagens de deduplicação. Uma resposta HTTP 200 pode conter `results: []`. Em falhas HTTP, verifique o status e leia o campo `message`. [Contrato, erros e cotas](./OPERACAO.md#http-e-biblioteca-npm)
 
 | Rota | Finalidade |
 | --- | --- |
 | `GET /api/health` | Consultar a saúde do serviço |
 | `POST /api/search` | Buscar com seleção automática ou provedor explícito |
 | `GET /api/metrics` | Consultar contagens e latência com o escopo da chave |
+| `GET /api/providers` | Consultar o estado e a elegibilidade dos provedores |
 | `GET /api/sources` | Listar fontes no escopo do consumidor |
 | `GET /api/discovery/status` | Consultar o estado da descoberta |
 | `POST /api/discovery/run` | Executar o projeto vinculado à chave |
